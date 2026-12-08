@@ -1,0 +1,132 @@
+# Feuille de route
+
+Un lot à la fois. Un lot n'est commencé que lorsque le précédent est accepté par Déthié.
+Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon ; fusion en
+« Squash and merge » uniquement. Les lots 2 à 6 suivent l'ordre de livraison du brief de Laura.
+
+| Lot | Nom | État |
+|---|---|---|
+| 0 | Reconnaissance (lecture seule) | **À faire** |
+| 1 | Socle : application, base, accès, collecte planifiée vide | À faire |
+| 2 | CA : collecte Airtable, écran quotidien CA, vue semaine | À faire |
+| 3 | Appels : collecte Aircall et Flunter, fusion, indicateurs d'activité | À faire |
+| 4 | Objectifs, comparaisons M-1 et N-1, historique 12 mois | À faire |
+| 5 | KPI de priorité 1 et alertes Slack | À faire |
+| 6 | KPI de priorité 2 et 3 | À faire |
+
+---
+
+## Lot 0 — Reconnaissance (lecture seule)
+
+**But** : vérifier chaque hypothèse du cadrage et de `docs/donnees.md` contre les vraies sources,
+avant d'écrire une ligne de code.
+
+**Autorisé** : lecture Airtable (API de schéma et d'enregistrements), lecture HubSpot, lecture Aircall
+si la clé est disponible, lecture des documentations officielles, lecture du dépôt
+`medere-tech/medere-quiz-commerciaux`. **Interdit** : toute écriture, tout code dans `src/`.
+
+**Livrables** : `docs/reconnaissance.md`, avec :
+1. Chaque ID de `docs/donnees.md` confirmé ou corrigé, avec la sortie de l'API de schéma.
+2. **Aircall** : authentification, endpoint de liste des appels, champs disponibles (début, décroché,
+   fin, durée, direction, utilisateur, numéro, tags), pagination, limite de débit, profondeur
+   d'historique accessible (il faut au moins janvier 2025 pour N-1). Identifiant de chaque commercial
+   actif dans Aircall. Si la clé n'est pas encore disponible : documentation officielle citée,
+   marqué « à confirmer ».
+3. **Flunter dans HubSpot** : sur au moins 500 appels, la grammaire exacte du texte `hs_call_body`
+   (variantes, langues, champs manquants), la liste complète des qualifications, la cohérence
+   « Effectué par » ↔ `hubspot_owner_id`. Q2 : la durée inclut-elle la sonnerie ? (comparer avec un
+   appel dont on connaît la durée, à organiser avec Déthié.)
+4. **Doublons Aircall/Flunter** (Q4) : sur 30 jours, nombre de paires même commercial + même numéro
+   à moins de 1, 2 et 5 minutes, avec la direction et la durée de chacun. Conclusion chiffrée.
+5. **CA** (Q6) : sur 3 cas réels, une transaction « Devis » et l'inscription qui en découle sont-elles
+   deux transactions ? Le total d'une semaine connue recalculé depuis Transactions, à comparer avec
+   ce que Laura voit (Déthié fournit le chiffre).
+6. **Historique** : profondeur de Transactions (N-1 demande au moins décembre 2024 → décembre 2025).
+7. Liste des **jours fériés** français avec sa source officielle, et la règle pour les années suivantes.
+8. Spécification des **champs à ajouter à la table Commerciaux** (« Périmètre dashboard »,
+   « aircall_user_id ») : type, valeurs, valeur proposée pour chaque actif.
+9. Conventions de `medere-quiz-commerciaux` à reprendre (CI, gitleaks, lint, Vitest, structure).
+10. Une liste de **constats bloquants** et de **propositions pour la roadmap**.
+
+**Terminé quand** : chaque affirmation cite sa source (sortie d'API, `fichier:ligne`, URL de doc).
+
+## Lot 1 — Socle
+
+**But** : une application déployée, **déjà protégée**, avec une base vide et une collecte planifiée
+qui tourne à vide.
+
+**Contenu** :
+- Next.js App Router, TypeScript strict, Vitest, ESLint, CI sur PR et main, gitleaks.
+- Supabase : projet en région UE, migrations SQL versionnées, schéma des tables brutes par source
+  (`airtable_transactions`, `airtable_devis`, …, `aircall_calls`, `hubspot_flunter_calls`), table
+  `collect_runs` (source, début, fin, statut, nombre de lignes, message d'erreur), RLS activée sans
+  aucune politique d'accès public (ADR-002).
+- Accès : connexion Google, domaine `medere.fr`, liste blanche `DASHBOARD_EMAILS`, contrôle côté
+  serveur sur chaque page et chaque route (ADR-004). Test qui prouve qu'une adresse hors liste est refusée.
+- Collecte : route protégée par `CRON_SECRET`, appelée chaque heure par `pg_cron` + `pg_net` (ADR-003) ;
+  à ce lot, elle n'écrit qu'une ligne dans `collect_runs`.
+- Module unique de configuration des IDs Airtable et commande `ids:verify` contre l'API de schéma.
+- Page d'accueil : l'heure de dernière collecte réussie par source.
+
+**Terminé quand** : la définition de terminé est remplie, la production refuse un compte hors liste
+(capture), et `collect_runs` montre au moins 3 exécutions horaires consécutives.
+
+## Lot 2 — CA (étape 1 du brief)
+
+**But** : l'écran quotidien et la vue semaine **sur le CA**, justes au centime.
+
+**Contenu** : collecte Airtable (Transactions, Commerciaux actifs, Devis) en upsert par ID
+d'enregistrement, avec suppression des enregistrements disparus ; rapprochement `deal_closer` →
+commercial (ADR-005) ; blocs équipe, freelances, non attribué (cadrage §2) ; vues SQL du CA du jour,
+de la semaine et du mois ; écran quotidien (colonne CA) et vue semaine (CA vs 13 000 €, reste à faire,
+projection) ; objectif d'équipe saisi dans l'interface.
+
+**Recette** : 3 jours et 2 semaines réels, CA par commercial et équipe, égaux au centime à la somme
+Airtable (sorties des deux calculs dans le rapport). Q5, Q6 et Q10 tranchées avant de commencer.
+
+## Lot 3 — Appels (étape 2 du brief)
+
+**But** : les indicateurs d'activité de l'écran quotidien, Aircall et Flunter fusionnés.
+
+**Contenu** : collecte Aircall par API, historique depuis janvier 2025 ; collecte des appels Flunter
+depuis HubSpot (filtre `hs_object_source_detail_1 = "Flunter"`, parseur du texte testé sur les
+variantes relevées au lot 0) ; numéros hachés (ADR-006) ; table unifiée des appels ; dédoublonnage
+(Q4) ; règle « décroché » (Q1), seuils dans l'interface ; heure du premier et du dernier appel, nombre
+d'appels, durée, décrochés et taux, contacts uniques joints, plus long trou, devis du jour ; périmètre « CA seulement »
+exclu de l'activité.
+
+**Recette** : pour 3 commerciaux et 2 jours, nombre d'appels Aircall égal à l'export Aircall (ou à la
+table Airtable Appels commerciaux), nombre d'appels Flunter égal à HubSpot, écarts expliqués un par un.
+
+## Lot 4 — Objectifs et comparaisons (étape 3 du brief)
+
+**But** : chaque chiffre de CA lu face à l'objectif, à M-1 et à N-1, à périmètre égal.
+
+**Contenu** : objectifs mensuels par commercial (source selon Q7 ; saisie dans l'interface si Notion
+ne convient pas) ; calendrier des jours ouvrés (fériés du lot 0) ; comparaisons à date équivalente ;
+vue mois (% d'atteinte, reste à faire, projection, ventes, panier moyen, courbe par jour ouvré) ;
+historique hebdomadaire 12 mois glissants superposé à N-1.
+
+**Recette** : un mardi, un vendredi et un premier jour de mois comparés à la main avec Airtable.
+
+## Lot 5 — KPI de priorité 1 et alertes (étape 4 du brief)
+
+**But** : comprendre une chute, et être prévenue sans surveiller.
+
+**Contenu** : conversion appel décroché → vente (J+1), devis en attente, taux et délai de signature,
+clients 2025 non réinscrits par commercial ; alertes du cadrage §3 avec seuils dans l'interface ;
+envoi dans le Slack perso de Laura avec le brief CA du matin ; journal des alertes envoyées ; aucune
+alerte en double ; une alerte n'est jamais envoyée sur des données en retard (fail-closed).
+
+## Lot 6 — KPI de priorité 2 et 3 (étape 5 du brief)
+
+**Contenu** : part Direct DPC, désinscriptions par commercial, CA par heure au téléphone, clients non
+appelés depuis N jours (rapprochement par numéro haché avec la table Clients, seuil dans
+l'interface), CA par format et spécialité, nouveaux vs récurrents (Q9), jours sans vente consécutifs,
+variable estimé.
+
+---
+
+## Propositions reçues (à classer)
+
+_Les remarques non bloquantes des rapports arrivent ici, puis sont rattachées à un lot._

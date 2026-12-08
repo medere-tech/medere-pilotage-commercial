@@ -1,0 +1,32 @@
+# Dépendances et builds
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Vercel et Supabase locaux
+.vercel/
+supabase/.temp/
+supabase/.branches/
+
+# Secrets : jamais dans le dépôt
+.env
+.env.*
+!.env.example
+*.pem
+*-service-account*.json
+
+# Exports contenant des données personnelles
+exports/
+
+# Scripts jetables (diagnostic, exploration)
+scripts/diag-*
+scripts/explore-*
+scripts/test-*
+
+# Systèmes
+.DS_Store
+Thumbs.db

@@ -1,0 +1,36 @@
+# ADR-001 — Sources de données et collecte directe
+
+- Statut : accepté (03/12/2026, décision de Déthié)
+
+## Contexte
+
+Les données du dashboard vivent dans quatre outils. Plusieurs chemins existent pour la même donnée :
+les appels Aircall arrivent à la fois dans HubSpot et dans une table Airtable alimentée par un flux
+dont on ne connaît ni le constructeur ni la maintenance. Les données relayées par un outil
+intermédiaire sont fragiles : le libellé de la source Aircall dans HubSpot a changé trois fois entre
+avril et mai 2026, et un filtre sur l'ancien libellé aurait effacé sans bruit tout l'historique 2025.
+
+## Décision
+
+Chaque donnée est lue **à sa source d'origine**, quand elle en offre un accès :
+
+| Donnée | Source | Accès |
+|---|---|---|
+| CA, inscriptions, désinscriptions, devis, clients | Airtable (fait foi) | API, jeton en lecture seule limité à la base Médéré |
+| Annuaire des commerciaux (actifs) | Airtable, table Commerciaux | idem |
+| Appels Aircall | **Aircall** | API publique, clé dédiée |
+| Appels Flunter | **HubSpot** (faute d'API Flunter connue) | app privée, lecture seule, filtre `hs_object_source_detail_1 = "Flunter"` |
+| Objectifs mensuels | Notion (lieu à confirmer, Q7) | à définir au lot 4 |
+
+- Le filtre Flunter porte sur un champ **système** rempli par l'intégration, pas sur une propriété
+  créée par l'équipe.
+- Si Flunter ouvre une API ou des webhooks (Q11), une nouvelle ADR remplace la lecture HubSpot.
+- La table Airtable « Appels commerciaux » n'est pas une source : elle sert de référence de recette.
+- Aucune écriture dans aucune source. Toutes les écritures vont dans la base du projet (ADR-002).
+
+## Conséquences
+
+- Chaque collecte contrôle son volume : une source qui rend brutalement beaucoup moins de lignes que
+  la veille déclenche un signalement au lieu d'être acceptée en silence.
+- Le dashboard affiche, pour chaque source, l'heure de la dernière collecte réussie.
+- Un changement de libellé côté HubSpot n'affecte que Flunter, et le contrôle de volume le détecte.
