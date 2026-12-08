@@ -1,6 +1,6 @@
 # ADR-005 — Identifier un commercial d'un outil à l'autre
 
-- Statut : accepté (03/12/2026)
+- Statut : accepté (03/12/2026), amendé le 08/12/2026 après le lot 0
 
 ## Contexte
 
@@ -17,7 +17,8 @@ aux lignes réellement utilisées.
 - Seules les lignes au statut **« Actif »** sont lues (décision de Déthié du 03/12/2026).
 - Correspondances :
   - Airtable Transactions → `deal_closer` comparé au `hubspot_name` de la même table Commerciaux,
-    **à l'identique** (aucune normalisation approximative). Une valeur sans correspondance part dans
+    **sans tenir compte de la casse** ni des espaces en trop (amendement du 08/12/2026 : 14 transactions
+    de 2026 portent le nom d'un actif avec une autre casse). Aucune autre normalisation. Une valeur sans correspondance part dans
     le bloc « non attribué » et est comptée dans le rapport de collecte.
   - Flunter (via HubSpot) → `hubspot_owner_id` de l'appel. « Effectué par » sert seulement de contrôle.
   - Aircall → champ « aircall_user_id » à ajouter à la ligne Commerciaux (lot 0 relève les valeurs).

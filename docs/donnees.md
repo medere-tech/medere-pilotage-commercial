@@ -134,11 +134,12 @@ Volumes : nov. 2026 = 6 380 Aircall / 880 Flunter. Juillet 2026 = 5 718 / 3 640.
   Gate Keeper/Réceptionniste, AI Filter/Filtre IA, IVR (+ quelques vides)
 - `hs_call_disposition` vaut « Connecté » pour 199 appels sur 200 → inutilisable
 - Le propriétaire HubSpot de l'appel est cohérent avec « Effectué par » sur l'échantillon
-- ~3,5 % d'appels entrants (« Appel Flunter - entrant »)
+- ~3,5 % d'appels entrants ; `hs_call_direction` et `hs_call_to_number` sont fiables (lot 0) : inutile de parser le texte pour la direction ou le numéro
 - Enregistrement : `hs_call_recording_url` (hébergé chez Flunter), jamais stocké (ADR-006)
 
-Durées Flunter observées (200 appels, 15/11→03/12) : messageries jusqu'à 41 s, réceptionnistes
-jusqu'à 102 s, conversations « Humain » dès 2 s.
+Durées Flunter : sur 200 appels (03/12), messageries jusqu'à 41 s ; sur 1 163 appels (lot 0, 08/12),
+messageries **jusqu'à 233 s**. 26 % des appels n'ont pas de ligne « Qualification » et une ligne
+« Résultat » non documentée apparaît (détail dans `docs/reconnaissance.md`).
 
 **Appel Aircall** : `hs_call_duration` = temps de conversation (vérifié sur un appel : même durée
 dans HubSpot et dans Airtable, answered→ended). L'identifiant d'appel dans le texte HubSpot est
