@@ -1,7 +1,8 @@
 # Cadrage — dashboard de pilotage commercial
 
-État au 03/12/2026. Source : brief de Laura du 02/12/2026, reconnaissance des données du 03/12/2026
-et décisions de Déthié du 03/12/2026. Tout ce qui n'est pas daté et attribué est « à confirmer ».
+État au 08/12/2026. Source : brief de Laura du 02/12/2026 (fait foi), décisions de Déthié du 03/12/2026,
+reconnaissance du lot 0 (`docs/reconnaissance.md`, 08/12/2026). Tout ce qui n'est pas daté et attribué
+est « à confirmer ».
 
 ## 1. Le besoin
 
@@ -19,12 +20,11 @@ Pas de classement visible par l'équipe : c'est un outil de pilotage privé.
 
 - Le dashboard lit **uniquement les commerciaux au statut « Actif »** de la table Airtable
   Commerciaux. Les lignes inactives sont ignorées, quelles que soient leurs incohérences.
-- **Équipe des 8** (constat du 03/12, à confirmer par Laura) : les 8 commerciaux actifs qui portent
-  du CA en propre. Une commerciale en fait partie mais n'a pas de données d'appel (elle travaille sur
-  WhatsApp) : périmètre « CA seulement », elle compte dans le CA et en est **exclue des indicateurs d'activité et des moyennes
-  d'activité** de l'équipe.
-- **Freelances** (deux personnes) : exclus du CA de l'équipe des 8 et de ses
-  objectifs, affichés dans un **bloc dédié**.
+- **Équipe des 8** (brief) : les 8 commerciaux actifs qui portent du CA en propre. **Vanessa** en fait
+  partie mais travaille sur WhatsApp et n'a pas de données d'appel : périmètre « CA seulement », elle
+  compte dans le CA et est **exclue des indicateurs d'activité et des moyennes d'activité** (brief).
+- **Freelances** (brief) : **Sarah Smadja** et **Éric Attlane**. Exclus du CA de l'équipe des 8 et de
+  ses objectifs, affichés dans un **bloc dédié**.
 - CA sans commercial (« Direct DPC », deal_closer vide, ancien commercial) : **bloc « non attribué »**,
   hors équipe.
 - Le périmètre de chaque personne (équipe, freelance, CA seulement) est un **champ de sa ligne
@@ -102,14 +102,14 @@ Fixées **avant** de construire, sinon les chiffres ne correspondront pas à ceu
 |---|---|---|
 | C1 | **CA** = CA net (inscriptions moins désinscriptions), daté par la `Date de comptabilisation CA`. Airtable fait foi en cas d'écart avec Notion. | Brief |
 | C2 | **Attribution** : un CA revient au commercial du champ `deal_closer`. | Brief |
-| C3 | **Appels** : Aircall et Flunter additionnés, en dédoublonnant un même numéro appelé au même moment par le même commercial. | Brief ; fenêtre exacte à confirmer (Q4) |
-| C4 | **Appel décroché** : voir Q1. | **À trancher** |
+| C3 | **Appels** : Aircall et Flunter additionnés, en dédoublonnant un même numéro appelé **à la même minute** par le même commercial. | Brief |
+| C4 | **Appel décroché** : appel avec un temps de conversation supérieur à un seuil (30 secondes au départ), pour exclure les messageries. Le seuil est un champ de l'interface, modifiable par Laura. | Brief |
 | C5 | **Fuseau** : heure de Paris pour toutes les heures d'appel. | Brief |
-| C6 | **Jours ouvrés** : lundi au vendredi, jours fériés exclus, pour les moyennes et les comparaisons à date équivalente. Les appels et ventes du soir et du week-end sont comptés, rattachés à leur jour réel et visibles dans une colonne dédiée. | Brief ; liste des fériés à sourcer (lot 0) |
-| C7 | **Périmètre « CA seulement »** (la commerciale sur WhatsApp) : exclue des indicateurs et moyennes d'activité, incluse dans le CA. | Brief |
-| C8 | **Freelances** : hors CA et objectifs de l'équipe des 8, bloc dédié. | Brief |
+| C6 | **Jours ouvrés** : lundi au vendredi, jours fériés exclus, pour les moyennes et les comparaisons à date équivalente. Les appels et ventes du soir et du week-end sont comptés, rattachés à leur jour réel et visibles dans une colonne dédiée. | Brief ; fériés sourcés au lot 0 |
+| C7 | **Vanessa** : exclue des indicateurs et moyennes d'activité, incluse dans le CA. | Brief |
+| C8 | **Freelances** (Sarah Smadja, Éric Attlane) : hors CA et objectifs de l'équipe des 8, bloc dédié. | Brief |
 | C9 | **Rafraîchissement** : au minimum toutes les heures, 7 jours sur 7, y compris tard le soir. | Brief |
-| C10 | **Appels sortants seulement** dans les indicateurs d'appels ; les appels entrants Flunter (~3,5 %) sont exclus. | Recommandation du 03/12, à confirmer (Q3) |
+| C10 | **Appels sortants** : le brief définit les indicateurs d'appels sur les appels sortants ; les appels entrants sont exclus. | Brief (définitions de l'écran quotidien) |
 
 ## 5. Ordre de livraison (brief de Laura)
 
@@ -133,22 +133,36 @@ La feuille de route (`docs/roadmap.md`) suit cet ordre, précédé d'une reconna
 | Données personnelles de PS hors de leurs outils | Numéros hachés, aucun nom ni résumé d'appel stocké (ADR-006) |
 | Le flux Aircall → Airtable existant tombe (constructeur inconnu) | Sans effet sur ce projet : Aircall est lu à la source |
 
-## 7. Questions ouvertes
+## 7. Décisions prises après le lot 0 (08/12/2026)
+
+| # | Constat du lot 0 | Décision | Qui |
+|---|---|---|---|
+| D1 | La table Transactions existe depuis le 10/12/2025 : pas de N-1 du CA avant cette date. | Le N-1 du CA vient **uniquement** de Transactions (« Airtable fait foi », brief). Avant la date de création, le dashboard affiche « N-1 non disponible ». Aucune reconstitution estimée depuis Inscriptions, qui ne reproduit pas Transactions au centime. | Architecte, à annoncer à Laura |
+| D2 | L'API Aircall ne rend que 6 mois d'historique ; HubSpot garde les appels Aircall depuis décembre 2024. | Reprise **unique** de l'historique Aircall depuis HubSpot (les trois libellés de source), puis collecte Aircall directe pour la suite (ADR-001 amendée). | Architecte |
+| D3 | 14 transactions de 2026 portent le nom d'un actif avec une autre casse que « hubspot_name ». | Rapprochement de `deal_closer` **sans tenir compte de la casse** ni des espaces en trop ; tout le reste part en « non attribué » (ADR-005 amendée). | Architecte |
+| D4 | `deal_closer` dépend de `TODAY()` : vide le jour même, « Direct DPC » le lendemain. | Le jour même, un CA sans `deal_closer` s'affiche « en attente d'attribution » ; la reprise nocturne des 7 derniers jours (ADR-003) le rattache. | Architecte |
+| D5 | Q6 : aucun double comptage Devis + Inscription sur les cas réels. | Question close. | Lot 0 |
+
+## 8. Questions ouvertes
+
+Les règles de calcul, les objectifs et les exclusions sont ceux du brief : ils ne se rediscutent pas.
+Seuls restent les points que le brief laisse explicitement ouverts, et ce qu'il faut pour appliquer
+ses règles. Les numéros des questions retirées sont gardés pour ne pas casser les renvois.
 
 | # | Question | Qui tranche | Bloque |
 |---|---|---|---|
-| Q1 | Qu'est-ce qu'un appel décroché ? Recommandation : Flunter = qualification « Humain/Human » ; Aircall = conversation > 0 et tag sans « NRP » (règle actuelle d'Airtable). Le seuil de 30 s du brief compterait des messageries Flunter (jusqu'à 41 s observées). | Laura | Lot 3 |
-| Q2 | La durée Flunter dans HubSpot inclut-elle la sonnerie ? (Aircall : non, vérifié) | Lot 0 (mesure sur un appel test) | Lot 3 |
-| Q3 | Les appels entrants comptent-ils ? Recommandation : non. | Laura | Lot 3 |
-| Q4 | Fenêtre de dédoublonnage Aircall/Flunter : la « même minute » du brief est fragile ; le lot 0 mesure les vrais cas. | Laura, après lot 0 | Lot 3 |
-| Q5 | Une désinscription baisse le CA du jour où elle arrive (règle C1 actuelle) ou du jour de la vente d'origine ? | Laura | Lot 2 |
-| Q6 | Une transaction « Devis » et l'inscription qui en découle : comptées deux fois ? | Lot 0 (cas réels) puis Laura | Lot 2 |
-| Q7 | Où sont les objectifs mensuels dans Notion, et qui y a accès ? À terme, les saisir dans le dashboard ? | Laura | Lot 4 |
-| Q8 | Devis : faut-il des statuts « Refusé » / « Expiré » et une vraie date d'envoi ? | Laura | Lot 5 |
-| Q9 | « Nouveau client » : le champ Airtable compte comme nouveau tout premier achat après le 31/12/2024. Définition voulue ? | Laura | Lot 6 |
-| Q10 | Confirmation de l'équipe des 8 et des périmètres (équipe, freelance, CA seulement). | Laura | Lot 2 |
-| Q11 | Flunter a-t-il une API ou des webhooks ? | Arnaud (contact Flunter) | Non bloquant (HubSpot en attendant) |
+| Q1 | ~~Définition de « décroché »~~ — **retirée** : règle C4 du brief. | — | — |
+| Q2 | La durée Flunter dans HubSpot inclut-elle la sonnerie ? Il faut le savoir pour appliquer « hors sonnerie » (brief). Protocole de test au §3 de `docs/reconnaissance.md`. | Déthié, avec un commercial | Lot 3 |
+| Q3 | ~~Appels entrants~~ — **retirée** : le brief compte les appels sortants. | — | — |
+| Q4 | ~~Fenêtre de dédoublonnage~~ — **retirée** : règle C3 du brief. | — | — |
+| Q5 | ~~Date d'une désinscription~~ — **retirée** : règle C1 du brief. | — | — |
+| Q6 | ~~Devis comptés deux fois~~ — **close** (D5). | — | — |
+| Q7 | Où sont les objectifs mensuels dans Notion, et qui peut y donner accès ? | Laura | Lot 4 |
+| Q8 | ~~Statuts de devis supplémentaires~~ — **retirée** : personne ne l'a demandé. | — | — |
+| Q9 | ~~Définition de « nouveau client »~~ — **retirée** : le brief prend le champ « Type de client en 2026 ». | — | — |
+| Q10 | ~~Équipe des 8 et freelances~~ — **retirée** : le brief les nomme. | — | — |
+| Q11 | Flunter a-t-il une API ou des webhooks ? (point du brief pour Déthié) | Arnaud (contact Flunter) | Non bloquant |
 | Q12 | Qui est administrateur Aircall pour créer la clé API ? | Harry / Justine | Lot 3 |
-| Q13 | D'où vient le champ « Commercial performance score » d'Airtable ? Non utilisé tant que l'origine est inconnue. | Déthié | Non bloquant |
+| Q13 | D'où vient le champ « Commercial performance score » ? (point du brief pour Déthié) | Déthié | Non bloquant |
 | Q14 | Budget : Supabase Pro (~25 $/mois). | Harry | Lot 1 |
-| Q15 | Faut-il tirer des données de pipe de HubSpot en plus des devis Airtable ? (point ouvert du brief) | Laura | Non bloquant |
+| Q15 | Faut-il tirer des données de pipe de HubSpot en plus des devis Airtable ? (point du brief pour Déthié) | Déthié | Non bloquant |

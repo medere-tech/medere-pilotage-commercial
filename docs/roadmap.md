@@ -6,8 +6,8 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 
 | Lot | Nom | État |
 |---|---|---|
-| 0 | Reconnaissance (lecture seule) | **À faire** |
-| 1 | Socle : application, base, accès, collecte planifiée vide | À faire |
+| 0 | Reconnaissance (lecture seule) | **Fait (08/12/2026)** — `docs/reconnaissance.md` |
+| 1 | Socle : application, base, accès, collecte planifiée vide | **À faire** |
 | 2 | CA : collecte Airtable, écran quotidien CA, vue semaine | À faire |
 | 3 | Appels : collecte Aircall et Flunter, fusion, indicateurs d'activité | À faire |
 | 4 | Objectifs, comparaisons M-1 et N-1, historique 12 mois | À faire |
@@ -82,13 +82,13 @@ de la semaine et du mois ; écran quotidien (colonne CA) et vue semaine (CA vs 1
 projection) ; objectif d'équipe saisi dans l'interface.
 
 **Recette** : 3 jours et 2 semaines réels, CA par commercial et équipe, égaux au centime à la somme
-Airtable (sorties des deux calculs dans le rapport). Q5, Q6 et Q10 tranchées avant de commencer.
+Airtable (sorties des deux calculs dans le rapport). Rapprochement `deal_closer` selon D3 et D4 du cadrage.
 
 ## Lot 3 — Appels (étape 2 du brief)
 
 **But** : les indicateurs d'activité de l'écran quotidien, Aircall et Flunter fusionnés.
 
-**Contenu** : collecte Aircall par API, historique depuis janvier 2025 ; collecte des appels Flunter
+**Contenu** : collecte Aircall par API pour les 6 derniers mois, reprise unique de l'historique Aircall depuis HubSpot (D2) ; collecte des appels Flunter
 depuis HubSpot (filtre `hs_object_source_detail_1 = "Flunter"`, parseur du texte testé sur les
 variantes relevées au lot 0) ; numéros hachés (ADR-006) ; table unifiée des appels ; dédoublonnage
 (Q4) ; règle « décroché » (Q1), seuils dans l'interface ; heure du premier et du dernier appel, nombre

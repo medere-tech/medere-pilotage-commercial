@@ -1,6 +1,6 @@
 # ADR-001 — Sources de données et collecte directe
 
-- Statut : accepté (03/12/2026, décision de Déthié)
+- Statut : accepté (03/12/2026, décision de Déthié), amendé le 08/12/2026 après le lot 0
 
 ## Contexte
 
@@ -18,7 +18,8 @@ Chaque donnée est lue **à sa source d'origine**, quand elle en offre un accès
 |---|---|---|
 | CA, inscriptions, désinscriptions, devis, clients | Airtable (fait foi) | API, jeton en lecture seule limité à la base Médéré |
 | Annuaire des commerciaux (actifs) | Airtable, table Commerciaux | idem |
-| Appels Aircall | **Aircall** | API publique, clé dédiée |
+| Appels Aircall | **Aircall** | API publique, clé dédiée (6 derniers mois accessibles) |
+| Historique Aircall plus ancien | **HubSpot**, reprise unique | app privée, lecture seule, les trois libellés de source Aircall (amendement du 08/12/2026) |
 | Appels Flunter | **HubSpot** (faute d'API Flunter connue) | app privée, lecture seule, filtre `hs_object_source_detail_1 = "Flunter"` |
 | Objectifs mensuels | Notion (lieu à confirmer, Q7) | à définir au lot 4 |
 
