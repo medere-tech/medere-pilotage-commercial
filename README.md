@@ -16,6 +16,7 @@ ne le voit, aucun classement n'est affiché à l'équipe.
 | [`docs/roadmap.md`](docs/roadmap.md) | Lots, dans l'ordre, avec leur critère de fin |
 | [`docs/definition-de-termine.md`](docs/definition-de-termine.md) | Ce qu'un lot doit prouver pour être accepté |
 | [`docs/modele-rapport.md`](docs/modele-rapport.md) | Format du rapport de fin de tâche |
+| [`docs/mise-en-service.md`](docs/mise-en-service.md) | Variables, migrations, collecte horaire, restauration, vérification des IDs |
 | [`docs/adr/`](docs/adr/) | Décisions d'architecture |
 
 Stack : Next.js (App Router, TypeScript) sur Vercel, Postgres sur Supabase (région UE), collecte

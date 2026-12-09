@@ -1,6 +1,9 @@
 # ADR-004 — Accès restreint dès le premier déploiement
 
-- Statut : proposé (03/12/2026) — à valider par Déthié
+- Statut : **reportée (08/12/2026, décision de Déthié)**. Les données s'affichent sans restriction
+  d'accès pendant la construction, pour avancer. La connexion Google, `DASHBOARD_EMAILS` et le test de
+  refus sont repris par le lot « Accès restreint » de `docs/roadmap.md`. Seule la partie « les routes de
+  collecte n'acceptent que `CRON_SECRET` » s'applique dès le lot 1.
 
 ## Contexte
 

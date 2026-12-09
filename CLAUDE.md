@@ -77,9 +77,10 @@ Déthié, le réglage est au mauvais endroit.
 
 ## Stack
 
-Next.js App Router, TypeScript strict, Node 22, Vitest, ESLint, sur Vercel. Postgres sur Supabase,
+Next.js App Router, TypeScript strict, Node 26 (LTS), Vitest, ESLint 10, sur Vercel. Postgres sur Supabase,
 région UE, migrations versionnées dans le dépôt (ADR-002). Collecte horaire déclenchée par
-`pg_cron` (ADR-003). Accès par connexion Google `medere.fr` et liste blanche (ADR-004).
+`pg_cron` (ADR-003). Accès par connexion Google `medere.fr` et liste blanche (ADR-004, reportée
+au lot 7 « Accès restreint »).
 Les conventions (CI, gitleaks, lint, structure des tests) sont reprises de
 `medere-tech/medere-quiz-commerciaux`, lues au lot 0.
 

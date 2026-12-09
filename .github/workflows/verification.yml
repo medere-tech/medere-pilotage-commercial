@@ -1,0 +1,90 @@
+# Actions épinglées par empreinte de commit (et non par étiquette, déplaçable) :
+# une étiquette modifiée en amont ne peut pas changer ce qui s'exécute ici.
+#
+# Vérification complète, dans un environnement neuf, sur chaque PR et chaque
+# poussée sur main : typecheck, lint, tests, build, puis recherche de secrets.
+#
+# AUCUN SECRET ICI, ET C'EST DÉLIBÉRÉ. Le build ne contacte aucune source :
+# les pages et la route de collecte sont rendues à la demande (force-dynamic)
+# et ne lisent l'environnement qu'à la requête. Les tests remplacent la base
+# Supabase par Postgres en mémoire (PGlite) et l'environnement par des valeurs
+# factices. Une vérification qui ne détient aucun secret ne peut pas en fuir.
+
+name: Vérification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Une poussée en remplace une autre sur une PR ; main garde l'historique complet.
+concurrency:
+  group: verification-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verification:
+    name: typecheck, lint, tests et build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Installer Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Node 26 (LTS), lue dans .nvmrc ; `engines.node` (26.x) fixe la même
+          # version pour Vercel, et `engine-strict` (.npmrc) refuse tout écart.
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Installer les dépendances
+        # `npm ci` exige que le verrou et le manifeste concordent, et part d'un
+        # `node_modules` vide.
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  secrets:
+    name: gitleaks (historique complet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # Dernière version stable au 08/12/2026. Somme publiée dans
+      # gitleaks_8.30.1_checksums.txt de la release officielle.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - name: Récupérer le dépôt et tout son historique
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Installer gitleaks (binaire officiel, somme de contrôle vérifiée)
+        # Pas de gitleaks-action : sur un dépôt d'organisation, elle exige une
+        # licence (secret GITLEAKS_LICENSE). Le binaire de la release, vérifié
+        # par sa somme SHA-256, fait le même travail sans licence ni secret.
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check --strict
+          tar -xzf "$archive" gitleaks
+          ./gitleaks version
+
+      - name: Rechercher des secrets dans tout l'historique
+        # --redact : un secret trouvé n'est jamais recopié dans le journal.
+        run: ./gitleaks git --redact --verbose --exit-code 1 .

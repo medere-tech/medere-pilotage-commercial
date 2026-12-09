@@ -129,7 +129,7 @@ La feuille de route (`docs/roadmap.md`) suit cet ordre, précédé d'une reconna
 | Une source change sans prévenir (libellé, propriété) | Collecte directe à la source (ADR-001), filtres sur des champs système, contrôle de volume à chaque collecte |
 | Une collecte échoue et le dashboard affiche des chiffres vieux sans le dire | Date de dernière collecte réussie affichée par source, alerte si retard > 2 h |
 | Appels comptés deux fois (Aircall + Flunter) | Règle C3, mesurée au lot 0 avant d'être codée |
-| Fuite des performances nominatives | Accès restreint dès le premier déploiement (ADR-004) |
+| Fuite des performances nominatives | Accès restreint (ADR-004), **reporté** au lot « Accès restreint » par décision de Déthié du 08/12/2026 : risque accepté pendant la construction |
 | Données personnelles de PS hors de leurs outils | Numéros hachés, aucun nom ni résumé d'appel stocké (ADR-006) |
 | Le flux Aircall → Airtable existant tombe (constructeur inconnu) | Sans effet sur ce projet : Aircall est lu à la source |
 
@@ -142,6 +142,8 @@ La feuille de route (`docs/roadmap.md`) suit cet ordre, précédé d'une reconna
 | D3 | 14 transactions de 2026 portent le nom d'un actif avec une autre casse que « hubspot_name ». | Rapprochement de `deal_closer` **sans tenir compte de la casse** ni des espaces en trop ; tout le reste part en « non attribué » (ADR-005 amendée). | Architecte |
 | D4 | `deal_closer` dépend de `TODAY()` : vide le jour même, « Direct DPC » le lendemain. | Le jour même, un CA sans `deal_closer` s'affiche « en attente d'attribution » ; la reprise nocturne des 7 derniers jours (ADR-003) le rattache. | Architecte |
 | D5 | Q6 : aucun double comptage Devis + Inscription sur les cas réels. | Question close. | Lot 0 |
+| D6 | Budget Supabase non encore validé (Q14). | Supabase sur le **plan gratuit pendant la construction**, passage au **plan Pro une fois tout déployé** (ADR-002 amendée : pause possible après une semaine d'inactivité, pas de sauvegarde automatique tant que le plan est gratuit). | Déthié, 08/12/2026 |
+| D7 | L'accès restreint (ADR-004) ralentit la construction. | Les données s'affichent **sans restriction d'accès** pour avancer ; ADR-004 reportée, reprise par le lot « Accès restreint » en fin de feuille de route. Les routes de collecte restent protégées par `CRON_SECRET`. | Déthié, 08/12/2026 |
 
 ## 8. Questions ouvertes
 
@@ -164,5 +166,5 @@ ses règles. Les numéros des questions retirées sont gardés pour ne pas casse
 | Q11 | Flunter a-t-il une API ou des webhooks ? (point du brief pour Déthié) | Arnaud (contact Flunter) | Non bloquant |
 | Q12 | Qui est administrateur Aircall pour créer la clé API ? | Harry / Justine | Lot 3 |
 | Q13 | D'où vient le champ « Commercial performance score » ? (point du brief pour Déthié) | Déthié | Non bloquant |
-| Q14 | Budget : Supabase Pro (~25 $/mois). | Harry | Lot 1 |
+| Q14 | Budget : Supabase Pro (~25 $/mois, à reconfirmer sur la page de tarifs). **Plus bloquant pour le lot 1** : plan gratuit pendant la construction (D6) ; la validation de Harry est requise avant le passage au plan Pro, une fois tout déployé. | Harry | Passage au plan Pro |
 | Q15 | Faut-il tirer des données de pipe de HubSpot en plus des devis Airtable ? (point du brief pour Déthié) | Déthié | Non bloquant |
