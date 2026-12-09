@@ -1,0 +1,102 @@
+# Migrations Supabase appliquées par la CI, jamais depuis un poste (ADR-007).
+# Pratique documentée par Supabase, guide « Managing Environments » :
+# `supabase link`, puis `supabase db push --yes --remote`.
+#
+# - PR qui touche supabase/** : essai à blanc (`db push --dry-run --remote`),
+#   rien n'est écrit dans la base.
+# - Push sur main qui touche supabase/migrations/**, ou lancement manuel :
+#   application, dans l'environnement GitHub « production », depuis main
+#   seulement.
+#
+# Dépôt public : jamais le déclencheur qui exécute une PR avec les droits et
+# les secrets de la branche de base (variante « _target »). Une PR venue d'un fork ne reçoit
+# aucun secret (règle de GitHub) et ses jobs sont ignorés (condition `if`).
+# Les secrets passent par l'environnement du job, jamais en argument d'une
+# commande ; GitHub les masque dans le journal, et la CLI ne tourne jamais en
+# `--debug`. Actions épinglées par empreinte de commit, comme verification.yml.
+#
+# Version de la CLI : 3.5.0, dernière stable au 09/12/2026 (étiquette npm
+# `latest` et release GitHub « latest » de supabase/cli). La même version est
+# citée dans docs/mise-en-service.md ; un test vérifie l'accord
+# (tests/ci/migrations.test.ts).
+
+name: Migrations
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/**'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  essai-a-blanc:
+    name: Essai à blanc (db push --dry-run)
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer la CLI Supabase
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.5.0
+
+      - name: Lier le projet
+        run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
+
+      - name: Lister ce qui serait appliqué (aucune écriture)
+        run: supabase db push --dry-run --remote
+
+  application:
+    name: Application en production (db push)
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    # Un seul déploiement à la fois, sur toutes les branches ; une application
+    # en cours n'est jamais annulée (une exécution en attente peut être
+    # remplacée par une plus récente, qui applique alors tout ce qui manque).
+    concurrency:
+      group: migrations-production
+      cancel-in-progress: false
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer la CLI Supabase
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.5.0
+
+      - name: Lier le projet
+        run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
+
+      - name: Lister ce qui va être appliqué
+        run: supabase db push --dry-run --remote
+
+      - name: Appliquer les migrations
+        run: supabase db push --yes --remote
+
+      - name: Contrôler l'historique des migrations
+        run: supabase migration list --remote

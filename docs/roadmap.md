@@ -59,7 +59,8 @@ Supabase sur le plan gratuit pendant la construction (ADR-002 amendée).
 
 **Contenu** :
 - Next.js App Router, TypeScript strict, Vitest, ESLint, CI sur PR et main, gitleaks, `.gitattributes`.
-- Supabase : projet en région UE (plan gratuit), migrations SQL versionnées, schéma des tables brutes par source
+- Supabase : projet en région UE (plan gratuit), migrations SQL versionnées, appliquées par la CI et
+  jamais depuis un poste (ADR-007, 09/12/2026), schéma des tables brutes par source
   (`airtable_transactions`, `airtable_devis`, …, `aircall_calls`, `hubspot_flunter_calls`), table
   `collect_runs` (source, début, fin, statut, nombre de lignes, message d'erreur), RLS activée sans
   aucune politique d'accès public (ADR-002).
@@ -150,3 +151,12 @@ comprises, et la production refuse un compte hors liste (capture).
 ## Propositions reçues (à classer)
 
 _Les remarques non bloquantes des rapports arrivent ici, puis sont rattachées à un lot._
+
+- **Connexion locale à la base via un partage de connexion** (rapport du 09/12/2026) : la connexion
+  TCP au port 5432 s'établit, puis le serveur la ferme (« Connection terminated unexpectedly »),
+  sans cause donnée par `--debug`. Cause non prouvée. Pistes à vérifier, dans l'ordre : une
+  interdiction réseau du projet (commande `supabase network-bans get` dans le dépôt lié, lecture seule ; la CLI 3.5.0 documente ces
+  interdictions temporaires « e.g. multiple failed auth attempts »), la
+  chaîne de connexion du pooler en mode session au lieu de la connexion directe IPv6, le mot de
+  passe saisi. Sans urgence : la voie normale est la CI (ADR-007). Lot : supervision ou premier lot
+  qui en aura besoin.
