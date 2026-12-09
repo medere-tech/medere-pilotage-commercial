@@ -35,3 +35,13 @@ Chaque donnée est lue **à sa source d'origine**, quand elle en offre un accès
   la veille déclenche un signalement au lieu d'être acceptée en silence.
 - Le dashboard affiche, pour chaque source, l'heure de la dernière collecte réussie.
 - Un changement de libellé côté HubSpot n'affecte que Flunter, et le contrôle de volume le détecte.
+- **Résistance aux renommages (amendement du 08/12/2026, décision de Déthié).** Airtable est lu
+  uniquement par ID de table et de champ (`returnFieldsByFieldId`). Une cellule de select arrive
+  sous le nom de l'option : le code la traduit en ID d'option à l'aide du schéma lu à l'exécution,
+  et ne compare jamais un nom d'option écrit en dur. HubSpot est lu par le **nom interne** des
+  propriétés, jamais par leur libellé. `ids:verify` traite un renommage (même ID, nouveau nom)
+  comme un avertissement et un ID disparu comme un échec. La valeur du filtre Flunter
+  (`hs_object_source_detail_1`) reste une donnée saisie dans HubSpot : son changement relève du
+  contrôle de volume ci-dessus.
+- Les emails des commerciaux sont lus dans Airtable à l'exécution quand c'est utile ; aucun n'est
+  écrit dans le dépôt (test « dépôt › ne contient aucune adresse email »).

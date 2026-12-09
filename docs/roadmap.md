@@ -7,12 +7,13 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | Lot | Nom | État |
 |---|---|---|
 | 0 | Reconnaissance (lecture seule) | **Fait (08/12/2026)** — `docs/reconnaissance.md` |
-| 1 | Socle : application, base, accès, collecte planifiée vide | **À faire** |
+| 1 | Socle : application, base, collecte planifiée vide | **En cours** |
 | 2 | CA : collecte Airtable, écran quotidien CA, vue semaine | À faire |
 | 3 | Appels : collecte Aircall et Flunter, fusion, indicateurs d'activité | À faire |
 | 4 | Objectifs, comparaisons M-1 et N-1, historique 12 mois | À faire |
 | 5 | KPI de priorité 1 et alertes Slack | À faire |
 | 6 | KPI de priorité 2 et 3 | À faire |
+| 7 | Accès restreint (ADR-004, reportée le 08/12/2026) | À faire |
 
 ---
 
@@ -52,24 +53,30 @@ si la clé est disponible, lecture des documentations officielles, lecture du d�
 
 ## Lot 1 — Socle
 
-**But** : une application déployée, **déjà protégée**, avec une base vide et une collecte planifiée
-qui tourne à vide.
+**But** : une application avec une base vide et une collecte planifiée qui tourne à vide.
+Décision de Déthié du 08/12/2026 : pas de restriction d'accès à ce lot (ADR-004 reportée, lot 7) ;
+Supabase sur le plan gratuit pendant la construction (ADR-002 amendée).
 
 **Contenu** :
-- Next.js App Router, TypeScript strict, Vitest, ESLint, CI sur PR et main, gitleaks.
-- Supabase : projet en région UE, migrations SQL versionnées, schéma des tables brutes par source
+- Next.js App Router, TypeScript strict, Vitest, ESLint, CI sur PR et main, gitleaks, `.gitattributes`.
+- Supabase : projet en région UE (plan gratuit), migrations SQL versionnées, schéma des tables brutes par source
   (`airtable_transactions`, `airtable_devis`, …, `aircall_calls`, `hubspot_flunter_calls`), table
   `collect_runs` (source, début, fin, statut, nombre de lignes, message d'erreur), RLS activée sans
   aucune politique d'accès public (ADR-002).
-- Accès : connexion Google, domaine `medere.fr`, liste blanche `DASHBOARD_EMAILS`, contrôle côté
-  serveur sur chaque page et chaque route (ADR-004). Test qui prouve qu'une adresse hors liste est refusée.
 - Collecte : route protégée par `CRON_SECRET`, appelée chaque heure par `pg_cron` + `pg_net` (ADR-003) ;
-  à ce lot, elle n'écrit qu'une ligne dans `collect_runs`.
-- Module unique de configuration des IDs Airtable et commande `ids:verify` contre l'API de schéma.
+  à ce lot, elle n'écrit qu'une ligne dans `collect_runs`. La planification est une migration
+  versionnée et idempotente ; l'adresse Vercel et `CRON_SECRET` sont lus dans Vault à chaque
+  exécution et créés à la main après le premier déploiement (ADR-003 amendée).
+- Clés Supabase au nouveau format : `SUPABASE_SECRET_KEY` (et `SUPABASE_PUBLISHABLE_KEY`, non lue).
+- Module unique de configuration des IDs Airtable et commande `ids:verify` contre l'API de schéma
+  (options de select comprises) : un renommage est un avertissement, un ID disparu un échec.
+  Lecture Airtable par ID (`returnFieldsByFieldId`), options traduites par le schéma lu à
+  l'exécution, propriétés HubSpot par nom interne (ADR-001 amendée).
+- Versions : Node 26 (LTS), ESLint 10, dernières versions stables des dépendances, `engine-strict`.
 - Page d'accueil : l'heure de dernière collecte réussie par source.
 
-**Terminé quand** : la définition de terminé est remplie, la production refuse un compte hors liste
-(capture), et `collect_runs` montre au moins 3 exécutions horaires consécutives.
+**Terminé quand** : la définition de terminé est remplie et, une fois l'application déployée et
+`pg_cron` branché, `collect_runs` montre au moins 3 exécutions horaires consécutives.
 
 ## Lot 2 — CA (étape 1 du brief)
 
@@ -124,6 +131,19 @@ alerte en double ; une alerte n'est jamais envoyée sur des données en retard (
 appelés depuis N jours (rapprochement par numéro haché avec la table Clients, seuil dans
 l'interface), CA par format et spécialité, nouveaux vs récurrents (Q9), jours sans vente consécutifs,
 variable estimé.
+
+## Lot 7 — Accès restreint (ADR-004)
+
+**But** : que plus personne d'autre que les personnes autorisées ne voie le dashboard. Repris du lot 1
+par décision de Déthié du 08/12/2026, qui a reporté ADR-004 pour avancer.
+
+**Contenu** : connexion Google, domaine `medere.fr` uniquement, liste blanche `DASHBOARD_EMAILS`
+(variable d'environnement, règle « Où se règle quoi ») ; contrôle côté serveur sur chaque page et chaque
+route (l'interface ne décide de rien) ; en-têtes de sécurité usuels et `noindex` ; choix du fournisseur
+de connexion en reprenant `medere-quiz-commerciaux` si c'est compatible.
+
+**Terminé quand** : un test prouve qu'une adresse `medere.fr` hors liste est refusée, page et route
+comprises, et la production refuse un compte hors liste (capture).
 
 ---
 
