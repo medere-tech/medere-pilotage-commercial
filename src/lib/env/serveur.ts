@@ -63,3 +63,35 @@ export function lireEnvironnementServeur(env: Record<string, string | undefined>
 export function lireJetonAirtable(env: Record<string, string | undefined>): string {
   return exiger(env, 'AIRTABLE_TOKEN');
 }
+
+/** Variables absentes d'une source d'appels : la collecte s'inscrit « non configurée » (lot 3). */
+export type VariablesAbsentes = { absentes: string[] };
+
+function lireFacultatives<N extends string>(env: Record<string, string | undefined>, noms: readonly N[]): Record<N, string> | VariablesAbsentes {
+  const valeurs = {} as Record<N, string>;
+  const absentes: string[] = [];
+  for (const nom of noms) {
+    const valeur = env[nom]?.trim();
+    if (valeur) valeurs[nom] = valeur;
+    else absentes.push(nom);
+  }
+  return absentes.length > 0 ? { absentes } : valeurs;
+}
+
+/**
+ * Clé de l'API Flunter (pleins pouvoirs probables : SMS, suppressions ; lue par la
+ * seule collecte Flunter, côté serveur) et secret de hachage des numéros (ADR-006).
+ * Absentes : rien n'est lu ni écrit, la collecte est « non configurée ».
+ */
+export function lireConfigFlunter(env: Record<string, string | undefined>): { cle: string; secretHachage: string } | VariablesAbsentes {
+  const v = lireFacultatives(env, ['FLUNTER_API_KEY', 'PHONE_HASH_SECRET'] as const);
+  return 'absentes' in v ? v : { cle: v.FLUNTER_API_KEY, secretHachage: v.PHONE_HASH_SECRET };
+}
+
+/** Identifiant et jeton de l'API Aircall (Q12 : clé pas encore fournie) et secret de hachage. */
+export function lireConfigAircall(
+  env: Record<string, string | undefined>,
+): { id: string; jeton: string; secretHachage: string } | VariablesAbsentes {
+  const v = lireFacultatives(env, ['AIRCALL_API_ID', 'AIRCALL_API_TOKEN', 'PHONE_HASH_SECRET'] as const);
+  return 'absentes' in v ? v : { id: v.AIRCALL_API_ID, jeton: v.AIRCALL_API_TOKEN, secretHachage: v.PHONE_HASH_SECRET };
+}

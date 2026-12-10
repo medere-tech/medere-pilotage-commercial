@@ -15,7 +15,10 @@
     "test": "vitest run",
     "ids:generer": "node scripts/ids-generer.ts",
     "ids:verify": "node --env-file=.env.local scripts/ids-verify.ts",
-    "recette:ca": "node --env-file=.env.local scripts/recette-ca.ts"
+    "recette:ca": "node --env-file=.env.local scripts/recette-ca.ts",
+    "recette:appels": "node --env-file=.env.local scripts/recette-appels.ts",
+    "reprise:hubspot-aircall": "node --env-file=.env.local scripts/reprise-hubspot-aircall.ts",
+    "reprise:appels": "node --env-file=.env.local scripts/reprise-appels.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",
@@ -25,8 +28,8 @@
     "server-only": "0.0.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.2",
-    "@types/node": "26.6.11",
+    "@electric-sql/pglite": "0.6.3",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "eslint": "10.16.0",

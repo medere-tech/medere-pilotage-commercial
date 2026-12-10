@@ -13,11 +13,11 @@ const T = AIRTABLE.tables.transactions;
 const D = AIRTABLE.tables.devis;
 const JETON = 'jeton-airtable-factice';
 /*
- * « La nuit suivante » : 03:00:30 à Paris, APRÈS toute exécution réelle. Les exécutions
- * sont horodatées par now() de la base (horloge réelle) ; un instant fixe proche
- * d'aujourd'hui finirait dans le passé et rendrait la reprise « déjà faite ».
+ * « La nuit suivante » : 03:00:30 à Paris le lendemain des exécutions du 09/12. Les
+ * exécutions sont horodatées par l'horloge simulée (lot 3), plus par now() de la
+ * base : aucune date lointaine n'est nécessaire.
  */
-const NUIT_SUIVANTE = '2099-01-10T02:00:30Z';
+const NUIT_SUIVANTE = '2026-12-10T02:00:30Z';
 
 let base: PGlite;
 
@@ -76,7 +76,7 @@ function source(nbTransactions = 12): AirtableBaseFactice {
 function collecter(airtable: AirtableBaseFactice, maintenant: string) {
   const instant = () => new Date(maintenant);
   return executerCollecteAirtable({
-    depotCollectes: creerDepotCollectesPglite(base),
+    depotCollectes: creerDepotCollectesPglite(base, instant),
     creerDepot: () => creerDepotAirtablePglite(base, instant),
     lireJeton: () => JETON,
     fetch: airtable.fetch,
@@ -243,8 +243,8 @@ describe('collecte Airtable : échec de la source', () => {
   it('sans jeton Airtable, l’exécution est ouverte puis terminée en échec, avec le nom de la variable', async () => {
     await expect(
       executerCollecteAirtable({
-        depotCollectes: creerDepotCollectesPglite(base),
-        creerDepot: () => creerDepotAirtablePglite(base),
+        depotCollectes: creerDepotCollectesPglite(base, () => new Date('2026-12-09T10:00:00Z')),
+        creerDepot: () => creerDepotAirtablePglite(base, () => new Date('2026-12-09T10:00:00Z')),
         lireJeton: () => {
           throw new Error('variable d’environnement AIRTABLE_TOKEN absente ou vide');
         },

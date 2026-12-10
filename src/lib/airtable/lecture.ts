@@ -1,7 +1,12 @@
 import type { ConfigChamp, ConfigTable } from './types.ts';
 
-/** Un enregistrement dont les champs sont indexés par ID de champ, jamais par nom. */
-export type EnregistrementAirtable = { id: string; champs: Record<string, unknown> };
+/**
+ * Un enregistrement dont les champs sont indexés par ID de champ, jamais par nom.
+ * `creeLe` : heure de création native rendue par l'API (`createdTime`, ISO 8601 en
+ * UTC), seule date de création fiable : les formules « Created_at » de la base sont
+ * au format JJ/MM/AAAA, que Date.parse lit en MM/JJ (défaut trouvé au lot 3).
+ */
+export type EnregistrementAirtable = { id: string; creeLe: string; champs: Record<string, unknown> };
 
 type Fetch = (url: URL, init?: RequestInit) => Promise<Response>;
 
@@ -63,7 +68,10 @@ export async function lireEnregistrements(entree: {
     if (!reponse.ok) {
       throw new Error(`Airtable, table « ${table.nom} » : réponse ${reponse.status} à la lecture des enregistrements`);
     }
-    const corps = (await reponse.json()) as { records?: { id: string; fields: Record<string, unknown> }[]; offset?: string };
+    const corps = (await reponse.json()) as {
+      records?: { id: string; createdTime: string; fields: Record<string, unknown> }[];
+      offset?: string;
+    };
     if (!Array.isArray(corps.records)) throw new Error(`Airtable, table « ${table.nom} » : réponse sans enregistrements`);
 
     for (const record of corps.records) {
@@ -72,7 +80,7 @@ export async function lireEnregistrements(entree: {
           throw new Error(`Airtable, table « ${table.nom} », enregistrement ${record.id} : champ « ${cle} » inattendu`);
         }
       }
-      resultat.push({ id: record.id, champs: record.fields });
+      resultat.push({ id: record.id, creeLe: record.createdTime, champs: record.fields });
     }
     offset = corps.offset;
   } while (offset);

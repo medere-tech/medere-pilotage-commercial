@@ -1,5 +1,7 @@
 import { executerCollecteAirtable } from '@/lib/collecte/airtable/collecte-airtable';
 import { creerDepotAirtableSupabase } from '@/lib/collecte/airtable/depot-airtable-supabase';
+import { executerCollecteAircall, executerCollecteFlunter } from '@/lib/collecte/appels/collecte-appels';
+import { creerDepotAppelsSupabase } from '@/lib/collecte/appels/depot-appels-supabase';
 import { creerDepotSupabase } from '@/lib/collecte/depot-supabase';
 import { traiterRequeteCollecte } from '@/lib/collecte/traiter-requete';
 import { lireEnvironnementServeur, lireJetonAirtable } from '@/lib/env/serveur';
@@ -9,7 +11,9 @@ export const dynamic = 'force-dynamic';
 /**
  * Plafond de Vercel Hobby avec Fluid compute (300 s, docs Vercel « Configuring
  * Maximum Duration »). Une reprise complète Airtable a pris 33 s au lot 0 ;
- * pg_net attend jusqu'à 300 s (migration du lot 2).
+ * pg_net attend jusqu'à 300 s (migration du lot 2). Une reprise Flunter de 7 jours
+ * tient en une dizaine de pages ; la reprise des 6 mois Aircall, elle, se lance à
+ * la main (scripts/reprise-appels.ts), jamais par cette route.
  */
 export const maxDuration = 300;
 
@@ -42,6 +46,8 @@ export async function POST(request: Request, context: { params: Promise<{ source
           creerDepot: creerDepotAirtableSupabase,
           lireJeton: () => lireJetonAirtable(process.env),
         }),
+      flunter: (depotCollectes) => executerCollecteFlunter({ depotCollectes, creerDepot: creerDepotAppelsSupabase, env: process.env }),
+      aircall: (depotCollectes) => executerCollecteAircall({ depotCollectes, creerDepot: creerDepotAppelsSupabase, env: process.env }),
     },
   });
   return Response.json(reponse.body, { status: reponse.status });

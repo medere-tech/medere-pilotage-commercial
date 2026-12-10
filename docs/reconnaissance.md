@@ -189,25 +189,39 @@ Parmi les 307 sans qualification, 153 ont une ligne Résultat ; **154 n'ont ni l
   Concurrence, NRP, Rappel, Refus de répondre, Quota DPC dépassé). Identifiants dans l'export.
 - 6 actifs ont du Flunter en novembre (C1 : 45, C3 : 7, C4 : 448, C5 : 19, C8 : 65, C9 : 296), et non 5.
 
-### Q2 — la durée Flunter inclut-elle la sonnerie ? Protocole proposé (non exécuté)
+### Q2 — la durée Flunter inclut-elle la sonnerie ? Protocole (réécrit au lot 3 pour l'API Flunter, non exécuté)
 
-À faire par Déthié avec un commercial équipé de Flunter (de préférence C4, voir §4), vers un
-**numéro de test interne à Médéré**, jamais un PS :
+Depuis le lot 3, Flunter est lu par son API (`GET /v1/calls`), plus par HubSpot. La spécification
+dit seulement « Call duration in seconds » pour `callDuration`. En attendant le test, le dashboard
+utilise `callDuration` **telle quelle** et affiche « durée Flunter non confirmée (Q2) ».
 
-1. Préparer un chronomètre et noter l'heure de Paris à la seconde avant chaque appel.
+À faire par **Déthié**, depuis un poste Flunter, vers un **numéro interne à Médéré** (une ligne de
+bureau ou le portable professionnel d'un collègue prévenu), **jamais un PS** :
+
+1. Préparer un chronomètre et noter l'heure de Paris à la seconde au lancement de chaque appel.
 2. **Appel A** — sonnerie seule : laisser sonner 20 s sans décrocher, puis raccrocher côté appelant.
-3. **Appel B** — sonnerie courte : décrocher après environ 10 s de sonnerie, parler **60 s**
+3. **Appel B** — sonnerie courte : faire décrocher après environ 10 s de sonnerie, parler **60 s**
    chronométrées à partir du décroché, raccrocher.
-4. **Appel C** — sonnerie longue : décrocher après environ 25 s, parler **30 s**, raccrocher.
-5. Pour chaque appel, noter : heure de début, durée de sonnerie, durée de conversation chronométrée,
-   et la durée affichée par le téléphone qui reçoit (son journal d'appels compte la conversation).
-6. Le lendemain, Claude Code lit en lecture seule les trois appels dans HubSpot (`hs_timestamp`,
-   `hs_call_duration`, qualification) et, le cas échéant, les appels Aircall jumeaux.
+4. **Appel C** — sonnerie longue : faire décrocher après environ 25 s, parler **30 s**, raccrocher.
+5. Pour chaque appel, noter : heure de lancement, durée de sonnerie, durée de conversation
+   chronométrée, et la durée affichée par le téléphone qui reçoit (son journal compte la conversation).
+6. Le lendemain, Claude Code lit en lecture seule les trois appels par l'API Flunter
+   (`GET /v1/calls` du jour, filtré sur l'utilisateur de Déthié et sur l'heure notée) et relève, pour
+   chacun : `createdAt`, `callDuration`, `callStatus` (enum de la spécification : 4 No Answer,
+   6 Canceled, 7 Completed…) et `callOutcome`. Aucun numéro ni nom n'est recopié dans le rapport.
 
-Lecture : si `hs_call_duration` ≈ 0 pour A, ≈ 60 s pour B et ≈ 30 s pour C, la durée **exclut** la
-sonnerie ; si elle vaut ≈ 20, ≈ 70 et ≈ 55 s, elle **l'inclut**. L'écart entre `hs_timestamp` et
-l'heure notée dit aussi si l'horodatage est le début ou la fin de l'appel. Avec C4, on verra en plus
-si l'appel apparaît aussi dans Aircall (§4).
+Lecture :
+
+| Appel | `callDuration` si la sonnerie est **exclue** | si elle est **incluse** | `callStatus` attendu |
+|---|---|---|---|
+| A (20 s de sonnerie, pas de décroché) | ≈ 0 | ≈ 20 | 4 (No Answer) ou 6 (Canceled) |
+| B (10 s + 60 s) | ≈ 60 | ≈ 70 | 7 (Completed) |
+| C (25 s + 30 s) | ≈ 30 | ≈ 55 | 7 (Completed) |
+
+L'écart entre `createdAt` et l'heure notée dit si l'horodatage est le **lancement** de l'appel (ce
+que suppose la lecture de C3, « début tronqué à la minute ») ou sa fin. Si la sonnerie est incluse,
+la correction est une **règle à faire trancher par Laura** : aucune n'est inventée d'ici là. L'appel
+C dit aussi où tombe un appel d'environ 30 s face au seuil « décroché » (strictement supérieur, C4).
 
 ---
 
@@ -377,7 +391,8 @@ Valeur proposée pour chaque actif (à confirmer par Laura, Q10) :
 | C2 et C6 | l'un « Équipe », l'autre « Freelance » | **à confirmer** : aucun des deux n'a de Flunter ; la donnée ne permet pas de dire lequel est freelance |
 
 aircall_user_id : **à relever** dès que la clé Aircall existe (`GET /v1/users`, rapprochement par
-email). Les appels Aircall de novembre dans HubSpot montrent une activité pour 9 actifs sur 10
+email). *Abandonné le 10/12/2026 (lot 3, Q16 close) : chaque appel Aircall porte l'email de son
+utilisateur, rattaché directement à l'email de la table Commerciaux (ADR-005).* Les appels Aircall de novembre dans HubSpot montrent une activité pour 9 actifs sur 10
 (C7 : aucun appel).
 
 ---

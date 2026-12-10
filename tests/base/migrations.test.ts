@@ -11,7 +11,9 @@ const TABLES_BRUTES = [
   'airtable_devis',
   'airtable_clients',
   'aircall_calls',
-  'hubspot_flunter_calls',
+  'aircall_utilisateurs',
+  'flunter_calls',
+  'flunter_utilisateurs',
   'hubspot_aircall_calls',
 ];
 

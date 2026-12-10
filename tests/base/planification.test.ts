@@ -13,7 +13,8 @@ import { CRON_SECRET_FACTICE } from '../aide/factices';
  * des secrets au moment de l'exécution, refus si un secret manque. Ils ne prouvent
  * pas le déclenchement horaire réel : voir ADR-003 et docs/mise-en-service.md, §3.
  */
-const SOURCES = ['airtable', 'aircall', 'hubspot'];
+// Lot 3 : Flunter est lu à sa source ; HubSpot n'est plus collecté chaque heure (ADR-003 amendée).
+const SOURCES = ['airtable', 'aircall', 'flunter'];
 const URL_FACTICE = 'https://pilotage-factice.example.test';
 
 let base: PGlite;
@@ -39,11 +40,14 @@ async function executerCommandeDuJob(source: string) {
   await base.exec(rows[0]!.command);
 }
 
-function migrationPlanification(): string {
-  const fichier = fichiersMigrations().find((f) => f.endsWith('_planification_collecte.sql'));
-  if (!fichier) throw new Error('migration de planification absente');
+function migration(suffixe: string): string {
+  const fichier = fichiersMigrations().find((f) => f.endsWith(suffixe));
+  if (!fichier) throw new Error(`migration *${suffixe} absente`);
   return readFileSync(join(DOSSIER_MIGRATIONS, fichier), 'utf8');
 }
+
+const migrationPlanification = () => migration('_planification_collecte.sql');
+const migrationPlanificationFlunter = () => migration('_planification_flunter.sql');
 
 describe('migration de planification', () => {
   it('crée une tâche horaire par source, à la minute 0', async () => {
@@ -55,21 +59,28 @@ describe('migration de planification', () => {
 
   it('ne contient ni adresse ni secret : la commande ne fait qu’appeler declencher_collecte', async () => {
     const { rows } = await base.query<{ command: string }>(`select command from cron.job`);
-    for (const { command } of rows) expect(command.trim()).toMatch(/^select public\.declencher_collecte\('(airtable|aircall|hubspot)'\)$/);
+    for (const { command } of rows) expect(command.trim()).toMatch(/^select public\.declencher_collecte\('(airtable|aircall|flunter)'\)$/);
     expect(migrationPlanification()).not.toMatch(/https?:\/\//);
+    expect(migrationPlanificationFlunter()).not.toMatch(/https?:\/\//);
   });
 
-  it('est idempotente : la rejouer ne crée aucune tâche en double', async () => {
-    // Rejouée dans une base à part : la rejouer dans la base partagée y remettrait
-    // la définition du lot 1 de declencher_collecte, que le lot 2 a remplacée.
+  it('est idempotente : rejouer la planification du lot 3 ne crée ni doublon ni erreur, et ne rend pas la tâche HubSpot', async () => {
+    // Rejouée deux fois dans une base à part : la tâche HubSpot n'existe plus, et
+    // cron.unschedule échouerait sur une tâche absente (doublure fidèle à pg_cron).
     const autre = await creerBaseMigree();
     try {
-      await autre.exec(migrationPlanification().replace(/^create extension.*$/gm, ''));
-      const { rows } = await autre.query<{ n: number }>(`select count(*)::int as n from cron.job`);
-      expect(rows[0]?.n).toBe(3);
+      await autre.exec(migrationPlanificationFlunter());
+      await autre.exec(migrationPlanificationFlunter());
+      const { rows } = await autre.query<{ jobname: string }>(`select jobname from cron.job order by jobname`);
+      expect(rows.map((r) => r.jobname)).toEqual(['collecte-aircall', 'collecte-airtable', 'collecte-flunter']);
     } finally {
       await autre.close();
     }
+  });
+
+  it('retire la tâche HubSpot du lot 1 : HubSpot n’est plus collecté chaque heure', async () => {
+    const { rows } = await base.query(`select 1 from cron.job where jobname = 'collecte-hubspot'`);
+    expect(rows).toEqual([]);
   });
 });
 
@@ -99,8 +110,8 @@ describe('declencher_collecte (exécuté par chaque tâche)', () => {
   });
 
   it('échoue de façon visible, sans rien envoyer, si un secret Vault manque', async () => {
-    await expect(executerCommandeDuJob('hubspot')).rejects.toThrow(
-      'declencher_collecte(hubspot) : secret Vault collecte_url_base ou cron_secret absent',
+    await expect(executerCommandeDuJob('flunter')).rejects.toThrow(
+      'declencher_collecte(flunter) : secret Vault collecte_url_base ou cron_secret absent',
     );
     const { rows } = await base.query(`select * from net.requetes_envoyees`);
     expect(rows).toEqual([]);
@@ -109,6 +120,7 @@ describe('declencher_collecte (exécuté par chaque tâche)', () => {
   it('refuse une source inconnue', async () => {
     await poserSecrets();
     await expect(base.query(`select public.declencher_collecte('notion')`)).rejects.toThrow(/source inconnue/);
+    await expect(base.query(`select public.declencher_collecte('hubspot')`)).rejects.toThrow(/source inconnue/);
   });
 
   it.each(['anon', 'authenticated', 'service_role'])('n’accorde aucun droit d’exécution à %s', async (role) => {

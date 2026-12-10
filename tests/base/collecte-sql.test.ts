@@ -129,7 +129,7 @@ describe('etat_collectes : dernière réussite et retard par source', () => {
     expect(rows.map((r) => [r.source, r.derniere_reussite?.toISOString() ?? null, r.en_retard])).toEqual([
       ['airtable', '2026-12-09T10:01:00.000Z', false],
       ['aircall', '2026-12-09T08:00:30.000Z', true],
-      ['hubspot', null, true],
+      ['flunter', null, true],
     ]);
   });
 });

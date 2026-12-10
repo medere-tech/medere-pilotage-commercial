@@ -102,15 +102,24 @@ Airtable (sorties des deux calculs dans le rapport). Rapprochement `deal_closer`
 
 **But** : les indicateurs d'activité de l'écran quotidien, Aircall et Flunter fusionnés.
 
-**Contenu** : collecte Aircall par API pour les 6 derniers mois, reprise unique de l'historique Aircall depuis HubSpot (D2) ; collecte des appels Flunter
-depuis HubSpot (filtre `hs_object_source_detail_1 = "Flunter"`, parseur du texte testé sur les
-variantes relevées au lot 0) ; numéros hachés (ADR-006) ; table unifiée des appels ; dédoublonnage
-(Q4) ; règle « décroché » (Q1), seuils dans l'interface ; heure du premier et du dernier appel, nombre
-d'appels, durée, décrochés et taux, contacts uniques joints, plus long trou, devis du jour ; périmètre « CA seulement »
-exclu de l'activité.
+**Contenu** (révisé le 10/12/2026 : Flunter lu par son API, Q11 close, ADR-001 amendée) : collecte
+Aircall par API pour les 6 derniers mois (« non configurée » tant que la clé manque, Q12), reprise
+unique de l'historique Aircall plus ancien depuis HubSpot (D2), script lancé à la main et
+idempotent ; collecte des appels Flunter par l'API Flunter (`GET /v1/calls` seulement, table
+`flunter_calls` à la place de `hubspot_flunter_calls`) ; rattachement Flunter par l'email de la table
+Commerciaux, Aircall de même par l'email de l'utilisateur de l'appel (Q16 close) ; numéros hachés (HMAC-SHA256, ADR-006) ; collecte
+incrémentale horaire avec fenêtre de relecture mesurée, reprise nocturne fail-closed, contrôle de
+volume, verrou par source ; état « non configurée » pour toute source non branchée ; dédoublonnage
+C3 (même commercial, même numéro haché, même minute de début, heure de Paris ; la ligne Aircall
+gagne) ; décroché C4 (seuil en base, 30 s, affiché, modifiable au lot 7) ; heure du premier et du
+dernier appel, nombre d'appels, durée, décrochés et taux, contacts uniques joints, plus long trou,
+devis du jour ; périmètre « CA seulement » exclu de l'activité ; mention « durée Flunter non
+confirmée (Q2) » à l'écran ; correction de l'heure de création des transactions (heure native
+d'Airtable).
 
-**Recette** : pour 3 commerciaux et 2 jours, nombre d'appels Aircall égal à l'export Aircall (ou à la
-table Airtable Appels commerciaux), nombre d'appels Flunter égal à HubSpot, écarts expliqués un par un.
+**Recette** : pour 3 commerciaux et 2 jours ouvrés, nombre d'appels Aircall égal à la table Airtable
+« Appels commerciaux » (référence de recette, ADR-001), nombre d'appels Flunter égal aux appels
+Flunter de HubSpot, écarts expliqués un par un (`npm run recette:appels`, lecture seule).
 
 ## Lot 4 — Objectifs et comparaisons (étape 3 du brief)
 

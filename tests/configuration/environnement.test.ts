@@ -8,7 +8,7 @@ import {
   URL_SUPABASE_FACTICE,
 } from '../aide/factices';
 
-import { ErreurEnvironnement, lireEnvironnementServeur, lireJetonAirtable } from '@/lib/env/serveur';
+import { ErreurEnvironnement, lireConfigAircall, lireConfigFlunter, lireEnvironnementServeur, lireJetonAirtable } from '@/lib/env/serveur';
 
 const CLE_SECRETE_FACTICE = CLE_SECRETE_SUPABASE_FACTICE;
 const CRON_FACTICE = CRON_SECRET_FACTICE;
@@ -87,5 +87,36 @@ describe('lireJetonAirtable (collecte Airtable, lot 2)', () => {
 
   it('n’est pas exigé par lireEnvironnementServeur : l’accueil ne dépend pas du jeton Airtable', () => {
     expect(() => lireEnvironnementServeur(environnementValide())).not.toThrow();
+  });
+});
+
+describe('clés des sources d’appels (lot 3) : absentes → null (« non configurée »), jamais une valeur dans un message', () => {
+  const SECRET_HACHAGE = 'h'.repeat(48);
+
+  it('Flunter : clé et secret de hachage présents → configuration ; espaces autour retirés', () => {
+    expect(lireConfigFlunter({ FLUNTER_API_KEY: `  ${'f'.repeat(24)}  `, PHONE_HASH_SECRET: SECRET_HACHAGE })).toEqual({
+      cle: 'f'.repeat(24),
+      secretHachage: SECRET_HACHAGE,
+    });
+  });
+
+  it.each([
+    [{ PHONE_HASH_SECRET: SECRET_HACHAGE }, ['FLUNTER_API_KEY']],
+    [{ FLUNTER_API_KEY: 'f'.repeat(24) }, ['PHONE_HASH_SECRET']],
+    [{ FLUNTER_API_KEY: ' ', PHONE_HASH_SECRET: '' }, ['FLUNTER_API_KEY', 'PHONE_HASH_SECRET']],
+  ])('Flunter : %j → variables absentes %j', (env, absentes) => {
+    expect(lireConfigFlunter(env)).toEqual({ absentes });
+  });
+
+  it('Aircall : identifiant, jeton et secret présents → configuration', () => {
+    expect(lireConfigAircall({ AIRCALL_API_ID: 'i'.repeat(12), AIRCALL_API_TOKEN: 'j'.repeat(24), PHONE_HASH_SECRET: SECRET_HACHAGE })).toEqual({
+      id: 'i'.repeat(12),
+      jeton: 'j'.repeat(24),
+      secretHachage: SECRET_HACHAGE,
+    });
+  });
+
+  it('Aircall sans clé (Q12) : les deux variables nommées, aucune valeur', () => {
+    expect(lireConfigAircall({ PHONE_HASH_SECRET: SECRET_HACHAGE })).toEqual({ absentes: ['AIRCALL_API_ID', 'AIRCALL_API_TOKEN'] });
   });
 });

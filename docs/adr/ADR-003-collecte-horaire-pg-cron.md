@@ -1,6 +1,6 @@
 # ADR-003 — Collecte horaire déclenchée par pg_cron
 
-- Statut : accepté (03/12/2026) — à confirmer au lot 0 (durée maximale d'une fonction Vercel) ; amendé le 08/12/2026 (planification en migration versionnée, secrets lus dans Vault)
+- Statut : accepté (03/12/2026) — à confirmer au lot 0 (durée maximale d'une fonction Vercel) ; amendé le 08/12/2026 (planification en migration versionnée, secrets lus dans Vault) ; amendé le 10/12/2026 au lot 3 (tâche Flunter, verrou, état « non configurée »)
 
 ## Contexte
 
@@ -20,8 +20,10 @@ Les projets Médéré sont sur Vercel Hobby, où les cron jobs sont limités à 
   plus une **reprise complète des 7 derniers jours** une fois par nuit, pour rattraper les
   modifications tardives (tags, désinscriptions).
 - Chaque exécution écrit une ligne dans `collect_runs` (source, début, fin, statut, lignes, erreur).
-- Une tâche `pg_cron` par source (`collecte-airtable`, `collecte-aircall`, `collecte-hubspot`), qui
-  appelle `POST /api/collecte/<source>` par la fonction `declencher_collecte`.
+- Une tâche `pg_cron` par source (`collecte-airtable`, `collecte-aircall`, `collecte-flunter`), qui
+  appelle `POST /api/collecte/<source>` par la fonction `declencher_collecte`. **Amendement du
+  10/12/2026** : la tâche `collecte-hubspot` est retirée (Flunter est lu par son API, ADR-001) et
+  remplacée par `collecte-flunter` (migration `…_planification_flunter.sql`).
 - **Amendement du 08/12/2026 (décision de l'architecte)** : la planification est une **migration
   versionnée et idempotente** (`supabase/migrations/…_planification_collecte.sql`), plus un script
   à coller à la main. Rejouer la migration ne crée aucun doublon : `cron.schedule` remplace une tâche
@@ -34,15 +36,27 @@ Les projets Médéré sont sur Vercel Hobby, où les cron jobs sont limités à 
   que la mise à jour du secret dans Vault.
 - `declencher_collecte` n'est exécutable par aucun rôle d'API (`anon`, `authenticated`,
   `service_role`) : seul `postgres`, qui exécute les tâches, peut l'appeler.
-- Pas de verrou implicite : une collecte encore en cours empêche le lancement de la suivante sur
-  la même source.
+- **Verrou explicite (amendement du 10/12/2026)** : un index unique partiel de `collect_runs`
+  n'admet qu'une exécution « en cours » par source ; `ouvrir_collecte` refuse la seconde avec un
+  message qui nomme la source et l'exécution en cours. Une exécution restée « en cours » plus de
+  15 minutes (fonction coupée par Vercel) est close en échec avant toute nouvelle ouverture, pour
+  ne pas bloquer la source à vie.
+- **État « non configurée » (amendement du 10/12/2026)** : une source dont la clé manque inscrit
+  une exécution `non_configuree` avec un message qui nomme la variable absente (jamais sa
+  valeur). Ce n'est pas une collecte réussie : l'écran affiche « non configurée » au lieu d'une
+  date de mise à jour. Les anciennes lignes « succès, 0 ligne » d'Aircall et de HubSpot sont
+  requalifiées par la migration du lot 3.
+- **Fenêtre de relecture des appels (lot 3)** : 1 heure avant le début de la dernière réussite,
+  au-dessus de l'appel le plus long mesuré (`docs/donnees.md`, « Fenêtre de relecture »).
 
 ## Conséquences
 
 - Le lot 0 vérifie que la collecte d'une heure tient dans la durée maximale d'une fonction Vercel
   Hobby ; sinon, la collecte est découpée par page.
 - La reprise de l'historique (depuis janvier 2025) se fait par une commande lancée à la main, pas
-  par le cron.
+  par le cron : `npm run reprise:appels -- --source aircall --jours 183` (6 mois accessibles par l'API Aircall),
+  `npm run reprise:appels -- --source flunter --jours 200` (historique Flunter) puis
+  `npm run reprise:hubspot-aircall -- --depuis AAAA-MM-JJ` (historique plus ancien, depuis HubSpot).
 - **Risque accepté : la planification n'est pas testée de bout en bout en local.** Les tests
   utilisent PGlite, qui n'a ni `pg_cron`, ni `pg_net`, ni Vault. Ils remplacent ces trois
   extensions par des doublures minimales (`tests/aide/base-test.ts`) et prouvent seulement ce que

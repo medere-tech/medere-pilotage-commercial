@@ -15,6 +15,7 @@ export type LigneCommercial = {
   record_id: string;
   hubspot_id: string | null;
   hubspot_name: string | null;
+  email: string | null;
   statut: 'actif' | 'plus_actif' | null;
   perimetre: 'equipe' | 'equipe_ca_seulement' | 'freelance' | 'hors_dashboard' | null;
 };
@@ -26,6 +27,7 @@ export type LigneTransaction = {
   type: 'inscription' | 'desinscription' | 'devis' | null;
   deal_closer: string | null;
   modifie_le: string | null;
+  cree_le: string;
 };
 
 export type LigneDevis = {
@@ -103,6 +105,19 @@ function instant(valeur: unknown, recordId: string): string | null {
 }
 
 /**
+ * Heure de création native (`createdTime`), stricte : ISO 8601 en UTC, rien d'autre.
+ * La formule « Created_at » (JJ/MM/AAAA hh:mm:ss, heure de Paris) n'est JAMAIS lue :
+ * Date.parse la prendrait en MM/JJ (le 10/12 deviendrait le 12 octobre).
+ */
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+function heureCreation(e: EnregistrementAirtable): string {
+  if (typeof e.creeLe !== 'string' || !ISO_UTC.test(e.creeLe) || Number.isNaN(Date.parse(e.creeLe))) {
+    throw new Error(`conversion Airtable, enregistrement ${e.id} : heure de création « ${String(e.creeLe)} » invalide`);
+  }
+  return e.creeLe;
+}
+
+/**
  * Montant Airtable (nombre flottant) → texte exact au centime, pour une colonne
  * numeric(12, 2). Un montant qui n'est pas un nombre entier de centimes est
  * refusé : l'arrondir ferait diverger le CA de la somme Airtable.
@@ -139,6 +154,7 @@ export function creerConvertisseurs(schema: SchemaTable[]) {
           record_id: e.id,
           hubspot_id: texte(e.champs[C.champs.hubspotId.id]),
           hubspot_name: texte(e.champs[C.champs.hubspotName.id]),
+          email: texte(e.champs[C.champs.email.id]),
           statut,
           perimetre: p.code,
         },
@@ -166,6 +182,7 @@ export function creerConvertisseurs(schema: SchemaTable[]) {
           type: typeTransaction(e.champs[T.champs.type.id]).code,
           deal_closer,
           modifie_le: instant(e.champs[T.champs.derniereModification.id], e.id),
+          cree_le: heureCreation(e),
         },
         anomalies,
       };
@@ -187,7 +204,7 @@ export function creerConvertisseurs(schema: SchemaTable[]) {
 
 /** Champs lus pour chaque table : les seuls dont les lignes ci-dessus ont besoin (ADR-006). */
 export const CHAMPS_LUS = {
-  commerciaux: [C.champs.hubspotId, C.champs.hubspotName, C.champs.statut, C.champs.perimetre],
+  commerciaux: [C.champs.hubspotId, C.champs.hubspotName, C.champs.email, C.champs.statut, C.champs.perimetre],
   transactions: [T.champs.dateCa, T.champs.montantFinal, T.champs.type, T.champs.dealCloser, T.champs.derniereModification],
   devis: [D.champs.statut, D.champs.createdAt, D.champs.dateSignature, D.champs.montantFinal, D.champs.commercial],
 } as const;

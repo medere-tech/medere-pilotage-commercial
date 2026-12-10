@@ -1,29 +1,41 @@
 import type { PGlite } from '@electric-sql/pglite';
 
 import type { DepotAirtable, TableBrute } from '../../src/lib/collecte/airtable/depot-airtable.ts';
+import type { LigneAircall, UtilisateurAircall } from '../../src/lib/collecte/appels/aircall.ts';
+import type { AnomalieAppels, DepotAppels, SourceAppels } from '../../src/lib/collecte/appels/depot-appels.ts';
+import type { LigneFlunter, UtilisateurFlunter } from '../../src/lib/collecte/appels/flunter.ts';
 import type { DepotCollectes, IssueCollecte, ModeCollecte } from '../../src/lib/collecte/depot.ts';
-import type { Source } from '../../src/lib/collecte/sources.ts';
+import type { SourceJournal } from '../../src/lib/collecte/sources.ts';
 
 /*
  * Dépôts réels sur une base Postgres en mémoire (PGlite) migrée comme la
  * production : mêmes fonctions SQL (ouvrir_collecte, rapprocher_ids…), mêmes
  * contraintes. Servent aux tests de collecte et à la recette locale
  * (scripts/recette-ca.ts). Imports relatifs : utilisables par Node directement.
+ *
+ * Horloge OBLIGATOIRE (lot 3) : chaque exécution est horodatée par `maintenant`,
+ * jamais par l'heure réelle de la machine ; un test ne dépend donc plus du jour
+ * où il tourne. Les scripts de recette passent `() => new Date()`.
  */
 
-export function creerDepotCollectesPglite(base: PGlite): DepotCollectes {
+export function creerDepotCollectesPglite(base: PGlite, maintenant: () => Date): DepotCollectes {
   return {
-    async ouvrirExecution(source: Source, mode?: ModeCollecte) {
-      const { rows } = await base.query<{ id: number }>('select ouvrir_collecte($1, $2) as id', [source, mode ?? null]);
+    async ouvrirExecution(source: SourceJournal, mode?: ModeCollecte) {
+      const { rows } = await base.query<{ id: number }>('select ouvrir_collecte($1, $2, $3::timestamptz) as id', [
+        source,
+        mode ?? null,
+        maintenant().toISOString(),
+      ]);
       return rows[0]!.id;
     },
     async terminerExecution(id: number, issue: IssueCollecte) {
-      await base.query('select terminer_collecte($1, $2, $3, $4, $5)', [
+      await base.query('select terminer_collecte($1, $2, $3, $4, $5, $6::timestamptz)', [
         id,
         issue.statut,
         issue.statut === 'succes' ? issue.lignes : null,
-        issue.statut === 'echec' ? issue.message : null,
+        issue.statut === 'succes' ? null : issue.message,
         issue.statut === 'succes' ? (issue.avertissement ?? null) : null,
+        maintenant().toISOString(),
       ]);
     },
     async dernieresReussites() {
@@ -34,12 +46,12 @@ export function creerDepotCollectesPglite(base: PGlite): DepotCollectes {
 }
 
 const COLONNES: Record<TableBrute, string[]> = {
-  airtable_commerciaux: ['record_id', 'hubspot_id', 'hubspot_name', 'statut', 'perimetre'],
-  airtable_transactions: ['record_id', 'date_ca', 'montant_final', 'type', 'deal_closer', 'modifie_le'],
+  airtable_commerciaux: ['record_id', 'hubspot_id', 'hubspot_name', 'email', 'statut', 'perimetre'],
+  airtable_transactions: ['record_id', 'date_ca', 'montant_final', 'type', 'deal_closer', 'modifie_le', 'cree_le'],
   airtable_devis: ['record_id', 'statut', 'cree_le', 'date_signature', 'montant_final', 'commercial_record_id'],
 };
 
-export function creerDepotAirtablePglite(base: PGlite, maintenant: () => Date = () => new Date()): DepotAirtable {
+export function creerDepotAirtablePglite(base: PGlite, maintenant: () => Date): DepotAirtable {
   return {
     async repriseCompleteDue() {
       const { rows } = await base.query<{ d: boolean }>(`select reprise_complete_due('airtable', $1::timestamptz) as d`, [maintenant().toISOString()]);
@@ -69,6 +81,65 @@ export function creerDepotAirtablePglite(base: PGlite, maintenant: () => Date = 
     async rapprocher(table: TableBrute, ids: readonly string[]) {
       const { rows } = await base.query<{ n: number }>('select rapprocher_ids($1, $2::text[]) as n', [table, [...ids]]);
       return rows[0]!.n;
+    },
+  };
+}
+
+/** Upsert JSON → table, colonnes listées (aucune autre acceptée), comme le dépôt Supabase. */
+async function upsert(base: PGlite, table: string, cle: string, colonnes: string[], lignes: readonly object[]): Promise<void> {
+  for (const ligne of lignes) {
+    const inconnues = Object.keys(ligne).filter((c) => !colonnes.includes(c));
+    if (inconnues.length > 0) throw new Error(`dépôt PGlite, ${table} : colonnes inattendues ${inconnues.join(', ')}`);
+  }
+  const liste = colonnes.join(', ');
+  const maj = colonnes.filter((c) => c !== cle).map((c) => `${c} = excluded.${c}`).join(', ');
+  for (let i = 0; i < lignes.length; i += 500) {
+    await base.query(
+      `insert into ${table} (${liste})
+       select ${liste} from json_populate_recordset(null::public.${table}, $1::json)
+       on conflict (${cle}) do update set ${maj}, collected_at = now()`,
+      [JSON.stringify(lignes.slice(i, i + 500))],
+    );
+  }
+}
+
+export function creerDepotAppelsPglite(base: PGlite, maintenant: () => Date): DepotAppels {
+  return {
+    async repriseCompleteDue(source: SourceAppels) {
+      const { rows } = await base.query<{ d: boolean }>('select reprise_complete_due($1, $2::timestamptz) as d', [source, maintenant().toISOString()]);
+      return rows[0]!.d;
+    },
+    async debutDerniereReussite(source: SourceAppels) {
+      const { rows } = await base.query<{ d: Date | null }>('select debut_derniere_reussite($1) as d', [source]);
+      return rows[0]?.d ?? null;
+    },
+    async controleVolume(source: SourceAppels, debut: Date, fin: Date, rendus: number) {
+      const { rows } = await base.query<{ m: string | null }>('select controle_volume_appels($1, $2::timestamptz, $3::timestamptz, $4) as m', [
+        source,
+        debut.toISOString(),
+        fin.toISOString(),
+        rendus,
+      ]);
+      return rows[0]?.m ?? null;
+    },
+    async enregistrerFlunter(utilisateurs: readonly UtilisateurFlunter[], appels: readonly LigneFlunter[]) {
+      await upsert(base, 'flunter_utilisateurs', 'uuid', ['uuid', 'email'], utilisateurs);
+      await upsert(base, 'flunter_calls', 'uuid', ['uuid', 'flunter_user_uuid', 'numero_hache', 'est_entrant', 'statut_appel', 'issue_appel', 'duree_secondes', 'debut'], appels);
+    },
+    async enregistrerAircall(utilisateurs: readonly UtilisateurAircall[], appels: readonly LigneAircall[]) {
+      await upsert(base, 'aircall_utilisateurs', 'aircall_user_id', ['aircall_user_id', 'email'], utilisateurs);
+      await upsert(base, 'aircall_calls', 'call_id', ['call_id', 'call_uuid', 'aircall_user_id', 'direction', 'statut', 'started_at', 'answered_at', 'ended_at', 'numero_hache'], appels);
+    },
+    async basculeAircall() {
+      const { rows } = await base.query<{ b: Date | null }>('select bascule_aircall() as b');
+      return rows[0]?.b ?? null;
+    },
+    async enregistrerHubspotAircall(appels) {
+      await upsert(base, 'hubspot_aircall_calls', 'hubspot_call_id', ['hubspot_call_id', 'hubspot_owner_id', 'source_detail', 'direction', 'started_at', 'duree_ms', 'numero_hache'], appels);
+    },
+    async anomalies() {
+      const { rows } = await base.query<AnomalieAppels>('select source, cle_rattachement, nb_appels from anomalies_appels($1::timestamptz)', [maintenant().toISOString()]);
+      return rows;
     },
   };
 }
