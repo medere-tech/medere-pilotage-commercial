@@ -1,41 +1,57 @@
-import { creerDepotSupabase } from '@/lib/collecte/depot-supabase';
-import { type LigneEtatCollecte, lignesEtatCollectes } from '@/lib/collecte/etat-collectes';
+import { AnomaliesCommerciaux, EtatSources } from '@/app/_composants/etat';
+import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
+import { TableauBloc, TableauHorsEquipe } from '@/app/_composants/tableaux';
+import { jourDemande, type AnomalieCommercial, type EtatSource, type LigneCa } from '@/lib/ca/lecteur';
+import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
+import { formaterJourLong } from '@/lib/format/affichage';
+import { decalerJour } from '@/lib/temps/paris';
 
-// Lu à chaque requête : jamais d'heure de collecte figée au build.
+// Lu à chaque requête : jamais de chiffre figé au build.
 export const dynamic = 'force-dynamic';
 
-export default async function Accueil() {
-  let lignes: LigneEtatCollecte[] | null = null;
+/** Écran quotidien : CA du jour par commercial (cadrage §4), jour de Paris, sélecteur pour revenir en arrière. */
+export default async function EcranJour({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const lecteur = creerLecteurSupabase();
+  const demande = jourDemande((await searchParams).jour);
+
+  let ecran: { jour: string; lignes: LigneCa[] } | null = null;
+  let sources: EtatSource[] | null = null;
+  let anomalies: AnomalieCommercial[] = [];
   try {
-    lignes = lignesEtatCollectes(await creerDepotSupabase().dernieresReussites());
+    [ecran, sources, anomalies] = await Promise.all([lecteur.caJour(demande), lecteur.etatCollectes(), lecteur.anomalies()]);
   } catch (erreur) {
-    console.error(`accueil : lecture de l’état des collectes impossible : ${(erreur as Error).message}`);
+    console.error(`écran du jour : ${(erreur as Error).message}`);
   }
 
   return (
-    <main>
-      <h1>Pilotage commercial</h1>
-      <h2>Dernière collecte réussie, par source (heure de Paris)</h2>
-      {lignes === null ? (
-        <p role="alert">État des collectes indisponible : la base n’a pas répondu.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Source</th>
-              <th scope="col">Dernière collecte réussie</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lignes.map((ligne) => (
-              <tr key={ligne.source}>
-                <th scope="row">{ligne.libelle}</th>
-                <td>{ligne.derniereReussite ?? 'aucune collecte réussie'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </main>
+    <>
+      <EnTete actif="jour" />
+      <main id="contenu">
+        {ecran === null ? (
+          <>
+            <h1>CA du jour</h1>
+            <p role="alert">Chiffres indisponibles : la base n’a pas répondu. Réessayer dans quelques minutes.</p>
+          </>
+        ) : (
+          <>
+            <h1>CA du {formaterJourLong(ecran.jour)}</h1>
+            <p className="sous-titre">CA net (inscriptions moins désinscriptions) daté par la date de comptabilisation, heure de Paris.</p>
+            <NavigationPeriode
+              chemin="/"
+              jourChoisi={ecran.jour}
+              precedent={{ jour: decalerJour(ecran.jour, -1), libelle: 'Jour précédent' }}
+              suivant={{ jour: decalerJour(ecran.jour, 1), libelle: 'Jour suivant' }}
+              libelleChoix="Autre jour"
+            />
+            <AnomaliesCommerciaux anomalies={anomalies} />
+            <TableauBloc id="titre-equipe" titre="Équipe" lignes={ecran.lignes} bloc="equipe" libelleCa="CA du jour" libelleTotal="Total équipe" />
+            <h2>Hors équipe</h2>
+            <TableauBloc id="titre-freelances" titre="Freelances (hors CA et objectif de l’équipe)" lignes={ecran.lignes} bloc="freelances" libelleCa="CA du jour" libelleTotal="Total freelances" />
+            <TableauHorsEquipe id="titre-hors-equipe" lignes={ecran.lignes} libelleCa="CA du jour" avecEnAttente />
+          </>
+        )}
+        <EtatSources sources={sources} />
+      </main>
+    </>
   );
 }

@@ -99,6 +99,16 @@ const SELECTION: Selection = {
       hubspotName: 'hubspot_name',
       slackUserId: 'slack_user_id',
       statut: { nom: 'Statut', options: { actif: 'Actif', plusActif: 'Plus actif' } },
+      // Créé par Déthié le 09/12/2026 (lot 2) : périmètre de chaque personne dans le dashboard.
+      perimetre: {
+        nom: 'Périmètre dashboard',
+        options: {
+          equipe: 'Équipe',
+          equipeCaSeulement: 'Équipe - CA seulement',
+          freelance: 'Freelance',
+          horsDashboard: 'Hors dashboard',
+        },
+      },
     },
   },
   appelsCommerciaux: {

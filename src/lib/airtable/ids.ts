@@ -2,7 +2,7 @@
  * Module UNIQUE des identifiants Airtable (CLAUDE.md, interdit 7 : aucun ID ailleurs).
  *
  * FICHIER GÉNÉRÉ par `npm run ids:generer` depuis `exports/ids-releves.json`
- * (relevé par l'API de schéma le 2026-12-08T12:53:21.381Z). Ne pas modifier à la main :
+ * (relevé par l'API de schéma le 2026-12-09T15:53:07.901Z). Ne pas modifier à la main :
  * changer la sélection dans `scripts/ids-generer.ts`, régénérer, puis
  * revérifier contre l'API avec `npm run ids:verify`.
  */
@@ -281,6 +281,29 @@ export const AIRTABLE = {
             "plusActif": {
               "id": "selwFExFm8zdeqrpD",
               "nom": "Plus actif"
+            }
+          }
+        },
+        "perimetre": {
+          "id": "fldgD4VP7tFOJ27HZ",
+          "nom": "Périmètre dashboard",
+          "type": "singleSelect",
+          "options": {
+            "equipe": {
+              "id": "sel1LBKiiK4kiQ4fy",
+              "nom": "Équipe"
+            },
+            "equipeCaSeulement": {
+              "id": "selpQ47dlSqi8O2TH",
+              "nom": "Équipe - CA seulement"
+            },
+            "freelance": {
+              "id": "sel5c12Nxpcol74QI",
+              "nom": "Freelance"
+            },
+            "horsDashboard": {
+              "id": "sel1LAeKVNyb2ZCFi",
+              "nom": "Hors dashboard"
             }
           }
         }

@@ -60,9 +60,16 @@ describe('migration de planification', () => {
   });
 
   it('est idempotente : la rejouer ne crée aucune tâche en double', async () => {
-    await base.exec(migrationPlanification().replace(/^create extension.*$/gm, ''));
-    const { rows } = await base.query<{ n: number }>(`select count(*)::int as n from cron.job`);
-    expect(rows[0]?.n).toBe(3);
+    // Rejouée dans une base à part : la rejouer dans la base partagée y remettrait
+    // la définition du lot 1 de declencher_collecte, que le lot 2 a remplacée.
+    const autre = await creerBaseMigree();
+    try {
+      await autre.exec(migrationPlanification().replace(/^create extension.*$/gm, ''));
+      const { rows } = await autre.query<{ n: number }>(`select count(*)::int as n from cron.job`);
+      expect(rows[0]?.n).toBe(3);
+    } finally {
+      await autre.close();
+    }
   });
 });
 
@@ -77,7 +84,8 @@ describe('declencher_collecte (exécuté par chaque tâche)', () => {
       {
         url: `${URL_FACTICE}/api/collecte/aircall`,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CRON_SECRET_FACTICE}` },
-        timeout_milliseconds: 30000,
+        // Lot 2 : la route peut durer jusqu’à 300 s (Vercel Hobby) ; pg_net attend autant.
+        timeout_milliseconds: 300000,
       },
     ]);
   });

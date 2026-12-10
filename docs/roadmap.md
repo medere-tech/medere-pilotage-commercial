@@ -8,7 +8,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 |---|---|---|
 | 0 | Reconnaissance (lecture seule) | **Fait (08/12/2026)** — `docs/reconnaissance.md` |
 | 1 | Socle : application, base, collecte planifiée vide | **En cours** |
-| 2 | CA : collecte Airtable, écran quotidien CA, vue semaine | À faire |
+| 2 | CA : collecte Airtable, écran quotidien CA, vue semaine | **En cours (09/12/2026)** |
 | 3 | Appels : collecte Aircall et Flunter, fusion, indicateurs d'activité | À faire |
 | 4 | Objectifs, comparaisons M-1 et N-1, historique 12 mois | À faire |
 | 5 | KPI de priorité 1 et alertes Slack | À faire |
@@ -87,7 +87,13 @@ Supabase sur le plan gratuit pendant la construction (ADR-002 amendée).
 d'enregistrement, avec suppression des enregistrements disparus ; rapprochement `deal_closer` →
 commercial (ADR-005) ; blocs équipe, freelances, non attribué (cadrage §2) ; vues SQL du CA du jour,
 de la semaine et du mois ; écran quotidien (colonne CA) et vue semaine (CA vs 13 000 €, reste à faire,
-projection) ; objectif d'équipe saisi dans l'interface.
+projection).
+
+**Objectif d'équipe (décision de l'architecte, 09/12/2026)** : au lot 2, l'objectif hebdomadaire
+de l'équipe (13 000 € minimum, brief) est stocké dans la table `reglages` de la base, avec la valeur
+du brief en donnée initiale, et affiché sur la vue semaine. Aucun formulaire ne permet de le modifier
+tant que l'accès n'est pas restreint : l'écran de réglage est livré au lot 7. D'ici là, un changement
+passe par une migration.
 
 **Recette** : 3 jours et 2 semaines réels, CA par commercial et équipe, égaux au centime à la somme
 Airtable (sorties des deux calculs dans le rapport). Rapprochement `deal_closer` selon D3 et D4 du cadrage.
@@ -140,7 +146,9 @@ par décision de Déthié du 08/12/2026, qui a reporté ADR-004 pour avancer.
 
 **Contenu** : connexion Google, domaine `medere.fr` uniquement, liste blanche `DASHBOARD_EMAILS`
 (variable d'environnement, règle « Où se règle quoi ») ; contrôle côté serveur sur chaque page et chaque
-route (l'interface ne décide de rien) ; en-têtes de sécurité usuels et `noindex` ; choix du fournisseur
+route (l'interface ne décide de rien) ; écran de réglage des valeurs de la table `reglages`
+(objectif hebdomadaire de l'équipe, délai de retard d'une collecte), modifiables par Laura seule,
+chaque changement journalisé (reporté du lot 2) ; en-têtes de sécurité usuels et `noindex` ; choix du fournisseur
 de connexion en reprenant `medere-quiz-commerciaux` si c'est compatible.
 
 **Terminé quand** : un test prouve qu'une adresse `medere.fr` hors liste est refusée, page et route

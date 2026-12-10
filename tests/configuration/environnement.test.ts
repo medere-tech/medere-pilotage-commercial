@@ -8,7 +8,7 @@ import {
   URL_SUPABASE_FACTICE,
 } from '../aide/factices';
 
-import { ErreurEnvironnement, lireEnvironnementServeur } from '@/lib/env/serveur';
+import { ErreurEnvironnement, lireEnvironnementServeur, lireJetonAirtable } from '@/lib/env/serveur';
 
 const CLE_SECRETE_FACTICE = CLE_SECRETE_SUPABASE_FACTICE;
 const CRON_FACTICE = CRON_SECRET_FACTICE;
@@ -72,5 +72,20 @@ describe('lireEnvironnementServeur', () => {
       expect(message).not.toContain(fautive);
       expect(message).not.toContain('court-et-secret');
     }
+  });
+});
+
+describe('lireJetonAirtable (collecte Airtable, lot 2)', () => {
+  it('rend le jeton sans espaces autour', () => {
+    expect(lireJetonAirtable({ AIRTABLE_TOKEN: '  jeton-airtable-factice ' })).toBe('jeton-airtable-factice');
+  });
+
+  it.each([undefined, '', '   '])('refuse un jeton absent ou vide (%j), en nommant la variable', (valeur) => {
+    expect(() => lireJetonAirtable({ AIRTABLE_TOKEN: valeur })).toThrow(ErreurEnvironnement);
+    expect(() => lireJetonAirtable({ AIRTABLE_TOKEN: valeur })).toThrow('AIRTABLE_TOKEN');
+  });
+
+  it('n’est pas exigé par lireEnvironnementServeur : l’accueil ne dépend pas du jeton Airtable', () => {
+    expect(() => lireEnvironnementServeur(environnementValide())).not.toThrow();
   });
 });

@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "ids:generer": "node scripts/ids-generer.ts",
-    "ids:verify": "node --env-file=.env.local scripts/ids-verify.ts"
+    "ids:verify": "node --env-file=.env.local scripts/ids-verify.ts",
+    "recette:ca": "node --env-file=.env.local scripts/recette-ca.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",
