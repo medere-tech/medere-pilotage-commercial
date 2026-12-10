@@ -42,7 +42,46 @@ export type SyntheseSemaine = {
   projection: string | null;
 };
 
-export type EtatSource = { source: Source; libelle: string; derniereReussite: string | null; enRetard: boolean };
+export type EtatSource = {
+  source: Source;
+  libelle: string;
+  derniereReussite: string | null;
+  enRetard: boolean;
+  /** Dernière exécution « non configurée » : la clé manque (lot 3). */
+  nonConfiguree: boolean;
+  /** Avertissement de la dernière réussite (contrôle de volume, rattachement). */
+  avertissement: string | null;
+};
+
+/** Une ligne d'activite_jour (migration du lot 3) : chaque valeur vient de la base, telle quelle. */
+export type LigneActivite = {
+  bloc: 'equipe' | 'freelances' | 'non_rattache';
+  ligne: 'commercial' | 'total';
+  commercialRecordId: string | null;
+  nom: string | null;
+  heurePremierAppel: string | null;
+  heureDernierAppel: string | null;
+  nbAppels: number;
+  dureeTotaleSecondes: number;
+  nbDecroches: number;
+  /** Taux en texte à une décimale (« 60.0 »), null sans appel. */
+  tauxDecrochePct: string | null;
+  contactsUniques: number;
+  plusLongTrouSecondes: number | null;
+};
+
+export type LigneDevisJour = {
+  bloc: 'equipe' | 'freelances' | 'non_attribue';
+  ligne: 'commercial' | 'total';
+  commercialRecordId: string | null;
+  nom: string | null;
+  devisEnvoyes: number;
+  montantEnvoyes: string;
+  devisSignes: number;
+  montantSignes: string;
+};
+
+export type AnomalieAppels = { source: string; cleRattachement: string; nbAppels: number };
 
 export type AnomalieCommercial = { nom: string | null; motif: string };
 
@@ -77,6 +116,24 @@ function jour(valeur: unknown, contexte: string): string {
 }
 
 type LigneSql = Record<string, unknown>;
+
+function entierOuNull(valeur: unknown): number | null {
+  return valeur === null || valeur === undefined ? null : Number(valeur);
+}
+
+function taux(valeur: unknown, contexte: string): string | null {
+  if (valeur === null || valeur === undefined) return null;
+  // numeric(5,1) arrive en nombre JSON : mise en forme à une décimale, sans calcul.
+  if (typeof valeur === 'number' && Number.isFinite(valeur)) return valeur.toFixed(1);
+  if (typeof valeur === 'string' && /^\d+\.\d$/.test(valeur)) return valeur;
+  throw new Error(`${contexte} : taux illisible`);
+}
+
+function seuil(valeur: unknown, contexte: string): string {
+  // numeric(12,2) : « 30.00 » ou 30 → « 30 » ; une valeur décimale garde ses décimales.
+  const texte = montant(valeur, contexte);
+  return texte.endsWith('.00') ? texte.slice(0, -3) : texte;
+}
 
 function ligneCa(l: LigneSql, fonction: string): LigneCa {
   return {
@@ -143,7 +200,62 @@ export function creerLecteurTableauDeBord(rpc: AppelRpc) {
           libelle: LIBELLES_SOURCES[l.source],
           derniereReussite: typeof l.derniere_reussite === 'string' ? formaterDateHeureParis(new Date(l.derniere_reussite)) : null,
           enRetard: l.en_retard === true,
+          nonConfiguree: l.non_configuree === true,
+          avertissement: typeof l.avertissement === 'string' ? l.avertissement : null,
         }));
+    },
+
+    /** Activité téléphonique d'un jour de Paris (fonction SQL activite_jour) ; null : aujourd'hui. */
+    async activiteJour(jourChoisi: string | null) {
+      const lignes = await appeler('activite_jour', { p_jour: jourChoisi });
+      if (lignes.length === 0) throw new Error('activite_jour : aucune ligne');
+      return {
+        jour: jour(lignes[0]!.jour, 'activite_jour'),
+        seuilDecrocheSecondes: seuil(lignes[0]!.seuil_decroche_secondes, 'activite_jour'),
+        lignes: lignes.map(
+          (l): LigneActivite => ({
+            bloc: l.bloc as LigneActivite['bloc'],
+            ligne: l.ligne as LigneActivite['ligne'],
+            commercialRecordId: (l.commercial_record_id as string | null) ?? null,
+            nom: (l.nom as string | null) ?? null,
+            heurePremierAppel: (l.heure_premier_appel as string | null) ?? null,
+            heureDernierAppel: (l.heure_dernier_appel as string | null) ?? null,
+            nbAppels: Number(l.nb_appels),
+            dureeTotaleSecondes: Number(l.duree_totale_secondes),
+            nbDecroches: Number(l.nb_decroches),
+            tauxDecrochePct: taux(l.taux_decroche_pct, 'activite_jour'),
+            contactsUniques: Number(l.contacts_uniques),
+            plusLongTrouSecondes: entierOuNull(l.plus_long_trou_secondes),
+          }),
+        ),
+      };
+    },
+
+    /** Devis du jour (fonction SQL devis_jour), par les blocs du CA. */
+    async devisJour(jourChoisi: string | null) {
+      const lignes = await appeler('devis_jour', { p_jour: jourChoisi });
+      if (lignes.length === 0) throw new Error('devis_jour : aucune ligne');
+      return {
+        jour: jour(lignes[0]!.jour, 'devis_jour'),
+        lignes: lignes.map(
+          (l): LigneDevisJour => ({
+            bloc: l.bloc as LigneDevisJour['bloc'],
+            ligne: l.ligne as LigneDevisJour['ligne'],
+            commercialRecordId: (l.commercial_record_id as string | null) ?? null,
+            nom: (l.nom as string | null) ?? null,
+            devisEnvoyes: Number(l.devis_envoyes),
+            montantEnvoyes: montant(l.montant_envoyes, 'devis_jour'),
+            devisSignes: Number(l.devis_signes),
+            montantSignes: montant(l.montant_signes, 'devis_jour'),
+          }),
+        ),
+      };
+    },
+
+    /** Appels sortants sans commercial sur 30 jours (fonction SQL anomalies_appels) ; null : maintenant, heure de la base. */
+    async anomaliesAppels(maintenant: Date | null = null): Promise<AnomalieAppels[]> {
+      const lignes = await appeler('anomalies_appels', maintenant ? { p_maintenant: maintenant.toISOString() } : {});
+      return lignes.map((l) => ({ source: String(l.source), cleRattachement: String(l.cle_rattachement), nbAppels: Number(l.nb_appels) }));
     },
 
     async anomalies(): Promise<AnomalieCommercial[]> {

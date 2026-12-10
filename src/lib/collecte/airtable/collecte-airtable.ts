@@ -15,6 +15,7 @@ export const JOURS_RELUS = 7;
 export const RECOUVREMENT_MS = 60 * 60 * 1000;
 
 export type ResultatCollecteAirtable = {
+  statut: 'succes';
   executionId: number;
   mode: ModeCollecte;
   lignes: number;
@@ -141,7 +142,7 @@ export async function executerCollecteAirtable(entree: {
 
     etape = 'clôture';
     await entree.depotCollectes.terminerExecution(executionId, { statut: 'succes', lignes, avertissement });
-    return { executionId, mode, lignes, avertissement };
+    return { statut: 'succes', executionId, mode, lignes, avertissement };
   } catch (erreur) {
     const texte = `collecte airtable (${mode}), exécution ${executionId}, ${etape} : ${message(erreur)}`;
     if (etape !== 'clôture') {

@@ -16,8 +16,9 @@ lot en cours dans `docs/roadmap.md`.
 
 1. **Aucune écriture sur GitHub** : pas de commit, push, PR, merge, release, tag ni commentaire.
    Tu prépares les fichiers, Déthié commitera. Lecture `gh` autorisée (pr checks, run list/view).
-2. **Aucune écriture dans Airtable, HubSpot, Aircall ni Notion.** Ce projet les lit, il ne les modifie
-   jamais. Seule la base Supabase du projet reçoit des écritures.
+2. **Aucune écriture dans Airtable, HubSpot, Aircall, Flunter ni Notion.** Ce projet les lit, il ne les
+   modifie jamais. Seule la base Supabase du projet reçoit des écritures. La clé Flunter ouvre
+   probablement tout le compte (SMS, suppressions) : le code n'appelle que `GET /v1/calls`.
 3. **Aucun message Slack réel** avant le lot des alertes, et alors seulement vers le destinataire que
    ce lot nomme.
 4. **Aucun secret** dans le code, les tests, les journaux, les rapports ni les messages d'erreur.
@@ -30,7 +31,7 @@ lot en cours dans `docs/roadmap.md`.
 6. **Pas de hors-périmètre.** Une amélioration utile mais non demandée va dans la section
    « Propositions pour la roadmap » du rapport. Tu ne la codes pas.
 7. **Aucun identifiant dans la documentation** (`*.md`) : ni ID Airtable (base, table, champ,
-   option, enregistrement), ni ID HubSpot, Aircall ou Slack, ni email, ni numéro de compte. Les docs
+   option, enregistrement), ni ID HubSpot, Aircall, Flunter ou Slack, ni email, ni numéro de compte. Les docs
    nomment les tables et les champs par leur **nom**. Les IDs vivent **uniquement** dans le module de
    configuration du code, relevés par l'API de schéma et revérifiés par `ids:verify`.
 8. **Pas de supposition.** Si un fait manque (un ID de champ, un comportement d'API, une règle de
@@ -70,9 +71,15 @@ Déthié, le réglage est au mauvais endroit.
 - **Airtable**, base « Médéré » : CA (Transactions), Inscriptions, Désinscriptions, Devis,
   Clients, et l'annuaire Commerciaux. Référencés **par ID** dans un seul module de configuration,
   revérifiés contre l'API de schéma par une commande dédiée.
-- **Aircall**, par son API publique : les appels Aircall.
-- **HubSpot**, par une app privée : **uniquement** les appels Flunter, filtrés sur
-  `hs_object_source_detail_1 = "Flunter"`, tant que Flunter n'offre pas d'API.
+- **Aircall**, par son API publique (`GET /v1/calls`, 6 derniers mois accessibles) : les appels
+  Aircall, rattachés au commercial par l'**email de l'utilisateur** de l'appel, comparé sans tenir
+  compte de la casse à l'email de la table Commerciaux lu à l'exécution (ADR-005).
+- **Flunter**, par son API publique (`GET /v1/calls` **seulement**, ADR-001 amendée le 10/12/2026) :
+  les appels Flunter, rattachés de la même façon par l'email de l'utilisateur. Un utilisateur
+  Aircall ou Flunter sans correspondance est compté et signalé, jamais rattaché au hasard.
+- **HubSpot**, par une app privée, en lecture : **uniquement** la reprise unique de l'historique
+  Aircall antérieur à l'API Aircall (décision D2, propriétaire rapproché par `hubspot_id`), et la
+  recette Flunter. Plus aucune collecte horaire.
 - **Notion** : objectifs mensuels, lieu exact à confirmer (lot 0).
 
 ## Stack

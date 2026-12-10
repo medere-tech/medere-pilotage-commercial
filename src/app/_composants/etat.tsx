@@ -10,7 +10,10 @@ export function EtatSources({ sources }: { sources: EtatSource[] | null }) {
       </section>
     );
   }
-  const enRetard = sources.filter((s) => s.enRetard);
+  // Une source non configurée n'est pas « en retard » : elle n'a jamais été branchée (clé absente).
+  const enRetard = sources.filter((s) => s.enRetard && !s.nonConfiguree);
+  const nonConfigurees = sources.filter((s) => s.nonConfiguree);
+  const avertissements = sources.filter((s) => s.avertissement !== null);
   return (
     <section className="sources" aria-labelledby="titre-sources">
       <h2 id="titre-sources">Fraîcheur des données (heure de Paris)</h2>
@@ -19,11 +22,24 @@ export function EtatSources({ sources }: { sources: EtatSource[] | null }) {
           Source en retard : {enRetard.map((s) => s.libelle).join(', ')}. Les chiffres concernés peuvent être anciens.
         </p>
       )}
+      {nonConfigurees.length > 0 && (
+        <p className="alerte" role="status">
+          Source non configurée (clé absente, aucun chiffre collecté) : {nonConfigurees.map((s) => s.libelle).join(', ')}. Ses indicateurs sont
+          incomplets.
+        </p>
+      )}
+      {avertissements.map((s) => (
+        <p key={`avertissement-${s.source}`} className="alerte" role="status">
+          {s.libelle}, dernière collecte : {s.avertissement}
+        </p>
+      ))}
       <ul>
         {sources.map((s) => (
           <li key={s.source}>
             {s.libelle} : dernière collecte réussie {s.derniereReussite ?? 'jamais'}{' '}
-            <span className={s.enRetard ? 'etat-retard' : 'etat-ok'}>{s.enRetard ? '(en retard)' : '(à jour)'}</span>
+            <span className={s.nonConfiguree || s.enRetard ? 'etat-retard' : 'etat-ok'}>
+              {s.nonConfiguree ? '(non configurée)' : s.enRetard ? '(en retard)' : '(à jour)'}
+            </span>
           </li>
         ))}
       </ul>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formaterEuros, formaterJourLong, formaterJourCourt } from '@/lib/format/affichage';
+import { formaterEuros, formaterJourLong, formaterJourCourt, formaterDuree } from '@/lib/format/affichage';
 
 // Intl fr-FR sépare les milliers par une espace fine insécable (U+202F) et place
 // une espace insécable (U+00A0) avant le symbole ; on les normalise pour lire le test.
@@ -41,5 +41,24 @@ describe('formaterJourLong et formaterJourCourt', () => {
     } finally {
       process.env.TZ = avant;
     }
+  });
+});
+
+describe('formaterDuree : secondes → texte lisible, sans calcul d’indicateur', () => {
+  it.each([
+    [0, '0 s'],
+    [45, '45 s'],
+    [60, '1 min 00 s'],
+    [555, '9 min 15 s'],
+    [3600, '1 h 00 min'],
+    [3725, '1 h 02 min'],
+    [36_000, '10 h 00 min'],
+  ])('%i → %s', (secondes, attendu) => {
+    expect(formaterDuree(secondes)).toBe(attendu);
+  });
+
+  it('refuse une durée négative ou non entière', () => {
+    expect(() => formaterDuree(-1)).toThrow(/formaterDuree : durée « -1 » illisible/);
+    expect(() => formaterDuree(1.5)).toThrow(/illisible/);
   });
 });

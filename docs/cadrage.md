@@ -49,6 +49,27 @@ Une ligne par commercial, une colonne par indicateur, plus une ligne total équi
 | Plus long trou sans appel | Plus grande plage sans appel entre le premier et le dernier | Aircall + Flunter |
 | Devis envoyés et signés du jour | Nombre et montant | Airtable Devis |
 
+**Ce que chaque indicateur inclut et exclut (lot 3, 10/12/2026).** Une seule définition, en SQL
+(fonctions `activite_jour` et `devis_jour`, migration `…_appels.sql`) ; l'écran ne fait qu'afficher.
+Tous les indicateurs d'appels portent sur les **appels sortants** (C10) d'un jour de Paris (C5),
+week-end et fériés compris (C6), **après dédoublonnage C3**, Aircall et Flunter confondus.
+
+| Indicateur | Inclus | Exclu |
+|---|---|---|
+| Premier / dernier appel | début du premier / du dernier appel sortant, tous résultats | entrants, doublons C3 |
+| Appels passés | tous les sortants, quel que soit le résultat (sans réponse, occupé, annulé, échec compris) | entrants, doublons C3 |
+| Durée totale | Aircall : de la réponse à la fin (sonnerie exclue) ; Flunter : `callDuration` **telle quelle** (Q2 ouverte, mention à l'écran) ; arrondie à la seconde | entrants, doublons C3 |
+| Décrochés et taux | conversation **strictement** supérieure au seuil (C4) ; taux = décrochés ÷ appels passés, une décimale | taux vide un jour sans appel |
+| Contacts uniques joints | numéros hachés distincts parmi les décrochés ; au total d'un bloc, un numéro joint par deux personnes compte une fois | numéros illisibles ou anonymes, appels non décrochés |
+| Plus long trou | plus grande plage entre la fin d'un appel (la plus tardive des fins précédentes) et le début du suivant, entre le premier et le dernier appel ; 0 si les appels se chevauchent | vide avec moins de deux appels, et sur les lignes de total |
+| Devis envoyés | devis **créés** ce jour-là (heure de création d'Airtable, heure de Paris), quel que soit leur statut actuel | — |
+| Devis signés | statut « Signé » et date de signature ce jour-là | devis signés sans date de signature |
+
+Blocs : « Équipe » (périmètre Équipe), « Freelances » (C8), et une ligne « non rattaché » pour les
+appels d'un utilisateur Flunter ou Aircall (ou d'un propriétaire HubSpot) sans commercial (jamais attribués au hasard, ADR-005). Le
+périmètre « Équipe - CA seulement » est exclu de l'activité (C7) ; pour les **devis**, il est compté
+dans l'équipe, comme pour le CA (voir Q17).
+
 ### Vue semaine, mois et comparaisons
 
 Le CA se lit toujours face à trois repères : l'objectif, la même période du mois précédent, la même
@@ -102,8 +123,8 @@ Fixées **avant** de construire, sinon les chiffres ne correspondront pas à ceu
 |---|---|---|
 | C1 | **CA** = CA net (inscriptions moins désinscriptions), daté par la `Date de comptabilisation CA`. Airtable fait foi en cas d'écart avec Notion. | Brief |
 | C2 | **Attribution** : un CA revient au commercial du champ `deal_closer`. | Brief |
-| C3 | **Appels** : Aircall et Flunter additionnés, en dédoublonnant un même numéro appelé **à la même minute** par le même commercial. | Brief |
-| C4 | **Appel décroché** : appel avec un temps de conversation supérieur à un seuil (30 secondes au départ), pour exclure les messageries. Le seuil est un champ de l'interface, modifiable par Laura. | Brief |
+| C3 | **Appels** : Aircall et Flunter additionnés, en dédoublonnant un même numéro appelé **à la même minute** par le même commercial. Lecture retenue au lot 3 : même commercial, même numéro haché, même **début d'appel tronqué à la minute, heure de Paris** ; une paire Aircall + Flunter garde la ligne Aircall (durée vérifiée comme temps de conversation). Deux appels à 10:41:59 et 10:42:01 ne fusionnent pas. | Brief ; lecture du lot 3 |
+| C4 | **Appel décroché** : appel avec un temps de conversation supérieur à un seuil (30 secondes au départ), pour exclure les messageries. Le seuil est un champ de l'interface, modifiable par Laura. Lot 3 : seuil stocké dans la table des réglages (`seuil_decroche_secondes` = 30), affiché à l'écran ; modifiable à l'écran au lot 7 (accès restreint), comme l'objectif. | Brief |
 | C5 | **Fuseau** : heure de Paris pour toutes les heures d'appel. | Brief |
 | C6 | **Jours ouvrés** : lundi au vendredi, jours fériés exclus, pour les moyennes et les comparaisons à date équivalente. Les appels et ventes du soir et du week-end sont comptés, rattachés à leur jour réel et visibles dans une colonne dédiée. | Brief ; fériés sourcés au lot 0 |
 | C7 | **Vanessa** : exclue des indicateurs et moyennes d'activité, incluse dans le CA. | Brief |
@@ -155,7 +176,7 @@ ses règles. Les numéros des questions retirées sont gardés pour ne pas casse
 | # | Question | Qui tranche | Bloque |
 |---|---|---|---|
 | Q1 | ~~Définition de « décroché »~~ — **retirée** : règle C4 du brief. | — | — |
-| Q2 | La durée Flunter dans HubSpot inclut-elle la sonnerie ? Il faut le savoir pour appliquer « hors sonnerie » (brief). Protocole de test au §3 de `docs/reconnaissance.md`. | Déthié, avec un commercial | Lot 3 |
+| Q2 | Le `callDuration` de l'API Flunter inclut-il la sonnerie ? Il faut le savoir pour appliquer « hors sonnerie » (brief). En attendant, la durée est utilisée **telle quelle**, sans correction, et l'écran affiche « durée Flunter non confirmée (Q2) ». Protocole réécrit pour l'API au §3 de `docs/reconnaissance.md` (appel test vers un numéro interne Médéré, jamais un PS). | Déthié | Ouverte depuis le lot 3 |
 | Q3 | ~~Appels entrants~~ — **retirée** : le brief compte les appels sortants. | — | — |
 | Q4 | ~~Fenêtre de dédoublonnage~~ — **retirée** : règle C3 du brief. | — | — |
 | Q5 | ~~Date d'une désinscription~~ — **retirée** : règle C1 du brief. | — | — |
@@ -164,8 +185,11 @@ ses règles. Les numéros des questions retirées sont gardés pour ne pas casse
 | Q8 | ~~Statuts de devis supplémentaires~~ — **retirée** : personne ne l'a demandé. | — | — |
 | Q9 | ~~Définition de « nouveau client »~~ — **retirée** : le brief prend le champ « Type de client en 2026 ». | — | — |
 | Q10 | ~~Équipe des 8 et freelances~~ — **retirée** : le brief les nomme. | — | — |
-| Q11 | Flunter a-t-il une API ou des webhooks ? (point du brief pour Déthié) | Arnaud (contact Flunter) | Non bloquant |
-| Q12 | Qui est administrateur Aircall pour créer la clé API ? | Harry / Justine | Lot 3 |
+| Q11 | ~~Flunter a-t-il une API ou des webhooks ?~~ — **close le 10/12/2026** : API publique, pas de webhooks ; Flunter est lu directement par son API (ADR-001 amendée). | — | — |
+| Q12 | Qui est administrateur Aircall pour créer la clé API ? Tant qu'elle manque, la collecte Aircall s'inscrit « non configurée » (jamais « succès, 0 ligne ») et la recette Aircall ne peut pas être faite. | Harry / Justine | Recette Aircall du lot 3 |
 | Q13 | D'où vient le champ « Commercial performance score » ? (point du brief pour Déthié) | Déthié | Non bloquant |
 | Q14 | Budget : Supabase Pro (~25 $/mois, à reconfirmer sur la page de tarifs). **Plus bloquant pour le lot 1** : plan gratuit pendant la construction (D6) ; la validation de Harry est requise avant le passage au plan Pro, une fois tout déployé. | Harry | Passage au plan Pro |
 | Q15 | Faut-il tirer des données de pipe de HubSpot en plus des devis Airtable ? (point du brief pour Déthié) | Déthié | Non bloquant |
+| Q16 | ~~Champ « aircall_user_id » à créer dans la table Commerciaux~~ — **close le 10/12/2026** sans champ Airtable : Aircall est rattaché par l'email de l'utilisateur de l'appel, comme Flunter (ADR-005 amendée). | — | — |
+| Q17 | Les devis de la personne au périmètre « Équipe - CA seulement » : comptés dans l'équipe (lecture du lot 3 : les devis sont un résultat commercial, comme le CA) ou exclus comme l'activité (C7) ? | Laura | Non bloquant |
+| Q18 | Flunter compose en parallèle : 94 % des appels « annulés » sont des appels lancés en même temps qu'un autre (lot 0). Appliquant C10 telle quelle, ils comptent comme appels passés (ex. sur les jours de recette, jusqu'à 51 annulés pour un commercial sur 89 appels). Faut-il les exclure ? | Laura | Non bloquant ; la règle du brief est appliquée telle quelle |

@@ -31,3 +31,12 @@ export function formaterJourLong(jour: string): string {
 export function formaterJourCourt(jour: string): string {
   return JOUR_COURT.format(midiUtc(jour));
 }
+
+/** Secondes entières → « 45 s », « 9 min 15 s », « 1 h 02 min ». Mise en forme seule : la durée vient de la base. */
+export function formaterDuree(secondes: number): string {
+  if (!Number.isInteger(secondes) || secondes < 0) throw new Error(`formaterDuree : durée « ${secondes} » illisible`);
+  const deux = (n: number) => String(n).padStart(2, '0');
+  if (secondes < 60) return `${secondes} s`;
+  if (secondes < 3600) return `${Math.floor(secondes / 60)} min ${deux(secondes % 60)} s`;
+  return `${Math.floor(secondes / 3600)} h ${deux(Math.floor((secondes % 3600) / 60))} min`;
+}

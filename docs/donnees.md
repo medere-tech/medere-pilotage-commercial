@@ -32,7 +32,8 @@ Appels commerciaux.
 
 **Champs à ajouter à la ligne Commerciaux** (spécifiés au lot 0, créés par Déthié) :
 - « Périmètre dashboard » (select : Équipe, Équipe - CA seulement (tiret simple, nom relevé par l’API de schéma le 09/12/2026), Freelance, Hors dashboard) ;
-- « aircall_user_id » (identifiant de l'utilisateur dans Aircall, relevé au lot 0).
+- ~~« aircall_user_id »~~ : **abandonné le 10/12/2026** (Q16 close) ; Aircall est rattaché par l'email
+  de l'utilisateur de l'appel, comme Flunter (ADR-005).
 
 Les numéros de téléphone de la table ne correspondent pas aux lignes réellement utilisées par Aircall
 ou Flunter : ne jamais s'en servir pour identifier un commercial.
@@ -149,12 +150,83 @@ Libellés de `hs_call_disposition` : Connecté, Aucune réponse, Occupé, A lais
 A laissé un message en direct, Mauvais numéro, Refus, Converti, Converti sans appel, Conversion en cours.
 Leurs identifiants sont relevés au lot 0.
 
+**Depuis le lot 3 (10/12/2026)**, HubSpot ne sert plus aux appels Flunter (lus par l'API Flunter,
+§3 bis) ; il sert à la reprise **unique** de l'historique Aircall antérieur à la collecte directe
+(D2 : les trois libellés Aircall ci-dessus, sortants, propriétaire rapproché par « hubspot_id ») et
+à la recette Flunter. Constat de la recette : HubSpot ne reçoit de Flunter **que des appels aboutis**
+(statut 7), et pas tous : du 01/11 au 10/12/2026, les 1 282 appels Flunter de HubSpot sont tous
+retrouvés dans l'API, mais 722 aboutis de l'API sont absents de HubSpot (lot 3). `hs_timestamp` est **rendu en ISO 8601 UTC** (« 2026-11-03T08:00:00Z », 1 282
+appels sur 1 282) mais **filtré en millisecondes** ; le code n'accepte que l'ISO UTC strict.
+
+---
+
+## 3 bis. Appels lus à la source (lot 3)
+
+### Flunter — API publique
+
+Documentation `https://api.flunter.com/v1/api/doc` (spécification OpenAPI `doc.json`). Un seul
+endpoint utilisé : `GET /v1/calls`, en-tête `x-api-key`.
+
+| Point | Constat (10/12/2026) |
+|---|---|
+| Filtres | `search[dateRange][from]` / `[to]` (jours AAAA-MM-JJ, fuseau non documenté : le code demande un jour de plus de chaque côté et filtre ensuite sur `createdAt`), `search[isIncoming]=false` |
+| Pagination | `limit` ≤ 1 000 selon la doc, mais le serveur plafonne à **500** par page ; `data.totalPages` |
+| Limites | 10 requêtes/s, 2 500/h ; une réponse 429 est réessayée après une pause |
+| Historique | accessible depuis le 11/06/2026 (début de l'usage) |
+| `createdAt` | ISO 8601 avec fuseau (« +00:00 ») : heure de **début** de l'appel, stockée en UTC |
+| `callStatus` | 0 Created, 1 Initiated, 2 Ringing, 3 Connected, 4 No Answer, 5 Busy, 6 Canceled, 7 Completed, 8 Failed (enum de la spécification) |
+| `callDuration` | « Call duration in seconds » : la spécification ne dit pas si la sonnerie est incluse (**Q2**) ; utilisée telle quelle |
+| `user` | `uuid`, `email`, nom : seul l'email sert au rattachement (ADR-005) ; le nom n'est pas gardé |
+
+Gardés : `uuid`, numéro appelé (`to`) **haché**, `isIncoming`, `callStatus`, `callOutcome`,
+`callDuration`, `createdAt`, utilisateur (`uuid`, email dans `flunter_utilisateurs`). Jamais
+stockés : `transcript`, `transcriptResume`, `recordingUrl`, `voiceMailMessageUrl`, `contact`, nom
+de campagne (ADR-006). Sur 31 jours (6 265 sortants) : `callDuration` médiane 0 s, 99 % ≤ 174 s,
+max 2 383 s.
+
+### Aircall — API publique
+
+`GET /v1/calls` (authentification Basic `AIRCALL_API_ID` / `AIRCALL_API_TOKEN`, clé pas encore
+fournie, Q12). Documentation officielle : « Only six months of history is available » (au-delà, un
+export ponctuel par le support) ; `from` / `to` bornent la **date de création** (UNIX) ; `per_page`
+50 au plus ; 10 000 appels au plus par pagination (le code découpe par jour et refuse un jour
+au-delà) ; 120 requêtes par minute (en-têtes `X-AircallApi-Limit`, `-Remaining`, `-Reset`). La
+`duration` d'Aircall **inclut la sonnerie** : le temps de conversation est `ended_at − answered_at`.
+Aucun filtre de direction : les entrants sont écartés dans le code. Rapprochement par l'**email de
+`user`** (« Full User object who took or made the Call », objet Call de la documentation ; l'exemple
+de « List all Calls » contient `email` ; `user` peut être nul pour un entrant manqué), comparé à
+l'email de la table Commerciaux comme pour Flunter (ADR-005, Q16 close) ; l'identifiant et l'email
+de l'utilisateur sont gardés dans `aircall_utilisateurs`, jamais son nom. Code et tests écrits sur la
+documentation, avec des réponses simulées.
+
+### Fenêtre de relecture (mesure du 10/12/2026)
+
+Les deux API filtrent sur l'heure de **début** de l'appel : un appel commencé avant la collecte
+précédente et terminé après doit être relu. La collecte incrémentale relit donc **1 heure** avant le
+début de la dernière collecte réussie.
+
+| Mesure | Flunter | Aircall |
+|---|---|---|
+| Appel le plus long | 2 383 s (39,7 min), API Flunter, 6 265 sortants sur 31 jours | 2 174 s (36,2 min), table « Appels commerciaux », 15 756 appels depuis le 10/09/2026 |
+| 99,9 % des appels | ≤ 729 s | ≤ 1 595 s |
+| Délai d'apparition | ≤ 1,9 min après `createdAt` (7 instantanés de l'API toutes les 10 min, de 15:11 à 16:12, heure de Paris : 252 appels suivis, 2 nouveaux seulement — mesure faible, la fenêtre repose sur la durée maximale) | ~30 s après la fin (§2) |
+| Modification après coup | aucune sur les 252 appels suivis pendant une heure | — |
+
+Au-delà d'une heure, la reprise de la nuit (7 jours) rattrape tout.
+
+### Contrôle de volume
+
+Avant chaque écriture, le nombre d'appels rendus est comparé à ce que la base connaît déjà pour la
+même fenêtre : moins de la moitié, avec au moins 20 appels connus, est **signalé** (avertissement de
+l'exécution, affiché à l'écran). Rien n'est jamais supprimé : un appel disparu de la source reste en
+base (fail-closed).
+
 ---
 
 ## 4. Ce qui reste à obtenir
 
 - **Aircall en direct** : il faut une clé API Aircall, créée par un administrateur du compte.
-- **Flunter en direct** : aucune doc d'API publique trouvée (Q11).
+- ~~**Flunter en direct**~~ : API publique trouvée, lue depuis le lot 3 (Q11 close).
 - **Le flux Aircall → Airtable** : constructeur et maintenance inconnus. Sans effet ici : Aircall est
   lu à la source (ADR-001).
 - **Objectifs mensuels Notion** : aucune page trouvée dans le Notion accessible (Q7).

@@ -47,6 +47,15 @@ const DOUBLURES_EXTENSIONS = `
     on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command
     returning jobid;
   $$;
+  -- cron.unschedule(job_id) : retire la tâche ; échoue si elle n'existe pas, comme pg_cron
+  -- (« could not find valid entry for job »).
+  create function cron.unschedule(job_id bigint) returns boolean language plpgsql as $$
+  begin
+    delete from cron.job where jobid = job_id;
+    if not found then raise exception 'could not find valid entry for job %', job_id; end if;
+    return true;
+  end;
+  $$;
 
   create schema net;
   create table net.requetes_envoyees (
@@ -90,17 +99,29 @@ export function fichiersMigrations(): string[] {
     .sort();
 }
 
-/** Une base Postgres en mémoire, préparée comme Supabase, migrations appliquées dans l'ordre. */
-export async function creerBaseMigree(): Promise<PGlite> {
+/** Applique une migration du dépôt, adaptée pour PGlite, avec le nom du fichier dans l'erreur. */
+export async function appliquerMigration(base: PGlite, fichier: string): Promise<void> {
+  try {
+    await base.exec(adapterPourPglite(fichier, readFileSync(join(DOSSIER_MIGRATIONS, fichier), 'utf8')));
+  } catch (erreur) {
+    throw new Error(`migration ${fichier} : ${(erreur as Error).message}`, { cause: erreur });
+  }
+}
+
+/**
+ * Une base Postgres en mémoire, préparée comme Supabase, migrations appliquées dans l'ordre.
+ * `avant` (nom de fichier) : s'arrête juste avant cette migration, pour tester ce
+ * qu'elle fait à des données déjà présentes en production.
+ */
+export async function creerBaseMigree(options: { avant?: string } = {}): Promise<PGlite> {
   const base = new PGlite();
   await base.exec(PREAMBULE_SUPABASE);
   await base.exec(DOUBLURES_EXTENSIONS);
-  for (const fichier of fichiersMigrations()) {
-    try {
-      await base.exec(adapterPourPglite(fichier, readFileSync(join(DOSSIER_MIGRATIONS, fichier), 'utf8')));
-    } catch (erreur) {
-      throw new Error(`migration ${fichier} : ${(erreur as Error).message}`, { cause: erreur });
-    }
+  const fichiers = fichiersMigrations();
+  if (options.avant !== undefined && !fichiers.includes(options.avant)) throw new Error(`migration ${options.avant} absente`);
+  for (const fichier of fichiers) {
+    if (fichier === options.avant) break;
+    await appliquerMigration(base, fichier);
   }
   return base;
 }

@@ -1,7 +1,16 @@
 import type { PGlite } from '@electric-sql/pglite';
 
 /** Fonctions SQL que les écrans appellent (même liste que src/lib/ca/lecteur.ts). */
-export const FONCTIONS_ECRANS = ['ca_jour', 'ca_semaine', 'synthese_semaine', 'etat_collectes', 'anomalies_commerciaux'] as const;
+export const FONCTIONS_ECRANS = [
+  'ca_jour',
+  'ca_semaine',
+  'synthese_semaine',
+  'etat_collectes',
+  'anomalies_commerciaux',
+  'activite_jour',
+  'devis_jour',
+  'anomalies_appels',
+] as const;
 
 const NOM_PARAMETRE = /^p_[a-z_]+$/;
 

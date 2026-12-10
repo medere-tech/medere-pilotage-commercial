@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { creerLecteurTableauDeBord, jourDemande } from '@/lib/ca/lecteur';
 
 import { creerBaseMigree } from '../aide/base-test';
+import { appelFlunter, devisFactice, insererCommerciauxAppels, utilisateurFlunter, viderAppels } from '../aide/donnees-appels';
 import { insererCommerciaux, insererTransactions, tx, viderDonneesCa } from '../aide/donnees-ca';
 import { rpcPglite } from '../aide/rpc-pglite';
 
@@ -89,13 +90,18 @@ describe('lecteur du tableau de bord', () => {
     });
   });
 
-  it('état des collectes : une ligne par source, heure de Paris et retard', async () => {
-    await base.exec(`insert into collect_runs (source, status, started_at, finished_at, row_count) values ('airtable', 'succes', '2026-12-07T23:30:00Z', '2026-12-07T23:31:00Z', 1)`);
+  it('état des collectes : une ligne par source, heure de Paris, retard, « non configurée » et avertissement', async () => {
+    await base.exec(`
+      insert into collect_runs (source, status, started_at, finished_at, row_count, avertissement)
+        values ('airtable', 'succes', '2026-12-07T23:30:00Z', '2026-12-07T23:31:00Z', 1, null),
+               ('flunter', 'succes', '2026-12-07T23:30:00Z', '2026-12-07T23:31:00Z', 5, 'flunter : 1 utilisateur sans correspondance');
+      insert into collect_runs (source, status, started_at, finished_at, error_message)
+        values ('aircall', 'non_configuree', '2026-12-07T23:30:00Z', '2026-12-07T23:30:01Z', 'collecte aircall : non configurée (Q12)');`);
     const etat = await lecteur().etatCollectes();
-    expect(etat.map((e) => [e.source, e.libelle, e.derniereReussite, e.enRetard])).toEqual([
-      ['airtable', 'Airtable', '08/12/2026 00:31', true],
-      ['aircall', 'Aircall', null, true],
-      ['hubspot', 'HubSpot (appels Flunter)', null, true],
+    expect(etat.map((e) => [e.source, e.libelle, e.derniereReussite, e.enRetard, e.nonConfiguree, e.avertissement])).toEqual([
+      ['airtable', 'Airtable', '08/12/2026 00:31', true, false, null],
+      ['aircall', 'Aircall', null, true, true, null],
+      ['flunter', 'Flunter', '08/12/2026 00:31', true, false, 'flunter : 1 utilisateur sans correspondance'],
     ]);
   });
 
@@ -108,5 +114,61 @@ describe('lecteur du tableau de bord', () => {
       throw new Error('connexion refusée');
     });
     await expect(enPanne.caJour('2026-11-23')).rejects.toThrow('ca_jour : connexion refusée');
+  });
+});
+
+describe('lecteur de l’activité téléphonique (lot 3)', () => {
+  beforeEach(async () => {
+    await viderAppels(base);
+    await insererCommerciauxAppels(base);
+  });
+
+  it('activité du jour : lignes d’activite_jour, seuil affiché, taux en texte à une décimale, aucun calcul', async () => {
+    await utilisateurFlunter(base, 'flu-user-a', 'commercial.a.adresse-factice');
+    await appelFlunter(base, { utilisateur: 'flu-user-a', debut: '2026-12-10T08:00:00Z', duree: 45, numero: '+33600000001' });
+    await appelFlunter(base, { utilisateur: 'flu-user-a', debut: '2026-12-10T08:10:00Z', duree: 10, numero: '+33600000002' });
+    const activite = await lecteur().activiteJour('2026-12-10');
+    expect(activite.jour).toBe('2026-12-10');
+    expect(activite.seuilDecrocheSecondes).toBe('30');
+    expect(activite.lignes.find((l) => l.commercialRecordId === 'recCOMMERCIALA01')).toEqual({
+      bloc: 'equipe',
+      ligne: 'commercial',
+      commercialRecordId: 'recCOMMERCIALA01',
+      nom: 'Commercial A',
+      heurePremierAppel: '09:00',
+      heureDernierAppel: '09:10',
+      nbAppels: 2,
+      dureeTotaleSecondes: 55,
+      nbDecroches: 1,
+      tauxDecrochePct: '50.0',
+      contactsUniques: 1,
+      plusLongTrouSecondes: 555,
+    });
+    expect(activite.lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'total')).toMatchObject({ nbAppels: 2, plusLongTrouSecondes: null });
+    expect(activite.lignes.find((l) => l.commercialRecordId === 'recCOMMERCIALB01')).toMatchObject({ nbAppels: 0, tauxDecrochePct: null, heurePremierAppel: null });
+  });
+
+  it('devis du jour : lignes de devis_jour, montants en texte au centime', async () => {
+    await devisFactice(base, { commercial: 'recCOMMERCIALA01', creeLe: '2026-12-10T09:00:00Z', montant: '765.50', statut: 'envoye' });
+    const devis = await lecteur().devisJour('2026-12-10');
+    expect(devis.lignes.find((l) => l.commercialRecordId === 'recCOMMERCIALA01')).toEqual({
+      bloc: 'equipe',
+      ligne: 'commercial',
+      commercialRecordId: 'recCOMMERCIALA01',
+      nom: 'Commercial A',
+      devisEnvoyes: 1,
+      montantEnvoyes: '765.50',
+      devisSignes: 0,
+      montantSignes: '0.00',
+    });
+  });
+
+  it('anomalies d’appels : source, clé technique de rattachement et nombre d’appels, jamais un nom ni un email', async () => {
+    await utilisateurFlunter(base, 'flu-user-x', 'inconnu.adresse-factice');
+    await appelFlunter(base, { utilisateur: 'flu-user-x', debut: '2026-12-10T08:00:00Z', duree: 5 });
+    await appelFlunter(base, { utilisateur: 'flu-user-x', debut: '2026-10-01T08:00:00Z', duree: 5 }); // hors des 30 jours
+    const anomalies = await lecteur().anomaliesAppels(new Date('2026-12-10T12:00:00Z'));
+    expect(anomalies).toEqual([{ source: 'flunter', cleRattachement: 'flu-user-x', nbAppels: 1 }]);
+    expect(JSON.stringify(anomalies)).not.toMatch(/adresse-factice/i);
   });
 });

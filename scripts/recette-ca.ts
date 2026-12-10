@@ -37,9 +37,10 @@ const T = AIRTABLE.tables.transactions;
 
 // ---------- 1 et 2 : collecte réelle dans une base locale ----------
 const base = await creerBaseMigree();
-const depotCollectes = creerDepotCollectesPglite(base);
+const horloge = () => new Date(); // recette : vraie heure, base jetable
+const depotCollectes = creerDepotCollectesPglite(base, horloge);
 const collecter = () =>
-  executerCollecteAirtable({ depotCollectes, creerDepot: () => creerDepotAirtablePglite(base), lireJeton: () => jeton });
+  executerCollecteAirtable({ depotCollectes, creerDepot: () => creerDepotAirtablePglite(base, horloge), lireJeton: () => jeton });
 
 async function comptes() {
   const { rows } = await base.query<{ c: number; t: number; d: number }>(

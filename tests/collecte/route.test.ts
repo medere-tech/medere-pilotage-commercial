@@ -16,6 +16,8 @@ const depotAirtable = { factice: 'depot-airtable' };
 vi.mock('@/lib/collecte/airtable/depot-airtable-supabase', () => ({ creerDepotAirtableSupabase: () => depotAirtable }));
 const collecteAirtable = vi.fn();
 vi.mock('@/lib/collecte/airtable/collecte-airtable', () => ({ executerCollecteAirtable: collecteAirtable }));
+const creerDepotAppels = vi.fn(() => ({ factice: 'depot-appels' }));
+vi.mock('@/lib/collecte/appels/depot-appels-supabase', () => ({ creerDepotAppelsSupabase: creerDepotAppels }));
 
 const SECRET = CRON_SECRET_FACTICE;
 
@@ -36,6 +38,11 @@ describe('POST /api/collecte/[source]', () => {
     vi.stubEnv('SUPABASE_SECRET_KEY', CLE_SECRETE_SUPABASE_FACTICE);
     vi.stubEnv('CRON_SECRET', SECRET);
     vi.stubEnv('AIRTABLE_TOKEN', 'jeton-airtable-factice');
+    vi.stubEnv('AIRCALL_API_ID', '');
+    vi.stubEnv('AIRCALL_API_TOKEN', '');
+    vi.stubEnv('FLUNTER_API_KEY', '');
+    vi.stubEnv('PHONE_HASH_SECRET', 'h'.repeat(48));
+    creerDepotAppels.mockClear();
   });
 
   it('refuse un appel sans CRON_SECRET (401) et ne lance aucune collecte', async () => {
@@ -46,17 +53,32 @@ describe('POST /api/collecte/[source]', () => {
     expect(collecteAirtable).not.toHaveBeenCalled();
   });
 
-  it('écrit une seule exécution pour une source encore vide (aircall, 200)', async () => {
+  it.each([
+    ['aircall', 'collecte aircall : non configurée, variables d’environnement AIRCALL_API_ID et AIRCALL_API_TOKEN absentes (Q12)'],
+    ['flunter', 'collecte flunter : non configurée, variable d’environnement FLUNTER_API_KEY absente'],
+  ])('%s sans clé : une exécution « non configurée » (200), jamais « succès, 0 ligne », aucune lecture ni écriture d’appels', async (source, message) => {
     const { POST } = await import('@/app/api/collecte/[source]/route');
-    const reponse = await POST(requete({ authorization: `Bearer ${SECRET}` }), contexte('aircall'));
+    const reponse = await POST(requete({ authorization: `Bearer ${SECRET}` }), contexte(source));
     expect(reponse.status).toBe(200);
-    expect(await reponse.json()).toEqual({ source: 'aircall', executionId: 1, statut: 'succes', lignes: 0 });
-    expect(depot.ouvertures).toEqual(['aircall']);
-    expect(depot.terminaisons).toHaveLength(1);
+    const corps = (await reponse.json()) as { executionId: number };
+    expect(corps).toEqual({ source, executionId: corps.executionId, statut: 'non_configuree', message });
+    expect(depot.ouvertures).toEqual([source]);
+    expect(depot.terminaisons).toEqual([{ id: corps.executionId, issue: { statut: 'non_configuree', message } }]);
+    expect(creerDepotAppels).not.toHaveBeenCalled();
+  });
+
+  it('ne recopie jamais une clé dans la réponse', async () => {
+    vi.stubEnv('FLUNTER_API_KEY', 'q'.repeat(48));
+    vi.stubEnv('PHONE_HASH_SECRET', 'court');
+    const { POST } = await import('@/app/api/collecte/[source]/route');
+    const reponse = await POST(requete({ authorization: `Bearer ${SECRET}` }), contexte('flunter'));
+    const texte = JSON.stringify(await reponse.json());
+    expect(texte).not.toContain('q'.repeat(48));
+    expect(texte).not.toContain('"court"');
   });
 
   it('lance la collecte Airtable avec le journal, le dépôt Airtable et le jeton lu à la demande', async () => {
-    collecteAirtable.mockResolvedValue({ executionId: 5, mode: 'complete', lignes: 8400, avertissement: null });
+    collecteAirtable.mockResolvedValue({ statut: 'succes', executionId: 5, mode: 'complete', lignes: 8400, avertissement: null });
     const { POST } = await import('@/app/api/collecte/[source]/route');
     const reponse = await POST(requete({ authorization: `Bearer ${SECRET}` }), contexte('airtable'));
     expect(reponse.status).toBe(200);

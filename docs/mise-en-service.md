@@ -1,6 +1,6 @@
 # Mise en service et restauration
 
-Procédures du lot 1 (08/12/2026, §2 et §5 revus le 09/12/2026), pour Déthié. Poste Windows, Windows PowerShell 5.1 : une commande
+Procédures du lot 1 (08/12/2026, §2 et §5 revus le 09/12/2026), complétées au lot 3 (10/12/2026, §1, §3 et §6), pour Déthié. Poste Windows, Windows PowerShell 5.1 : une commande
 par bloc, lancée depuis la racine du dépôt. Aucun identifiant ni secret dans ce document : la
 référence du projet Supabase se lit dans l'adresse du tableau de bord
 (`https://supabase.com/dashboard/project/<référence>`), les secrets se tapent au moment voulu.
@@ -18,7 +18,15 @@ construction (ADR-002 amendée le 08/12/2026).
 | `SUPABASE_SECRET_KEY` | `.env.local`, Vercel | clé secrète au nouveau format `sb_secret_…` ; serveur uniquement |
 | `SUPABASE_PUBLISHABLE_KEY` | `.env.local` seulement | clé publiable `sb_publishable_…` ; **non lue** par l'application |
 | `CRON_SECRET` | `.env.local`, Vercel, Vault Supabase (`cron_secret`) | au moins 32 caractères aléatoires, même valeur aux trois endroits |
-| `AIRTABLE_TOKEN` | `.env.local` | jeton Airtable en lecture seule, pour `npm run ids:verify` |
+| `AIRTABLE_TOKEN` | `.env.local`, Vercel | jeton Airtable en lecture seule (collecte, `npm run ids:verify`, recettes) |
+| `FLUNTER_API_KEY` | `.env.local`, Vercel | clé de l'API Flunter (lot 3) ; **probablement pleins pouvoirs** sur le compte Flunter : serveur uniquement, rotation au §6.2 |
+| `PHONE_HASH_SECRET` | `.env.local`, Vercel | secret du hachage des numéros (ADR-006), au moins 32 caractères ; génération au §6.1, rotation au §6.3 |
+| `AIRCALL_API_ID`, `AIRCALL_API_TOKEN` | `.env.local`, Vercel | clé de l'API Aircall (Q12, pas encore fournie) ; tant qu'elles manquent, la collecte Aircall s'inscrit « non configurée » |
+| `HUBSPOT_PRIVATE_APP_TOKEN` | `.env.local` seulement | app privée HubSpot en lecture : recette Flunter et reprise unique de l'historique Aircall (§6.4), lancées depuis le poste |
+
+Une source dont la clé manque n'est **jamais** comptée comme collectée : chaque heure, elle inscrit
+une exécution « non configurée » qui nomme la variable absente (jamais sa valeur), et l'écran
+affiche « non configurée » à la place d'une date de mise à jour.
 
 Anciens noms remplacés le 08/12/2026 : `SUPABASE_SERVICE_ROLE_KEY` → `SUPABASE_SECRET_KEY`,
 `SUPABASE_ANON_KEY` → `SUPABASE_PUBLISHABLE_KEY` (noms de la documentation Supabase pour les clés
@@ -162,8 +170,9 @@ Puis le contrôle du §2.3.
 ## 3. Brancher la collecte horaire (après le premier déploiement Vercel)
 
 La planification est une migration (`supabase/migrations/…_planification_collecte.sql`), appliquée
-par le §2 avec les autres. Elle active `pg_cron` et `pg_net` et crée trois tâches horaires
-(`collecte-airtable`, `collecte-aircall`, `collecte-hubspot`, minute 0). Chaque tâche lit, **au
+par le §2 avec les autres. Elle active `pg_cron` et `pg_net` et crée les tâches horaires
+(minute 0). Depuis le lot 3 (`…_planification_flunter.sql`) : `collecte-airtable`,
+`collecte-aircall`, `collecte-flunter` ; la tâche `collecte-hubspot` est retirée. Chaque tâche lit, **au
 moment où elle s'exécute**, deux secrets dans Supabase Vault : `collecte_url_base` (adresse de
 production) et `cron_secret` (valeur de `CRON_SECRET`). Ni l'un ni l'autre n'est dans le dépôt.
 
@@ -172,8 +181,8 @@ Tant que ces secrets n'existent pas, chaque tâche échoue toutes les heures ave
 n'envoie rien. C'est voulu : ne créer les secrets **qu'une fois l'application en production**, sinon
 `pg_net` appellerait une adresse inexistante.
 
-1. Dans Vercel, déclarer `SUPABASE_URL`, `SUPABASE_SECRET_KEY` et `CRON_SECRET` (production), puis
-   redéployer.
+1. Dans Vercel, déclarer `SUPABASE_URL`, `SUPABASE_SECRET_KEY` et `CRON_SECRET` (production), plus,
+   depuis le lot 3, `AIRTABLE_TOKEN`, `FLUNTER_API_KEY` et `PHONE_HASH_SECRET` (§1), puis redéployer.
 2. Vérifier à la main que la route répond, depuis PowerShell (le secret est lu dans `.env.local`
    sans être affiché ; remplacer `<adresse-vercel>` par l'adresse de production, sans « / » final) :
 
@@ -291,3 +300,109 @@ schéma Airtable, en lecture seule, et nomme chaque anomalie par son nom, jamais
 Un avertissement ne demande qu'un nouveau relevé, sans urgence ; un échec demande de corriger le
 module des IDs. Pour reprendre un nouveau relevé : `npm run ids:generer` (lit
 `exports/ids-releves.json`), puis `npm run ids:verify`.
+
+## 6. Appels (lot 3)
+
+### 6.1 Générer `PHONE_HASH_SECRET`
+
+Dans PowerShell, cette ligne tire 48 octets aléatoires (générateur cryptographique de .NET) et les
+copie dans le presse-papiers, **sans les afficher** :
+
+```powershell
+$o = New-Object byte[] 48; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($o); [Convert]::ToBase64String($o) | Set-Clipboard
+```
+
+Coller la valeur (64 caractères) après `PHONE_HASH_SECRET=` dans `.env.local`, puis dans Vercel
+(**Settings** › **Environment Variables**, environnement Production, type sensible), puis vider le
+presse-papiers en copiant autre chose. La même valeur doit être aux deux endroits : deux secrets
+différents produiraient deux hachages pour un même numéro.
+
+### 6.2 Rotation de `FLUNTER_API_KEY`
+
+La clé ouvre probablement tout le compte Flunter (envoi de SMS, suppressions) ; le code n'appelle que
+`GET /v1/calls`. À faire en cas de doute sur une fuite, au départ d'une personne qui l'a vue, et au
+moins une fois par an.
+
+1. Dans Flunter, créer une nouvelle clé d'API (écran des paramètres de l'API : libellés exacts **à
+   confirmer à l'écran**, la documentation publique ne décrit pas la console).
+2. La coller dans `.env.local` puis dans Vercel (Production, type sensible), à la place de
+   l'ancienne ; redéployer.
+3. Attendre la collecte de l'heure suivante et vérifier qu'elle a réussi :
+
+   ```sql
+   select source, status, started_at, row_count, error_message from collect_runs
+   where source = 'flunter' order by id desc limit 3;
+   ```
+
+4. Révoquer l'ancienne clé dans Flunter. **En cas de fuite avérée**, révoquer d'abord (étape 4),
+   puis faire 1 à 3 : la collecte s'inscrit en échec entre-temps, l'écran signale la source en retard.
+
+### 6.3 Rotation de `PHONE_HASH_SECRET` (ADR-006)
+
+Aucun numéro n'est stocké en clair : changer le secret oblige à **relire les sources** pour recalculer
+les hachages. Les anciens hachages sont effacés d'abord, pour ne jamais mélanger les deux secrets
+(un même client compterait deux fois). Pendant l'opération, « contacts uniques » et le
+dédoublonnage C3 sont faux à l'écran : la faire hors des heures d'appel.
+
+1. Suspendre la collecte planifiée (§3, requête « Suspendre »).
+2. Générer le nouveau secret (§6.1), le mettre dans `.env.local` et dans Vercel, redéployer.
+3. Dans l'éditeur SQL, effacer les anciens hachages :
+
+   ```sql
+   update flunter_calls set numero_hache = null;
+   ```
+
+   ```sql
+   update aircall_calls set numero_hache = null;
+   ```
+
+   ```sql
+   update hubspot_aircall_calls set numero_hache = null;
+   ```
+
+4. Relire les sources depuis le poste (§6.4) : Flunter sur toute son histoire, Aircall sur 6 mois,
+   puis la reprise HubSpot depuis le premier jour d'historique.
+5. Contrôler qu'il ne reste de hachage nul que pour les numéros illisibles ou anonymes :
+
+   ```sql
+   select 'flunter' t, count(*) filter (where numero_hache is null) nuls, count(*) total from flunter_calls
+   union all select 'aircall', count(*) filter (where numero_hache is null), count(*) from aircall_calls
+   union all select 'hubspot_aircall', count(*) filter (where numero_hache is null), count(*) from hubspot_aircall_calls;
+   ```
+
+6. Reprendre la collecte planifiée (§3, requête « reprendre »).
+
+### 6.4 Reprises manuelles (depuis le poste, `.env.local` complet)
+
+Chaque reprise écrit dans la base Supabase du projet seulement, lit sa source en lecture seule, est
+journalisée dans `collect_runs` et peut être relancée sans créer de doublon. Le verrou refuse une
+reprise pendant une collecte horaire de la même source : relancer après la minute 0.
+
+Historique Flunter (accessible par l'API depuis le 11/06/2026 ; augmenter `--jours` avec le temps) :
+
+```powershell
+npm run reprise:appels -- --source flunter --jours 200
+```
+
+Six mois d'Aircall, dès la clé fournie (Q12) ; rattachement par l'email de l'utilisateur Aircall (ADR-005) :
+
+```powershell
+npm run reprise:appels -- --source aircall --jours 183
+```
+
+Historique Aircall plus ancien, **après** la reprise Aircall ci-dessus (elle fixe la date de
+bascule ; la reprise HubSpot refuse de tourner sans elle) :
+
+```powershell
+npm run reprise:hubspot-aircall -- --depuis 2025-01-01
+```
+
+### 6.5 Recette des appels
+
+```powershell
+npm run recette:appels
+```
+
+Lecture seule sur Airtable, Flunter et HubSpot ; écrit dans une base locale jetable seulement.
+N'affiche que des pseudonymes de commerciaux (com1, com2…), des heures, des statuts et des comptes.
+

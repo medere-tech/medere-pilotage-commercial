@@ -1,6 +1,6 @@
 # ADR-005 — Identifier un commercial d'un outil à l'autre
 
-- Statut : accepté (03/12/2026), amendé le 08/12/2026 après le lot 0
+- Statut : accepté (03/12/2026), amendé le 08/12/2026 après le lot 0, amendé le 10/12/2026 au lot 3
 
 ## Contexte
 
@@ -20,8 +20,23 @@ aux lignes réellement utilisées.
     **sans tenir compte de la casse** ni des espaces en trop (amendement du 08/12/2026 : 14 transactions
     de 2026 portent le nom d'un actif avec une autre casse). Aucune autre normalisation. Une valeur sans correspondance part dans
     le bloc « non attribué » et est comptée dans le rapport de collecte.
-  - Flunter (via HubSpot) → `hubspot_owner_id` de l'appel. « Effectué par » sert seulement de contrôle.
-  - Aircall → champ « aircall_user_id » à ajouter à la ligne Commerciaux (lot 0 relève les valeurs).
+  - Flunter (amendement du 10/12/2026 : lu par son API, ADR-001) → email de l'utilisateur Flunter
+    de l'appel, comparé **sans tenir compte de la casse** ni des espaces en trop à l'email de la
+    ligne Commerciaux, lu dans Airtable à l'exécution. Aucune adresse dans le dépôt. Un utilisateur
+    Flunter sans correspondance n'est jamais rattaché au hasard : ses appels sont comptés « non
+    rattachés » et l'anomalie (nombre d'utilisateurs, nombre d'appels sur 30 jours) est affichée à
+    l'écran et inscrite dans l'avertissement de la collecte.
+  - Aircall (amendement du 10/12/2026, Q16 close, décision de Déthié) → email de l'utilisateur
+    Aircall de l'appel, **exactement comme Flunter** : comparé sans tenir compte de la casse ni des
+    espaces en trop à l'email de la ligne Commerciaux, lu dans Airtable à l'exécution. L'API Aircall
+    rend cet email dans `user` de chaque appel (« Full User object who took or made the Call »,
+    documentation officielle, objet Call ; l'exemple de « List all Calls » contient `email`) ;
+    `user` peut être nul (appel entrant manqué). **Aucun champ Airtable à créer** : le champ
+    « aircall_user_id » prévu au lot 0 est abandonné. Un utilisateur Aircall sans correspondance
+    est compté et signalé, jamais rattaché au hasard. L'identifiant Aircall de l'utilisateur ne
+    sert que de clé technique (table `aircall_utilisateurs`, anomalies affichées sans email).
+  - Historique Aircall repris de HubSpot (reprise unique) → `hubspot_owner_id` de l'appel, comparé
+    au « hubspot_id » de la ligne Commerciaux.
 - Le périmètre de chaque personne (Équipe, Équipe — CA seulement, Freelance, Hors dashboard) est un
   champ de sa ligne Commerciaux, modifiable sans Déthié.
 
