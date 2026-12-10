@@ -61,4 +61,17 @@ describe('module de configuration des IDs Airtable', () => {
     expect(Object.values(AIRTABLE.tables.devis.champs.statut.options).map((o) => o.nom)).toEqual(['Envoyé', 'Signé']);
     expect(Object.values(AIRTABLE.tables.commerciaux.champs.statut.options).map((o) => o.nom)).toEqual(['Actif', 'Plus actif']);
   });
+
+  it('référence le champ « Périmètre dashboard » de Commerciaux et ses quatre options (lot 2, cadrage §2)', () => {
+    const champ = (CONFIG.tables.commerciaux?.champs as Record<string, ConfigAirtable['tables'][string]['champs'][string]>)
+      .perimetre;
+    expect(champ?.nom).toBe('Périmètre dashboard');
+    expect(champ?.type).toBe('singleSelect');
+    expect(Object.entries(champ?.options ?? {}).map(([cle, o]) => [cle, o.nom])).toEqual([
+      ['equipe', 'Équipe'],
+      ['equipeCaSeulement', 'Équipe - CA seulement'],
+      ['freelance', 'Freelance'],
+      ['horsDashboard', 'Hors dashboard'],
+    ]);
+  });
 });

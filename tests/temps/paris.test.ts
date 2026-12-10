@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formaterDateHeureParis } from '@/lib/temps/paris';
+import { decalerJour, formaterDateHeureParis, jourParis } from '@/lib/temps/paris';
 
 describe('formaterDateHeureParis', () => {
   it.each([
@@ -27,5 +27,34 @@ describe('formaterDateHeureParis', () => {
     } finally {
       process.env.TZ = avant;
     }
+  });
+});
+
+describe('jourParis', () => {
+  it.each([
+    ['après minuit à Paris, veille en UTC (hiver)', '2026-12-07T23:30:00Z', '2026-12-08'],
+    ['avant minuit à Paris', '2026-12-07T22:59:59Z', '2026-12-07'],
+    ['après minuit à Paris (été)', '2026-07-14T22:15:00Z', '2026-07-15'],
+    ['nuit du passage à l’heure d’été', '2026-03-28T23:30:00Z', '2026-03-29'],
+    ['nuit du retour à l’heure d’hiver', '2026-10-24T22:30:00Z', '2026-10-25'],
+    ['premier jour du mois', '2026-11-30T23:00:00Z', '2026-12-01'],
+  ])('%s', (_cas, utc, attendu) => {
+    expect(jourParis(new Date(utc))).toBe(attendu);
+  });
+});
+
+describe('decalerJour', () => {
+  it.each([
+    ['2026-12-08', -7, '2026-12-01'],
+    ['2026-03-31', -1, '2026-03-30'],
+    ['2026-03-29', 1, '2026-03-30'],
+    ['2026-10-25', -1, '2026-10-24'],
+    ['2026-12-31', 1, '2027-01-01'],
+  ])('%s %+d → %s, sans effet du changement d’heure', (jour, n, attendu) => {
+    expect(decalerJour(jour, n)).toBe(attendu);
+  });
+
+  it('refuse une date mal formée', () => {
+    expect(() => decalerJour('08/12/2026', 1)).toThrow(/date « 08\/12\/2026 » invalide/);
   });
 });

@@ -1,8 +1,17 @@
+import { executerCollecteAirtable } from '@/lib/collecte/airtable/collecte-airtable';
+import { creerDepotAirtableSupabase } from '@/lib/collecte/airtable/depot-airtable-supabase';
 import { creerDepotSupabase } from '@/lib/collecte/depot-supabase';
 import { traiterRequeteCollecte } from '@/lib/collecte/traiter-requete';
-import { lireEnvironnementServeur } from '@/lib/env/serveur';
+import { lireEnvironnementServeur, lireJetonAirtable } from '@/lib/env/serveur';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * Plafond de Vercel Hobby avec Fluid compute (300 s, docs Vercel « Configuring
+ * Maximum Duration »). Une reprise complète Airtable a pris 33 s au lot 0 ;
+ * pg_net attend jusqu'à 300 s (migration du lot 2).
+ */
+export const maxDuration = 300;
 
 /**
  * Appelée chaque heure par `pg_cron` + `pg_net` (ADR-003), une fois par source,
@@ -21,6 +30,19 @@ export async function POST(request: Request, context: { params: Promise<{ source
 
   const { source } = await context.params;
   const authorization = request.headers.get('authorization');
-  const reponse = await traiterRequeteCollecte({ authorization, source, cronSecret, creerDepot: creerDepotSupabase });
+  const reponse = await traiterRequeteCollecte({
+    authorization,
+    source,
+    cronSecret,
+    creerDepot: creerDepotSupabase,
+    executeurs: {
+      airtable: (depotCollectes) =>
+        executerCollecteAirtable({
+          depotCollectes,
+          creerDepot: creerDepotAirtableSupabase,
+          lireJeton: () => lireJetonAirtable(process.env),
+        }),
+    },
+  });
   return Response.json(reponse.body, { status: reponse.status });
 }

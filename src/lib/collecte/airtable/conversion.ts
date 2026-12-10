@@ -1,0 +1,193 @@
+import { AIRTABLE } from '../../airtable/ids.ts';
+import type { EnregistrementAirtable } from '../../airtable/lecture.ts';
+import { creerTraducteurOptions } from '../../airtable/options.ts';
+import type { SchemaTable } from '../../airtable/schema.ts';
+import type { ConfigChamp, ConfigTable } from '../../airtable/types.ts';
+
+/*
+ * Conversion des enregistrements Airtable (champs indexés par ID) en lignes des
+ * tables brutes. Les options de select sont traduites NOM → ID par le schéma lu
+ * à l'exécution, puis ID → CODE stable par la table ci-dessous, construite sur les
+ * clés du module d'IDs : aucun nom d'option n'est écrit dans ce fichier (ADR-001).
+ */
+
+export type LigneCommercial = {
+  record_id: string;
+  hubspot_id: string | null;
+  hubspot_name: string | null;
+  statut: 'actif' | 'plus_actif' | null;
+  perimetre: 'equipe' | 'equipe_ca_seulement' | 'freelance' | 'hors_dashboard' | null;
+};
+
+export type LigneTransaction = {
+  record_id: string;
+  date_ca: string | null;
+  montant_final: string | null;
+  type: 'inscription' | 'desinscription' | 'devis' | null;
+  deal_closer: string | null;
+  modifie_le: string | null;
+};
+
+export type LigneDevis = {
+  record_id: string;
+  statut: 'envoye' | 'signe' | null;
+  cree_le: string | null;
+  date_signature: string | null;
+  montant_final: string | null;
+  commercial_record_id: string | null;
+};
+
+export type AnomalieCommercial = 'perimetre_vide' | 'perimetre_inconnu';
+export type AnomalieTransaction = 'date_ca_absente' | 'montant_absent' | 'deal_closer_illisible';
+
+/**
+ * Valeur stockée quand la formule deal_closer rend une erreur : non vide, donc
+ * jamais « en attente », et jamais égale à un nom, donc « non attribué ».
+ */
+export const DEAL_CLOSER_ILLISIBLE = '#ILLISIBLE';
+
+const C = AIRTABLE.tables.commerciaux;
+const T = AIRTABLE.tables.transactions;
+const D = AIRTABLE.tables.devis;
+
+/** Clé du module d'IDs → code stocké en base (contraintes de la migration du lot 2). */
+const CODES = {
+  statutCommercial: { actif: 'actif', plusActif: 'plus_actif' },
+  perimetre: { equipe: 'equipe', equipeCaSeulement: 'equipe_ca_seulement', freelance: 'freelance', horsDashboard: 'hors_dashboard' },
+  typeTransaction: { inscription: 'inscription', desinscription: 'desinscription', devis: 'devis' },
+  statutDevis: { envoye: 'envoye', signe: 'signe' },
+} as const;
+
+function codeParIdOption<K extends string, V extends string>(champ: ConfigChamp, codes: Record<K, V>): Map<string, V> {
+  const map = new Map<string, V>();
+  for (const [cle, option] of Object.entries(champ.options ?? {})) {
+    const code = (codes as Record<string, V | undefined>)[cle];
+    if (!code) throw new Error(`conversion Airtable : option « ${champ.nom} › ${cle} » sans code`);
+    map.set(option.id, code);
+  }
+  return map;
+}
+
+function creerSelect<V extends string>(schema: SchemaTable[], table: ConfigTable, champ: ConfigChamp, codes: Record<string, V>) {
+  const idOption = creerTraducteurOptions(schema, table, champ);
+  const codeParId = codeParIdOption(champ, codes);
+  /** `absent` : cellule vide ; `inconnu` : option que le code ne connaît pas. */
+  return (valeur: unknown): { code: V | null; etat: 'ok' | 'absent' | 'inconnu' } => {
+    if (valeur === undefined || valeur === null || valeur === '') return { code: null, etat: 'absent' };
+    const id = idOption(valeur);
+    const code = id ? codeParId.get(id) : undefined;
+    return code ? { code, etat: 'ok' } : { code: null, etat: 'inconnu' };
+  };
+}
+
+function texte(valeur: unknown): string | null {
+  return typeof valeur === 'string' ? valeur : null;
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function dateJour(valeur: unknown, recordId: string): string | null {
+  if (valeur === undefined || valeur === null) return null;
+  if (typeof valeur !== 'string' || !DATE.test(valeur) || Number.isNaN(Date.parse(`${valeur}T00:00:00Z`))) {
+    throw new Error(`conversion Airtable, enregistrement ${recordId} : date « ${String(valeur)} » invalide`);
+  }
+  return valeur;
+}
+
+function instant(valeur: unknown, recordId: string): string | null {
+  if (valeur === undefined || valeur === null) return null;
+  if (typeof valeur !== 'string' || Number.isNaN(Date.parse(valeur))) {
+    throw new Error(`conversion Airtable, enregistrement ${recordId} : horodatage « ${String(valeur)} » invalide`);
+  }
+  return valeur;
+}
+
+/**
+ * Montant Airtable (nombre flottant) → texte exact au centime, pour une colonne
+ * numeric(12, 2). Un montant qui n'est pas un nombre entier de centimes est
+ * refusé : l'arrondir ferait diverger le CA de la somme Airtable.
+ */
+export function montantEnTexte(valeur: unknown, recordId: string): string | null {
+  if (valeur === undefined || valeur === null) return null;
+  if (typeof valeur !== 'number' || !Number.isFinite(valeur)) {
+    throw new Error(`conversion Airtable, enregistrement ${recordId} : montant illisible`);
+  }
+  const centimes = Math.round(valeur * 100);
+  if (Math.abs(valeur * 100 - centimes) > 1e-6) {
+    throw new Error(`conversion Airtable, enregistrement ${recordId} : montant ${valeur} hors centime`);
+  }
+  const signe = centimes < 0 ? '-' : '';
+  const absolu = Math.abs(centimes);
+  return `${signe}${Math.floor(absolu / 100)}.${String(absolu % 100).padStart(2, '0')}`;
+}
+
+/** Les convertisseurs des trois tables collectées au lot 2, liés au schéma lu à l'exécution. */
+export function creerConvertisseurs(schema: SchemaTable[]) {
+  const statutCommercial = creerSelect(schema, C, C.champs.statut, CODES.statutCommercial);
+  const perimetre = creerSelect(schema, C, C.champs.perimetre, CODES.perimetre);
+  const typeTransaction = creerSelect(schema, T, T.champs.type, CODES.typeTransaction);
+  const statutDevis = creerSelect(schema, D, D.champs.statut, CODES.statutDevis);
+
+  return {
+    commercial(e: EnregistrementAirtable): { ligne: LigneCommercial; anomalie: AnomalieCommercial | null } {
+      const statut = statutCommercial(e.champs[C.champs.statut.id]).code;
+      const p = perimetre(e.champs[C.champs.perimetre.id]);
+      const anomalie =
+        statut !== 'actif' || p.etat === 'ok' ? null : p.etat === 'absent' ? 'perimetre_vide' : 'perimetre_inconnu';
+      return {
+        ligne: {
+          record_id: e.id,
+          hubspot_id: texte(e.champs[C.champs.hubspotId.id]),
+          hubspot_name: texte(e.champs[C.champs.hubspotName.id]),
+          statut,
+          perimetre: p.code,
+        },
+        anomalie,
+      };
+    },
+
+    transaction(e: EnregistrementAirtable): { ligne: LigneTransaction; anomalies: AnomalieTransaction[] } {
+      const anomalies: AnomalieTransaction[] = [];
+      const date_ca = dateJour(e.champs[T.champs.dateCa.id], e.id);
+      if (date_ca === null) anomalies.push('date_ca_absente');
+      const montant_final = montantEnTexte(e.champs[T.champs.montantFinal.id], e.id);
+      if (montant_final === null) anomalies.push('montant_absent');
+      const brut = e.champs[T.champs.dealCloser.id];
+      let deal_closer: string | null = texte(brut);
+      if (brut !== undefined && brut !== null && deal_closer === null) {
+        deal_closer = DEAL_CLOSER_ILLISIBLE;
+        anomalies.push('deal_closer_illisible');
+      }
+      return {
+        ligne: {
+          record_id: e.id,
+          date_ca,
+          montant_final,
+          type: typeTransaction(e.champs[T.champs.type.id]).code,
+          deal_closer,
+          modifie_le: instant(e.champs[T.champs.derniereModification.id], e.id),
+        },
+        anomalies,
+      };
+    },
+
+    devis(e: EnregistrementAirtable): LigneDevis {
+      const liens = e.champs[D.champs.commercial.id];
+      return {
+        record_id: e.id,
+        statut: statutDevis(e.champs[D.champs.statut.id]).code,
+        cree_le: instant(e.champs[D.champs.createdAt.id], e.id),
+        date_signature: dateJour(e.champs[D.champs.dateSignature.id], e.id),
+        montant_final: montantEnTexte(e.champs[D.champs.montantFinal.id], e.id),
+        commercial_record_id: Array.isArray(liens) && typeof liens[0] === 'string' ? liens[0] : null,
+      };
+    },
+  };
+}
+
+/** Champs lus pour chaque table : les seuls dont les lignes ci-dessus ont besoin (ADR-006). */
+export const CHAMPS_LUS = {
+  commerciaux: [C.champs.hubspotId, C.champs.hubspotName, C.champs.statut, C.champs.perimetre],
+  transactions: [T.champs.dateCa, T.champs.montantFinal, T.champs.type, T.champs.dealCloser, T.champs.derniereModification],
+  devis: [D.champs.statut, D.champs.createdAt, D.champs.dateSignature, D.champs.montantFinal, D.champs.commercial],
+} as const;

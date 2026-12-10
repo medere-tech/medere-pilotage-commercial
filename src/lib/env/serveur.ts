@@ -54,3 +54,12 @@ export function lireEnvironnementServeur(env: Record<string, string | undefined>
 
   return { supabaseUrl, supabaseSecretKey, cronSecret };
 }
+
+/**
+ * Jeton Airtable (lecture seule, scopes data.records:read et schema.bases:read),
+ * lu par la seule collecte Airtable, au moment de la collecte : l'accueil et les
+ * écrans n'en dépendent pas.
+ */
+export function lireJetonAirtable(env: Record<string, string | undefined>): string {
+  return exiger(env, 'AIRTABLE_TOKEN');
+}

@@ -31,7 +31,7 @@ L'email d'un commercial dans Airtable est aussi la valeur du select « Commercia
 Appels commerciaux.
 
 **Champs à ajouter à la ligne Commerciaux** (spécifiés au lot 0, créés par Déthié) :
-- « Périmètre dashboard » (select : Équipe, Équipe — CA seulement, Freelance, Hors dashboard) ;
+- « Périmètre dashboard » (select : Équipe, Équipe - CA seulement (tiret simple, nom relevé par l’API de schéma le 09/12/2026), Freelance, Hors dashboard) ;
 - « aircall_user_id » (identifiant de l'utilisateur dans Aircall, relevé au lot 0).
 
 Les numéros de téléphone de la table ne correspondent pas aux lignes réellement utilisées par Aircall

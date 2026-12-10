@@ -1,17 +1,19 @@
-import type { DepotCollectes, IssueCollecte } from '@/lib/collecte/depot';
+import type { DepotCollectes, IssueCollecte, ModeCollecte } from '@/lib/collecte/depot';
 import type { Source } from '@/lib/collecte/sources';
 
 /** Dépôt en mémoire qui enregistre chaque appel, pour les tests. */
 export class DepotMemoire implements DepotCollectes {
   readonly ouvertures: Source[] = [];
+  readonly modes: (ModeCollecte | undefined)[] = [];
   readonly terminaisons: { id: number; issue: IssueCollecte }[] = [];
   echecOuverture: Error | null = null;
   echecTerminaison: Error | null = null;
   private prochainId = 1;
 
-  async ouvrirExecution(source: Source): Promise<number> {
+  async ouvrirExecution(source: Source, mode?: ModeCollecte): Promise<number> {
     if (this.echecOuverture) throw this.echecOuverture;
     this.ouvertures.push(source);
+    this.modes.push(mode);
     return this.prochainId++;
   }
 

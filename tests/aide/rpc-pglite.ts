@@ -1,0 +1,24 @@
+import type { PGlite } from '@electric-sql/pglite';
+
+/** Fonctions SQL que les écrans appellent (même liste que src/lib/ca/lecteur.ts). */
+export const FONCTIONS_ECRANS = ['ca_jour', 'ca_semaine', 'synthese_semaine', 'etat_collectes', 'anomalies_commerciaux'] as const;
+
+const NOM_PARAMETRE = /^p_[a-z_]+$/;
+
+/**
+ * Appel d'une fonction SQL comme le fait PostgREST pour `supabase.rpc(nom, args)` :
+ * arguments nommés, résultat sérialisé en JSON par Postgres (`json_agg`), donc
+ * les numeric arrivent en nombres JSON, les dates en « AAAA-MM-JJ » et les
+ * timestamptz en ISO avec décalage, exactement comme en production.
+ */
+export async function rpcPglite(base: PGlite, fonction: string, args: Record<string, unknown> = {}): Promise<unknown[]> {
+  if (!(FONCTIONS_ECRANS as readonly string[]).includes(fonction)) throw new Error(`rpc PGlite : fonction « ${fonction} » non autorisée`);
+  const noms = Object.keys(args);
+  for (const nom of noms) if (!NOM_PARAMETRE.test(nom)) throw new Error(`rpc PGlite : paramètre « ${nom} » invalide`);
+  const liste = noms.map((nom, i) => `${nom} => $${i + 1}`).join(', ');
+  const { rows } = await base.query<{ r: unknown[] }>(
+    `select coalesce(json_agg(t), '[]'::json) as r from public.${fonction}(${liste}) t`,
+    noms.map((nom) => args[nom] ?? null),
+  );
+  return rows[0]!.r;
+}

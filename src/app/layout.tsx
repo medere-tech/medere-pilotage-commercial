@@ -1,14 +1,21 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
+import './globals.css';
+
 export const metadata: Metadata = {
-  title: 'Pilotage commercial — Médéré',
+  title: 'Pilotage commercial, Médéré',
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="fr">
-      <body style={{ fontFamily: 'system-ui, sans-serif', margin: '2rem' }}>{children}</body>
+      <body>
+        <a className="evitement" href="#contenu">
+          Aller au contenu
+        </a>
+        {children}
+      </body>
     </html>
   );
 }

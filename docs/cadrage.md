@@ -54,7 +54,7 @@ Une ligne par commercial, une colonne par indicateur, plus une ligne total équi
 Le CA se lit toujours face à trois repères : l'objectif, la même période du mois précédent, la même
 période de l'année précédente. **Comparaisons à périmètre égal** (même nombre de jours ouvrés écoulés).
 
-- **Semaine en cours** : CA équipe vs 13 000 € avec reste à faire et projection au rythme actuel ;
+- **Semaine en cours** : CA équipe vs 13 000 € avec reste à faire et projection au rythme actuel (règle C11) ;
   CA par commercial vs son objectif ramené à la semaine ; évolution vs semaine précédente et même
   semaine N-1 ; moyennes d'activité par commercial (appels/jour, temps au téléphone/jour, heure
   moyenne du premier appel).
@@ -110,6 +110,7 @@ Fixées **avant** de construire, sinon les chiffres ne correspondront pas à ceu
 | C8 | **Freelances** (Sarah Smadja, Éric Attlane) : hors CA et objectifs de l'équipe des 8, bloc dédié. | Brief |
 | C9 | **Rafraîchissement** : au minimum toutes les heures, 7 jours sur 7, y compris tard le soir. | Brief |
 | C10 | **Appels sortants** : le brief définit les indicateurs d'appels sur les appels sortants ; les appels entrants sont exclus. | Brief (définitions de l'écran quotidien) |
+| C11 | **Projection de fin de semaine** (équipe, semaine du lundi au dimanche, heure de Paris). Le jour en cours n'est pas terminé et ne compte pas comme jour ouvré écoulé. n = nombre de jours ouvrés de la semaine strictement avant aujourd'hui (fériés et week-end exclus) ; rythme = CA des jours ouvrés terminés ÷ n ; projection = CA de tous les jours terminés de la semaine (ouvrés, fériés et week-end compris) + rythme × nombre de jours ouvrés non terminés (aujourd'hui compris s'il est ouvré). Si n = 0 : aucune projection, l'écran affiche « Projection disponible demain ». Le CA à date et le reste à faire (objectif moins CA à date, borné à 0) restent sur le CA réel, aujourd'hui compris : seule la projection ignore la journée en cours. Calcul en centimes entiers, un seul arrondi au centime à la fin, demi vers le haut, dans une seule fonction SQL. | Décision de Déthié, 09/12/2026 |
 
 ## 5. Ordre de livraison (brief de Laura)
 

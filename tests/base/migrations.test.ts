@@ -41,9 +41,9 @@ describe('migrations', () => {
     for (const fichier of fichiers) expect(fichier).toMatch(/^\d{14}_[a-z0-9_]+\.sql$/);
   });
 
-  it('créent collect_runs et chaque table brute par source', async () => {
+  it('créent collect_runs, reglages et chaque table brute par source', async () => {
     const noms = (await tablesPubliques()).map((t) => t.nom);
-    expect(noms).toEqual([...TABLES_BRUTES, 'collect_runs'].sort());
+    expect(noms).toEqual([...TABLES_BRUTES, 'collect_runs', 'reglages'].sort());
   });
 
   it('activent la RLS sur chaque table du schéma public', async () => {
@@ -66,7 +66,7 @@ describe('migrations', () => {
   it('rendent un upsert idempotent : deux collectes du même enregistrement donnent une seule ligne', async () => {
     const upsert = `
       insert into airtable_transactions (record_id, date_ca, montant_final, type)
-      values ('recFACTICE000001', '2026-12-08', 120.50, 'Inscription')
+      values ('recFACTICE000001', '2026-12-08', 120.50, 'inscription')
       on conflict (record_id) do update set montant_final = excluded.montant_final, collected_at = now()`;
     await base.exec(upsert);
     await base.exec(upsert);

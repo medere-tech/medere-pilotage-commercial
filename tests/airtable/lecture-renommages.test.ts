@@ -83,6 +83,36 @@ describe('lecture Airtable par identifiants', () => {
     expect(requete.searchParams.getAll('fields[]')).toEqual([MONTANT.id, TYPE.id]);
   });
 
+  it('transmet la formule de filtre telle quelle (filterByFormula), et n’en met aucune par défaut', async () => {
+    const source = airtable();
+    const formule = `IS_AFTER({${MONTANT.id}}, '2026-12-08T00:00:00.000Z')`;
+    await lireEnregistrements({ baseId: BASE, table: TABLE, champs: [MONTANT], jeton: JETON, fetch: source.fetch, formule });
+    await lireEnregistrements({ baseId: BASE, table: TABLE, champs: [MONTANT], jeton: JETON, fetch: source.fetch });
+    const avecFormule = source.requetes.filter((r) => r.searchParams.get('filterByFormula') === formule);
+    expect(avecFormule.length).toBe(2); // deux pages, la formule est reprise à chaque page
+    expect(source.requetes.filter((r) => r.searchParams.has('filterByFormula')).length).toBe(2);
+  });
+
+  it('attend puis réessaie la même page sur un refus de débit (429), au plus 3 fois', async () => {
+    const source = airtable();
+    let refus = 2;
+    const attentes: number[] = [];
+    const fetchLimite = async (url: URL) => (refus-- > 0 ? new Response('{}', { status: 429 }) : source.fetch(url));
+    const lus = await lireEnregistrements({
+      baseId: BASE, table: TABLE, champs: [MONTANT], jeton: JETON, fetch: fetchLimite,
+      attendre: async (ms) => { attentes.push(ms); },
+    });
+    expect(lus.length).toBe(3);
+    expect(attentes.filter((ms) => ms === 30_000).length).toBe(2);
+
+    let toujours = 0;
+    const toujoursLimite = async () => { toujours++; return new Response('{}', { status: 429 }); };
+    await expect(
+      lireEnregistrements({ baseId: BASE, table: TABLE, champs: [MONTANT], jeton: JETON, fetch: toujoursLimite, attendre: async () => {} }),
+    ).rejects.toThrow(/table « Ventes » : réponse 429 à la lecture des enregistrements/);
+    expect(toujours).toBe(4);
+  });
+
   it('suit la pagination jusqu’au dernier enregistrement', async () => {
     const source = airtable();
     expect(await lire(source)).toEqual(ATTENDU);

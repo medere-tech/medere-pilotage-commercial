@@ -1,0 +1,156 @@
+import { AIRTABLE } from '../../airtable/ids.ts';
+import { lireEnregistrements } from '../../airtable/lecture.ts';
+import { lireSchemaAirtable } from '../../airtable/schema.ts';
+import { decalerJour, jourParis } from '../../temps/paris.ts';
+import type { DepotCollectes, ModeCollecte } from '../depot.ts';
+
+import { CHAMPS_LUS, creerConvertisseurs, type AnomalieCommercial, type AnomalieTransaction } from './conversion.ts';
+import type { DepotAirtable } from './depot-airtable.ts';
+
+type Fetch = (url: URL, init?: RequestInit) => Promise<Response>;
+
+/** Fenêtre relue à chaque heure : deal_closer est une formule, ses changements ne mettent pas à jour « Dernière modification ». */
+export const JOURS_RELUS = 7;
+/** Recouvrement de sécurité sous le filigrane de la collecte incrémentale (ADR-003). */
+export const RECOUVREMENT_MS = 60 * 60 * 1000;
+
+export type ResultatCollecteAirtable = {
+  executionId: number;
+  mode: ModeCollecte;
+  lignes: number;
+  avertissement: string | null;
+};
+
+function message(erreur: unknown): string {
+  return erreur instanceof Error ? erreur.message : String(erreur);
+}
+
+/**
+ * Formule de la collecte incrémentale : transactions modifiées depuis le
+ * filigrane (moins le recouvrement), OU datées des JOURS_RELUS derniers jours.
+ * Les champs sont désignés par leur ID (accepté par l'API, vérifié le 09/12/2026).
+ */
+export function formuleIncrementale(filigrane: string | null, maintenant: Date): string {
+  const T = AIRTABLE.tables.transactions.champs;
+  const recent = `NOT(IS_BEFORE({${T.dateCa.id}}, '${decalerJour(jourParis(maintenant), -JOURS_RELUS)}'))`;
+  if (filigrane === null) return recent;
+  const depuis = new Date(Date.parse(filigrane) - RECOUVREMENT_MS).toISOString();
+  return `OR(IS_AFTER({${T.derniereModification.id}}, '${depuis}'), ${recent})`;
+}
+
+function compter<T extends string>(valeurs: T[]): Map<T, number> {
+  const n = new Map<T, number>();
+  for (const v of valeurs) n.set(v, (n.get(v) ?? 0) + 1);
+  return n;
+}
+
+const LIBELLES_ANOMALIES: Record<AnomalieCommercial | AnomalieTransaction, string> = {
+  perimetre_vide: 'commercial(aux) actif(s) au périmètre vide (CA en non attribué)',
+  perimetre_inconnu: 'commercial(aux) actif(s) au périmètre inconnu (CA en non attribué)',
+  date_ca_absente: 'transaction(s) sans date CA (hors de tout jour)',
+  montant_absent: 'transaction(s) sans montant (comptée(s) pour zéro)',
+  deal_closer_illisible: 'transaction(s) au deal_closer en erreur (non attribuée(s))',
+};
+
+/**
+ * Collecte Airtable (route `POST /api/collecte/airtable`, appelée chaque heure).
+ *
+ *  - Commerciaux et Devis : lus en entier à chaque exécution (une et six pages) ;
+ *    seuls les commerciaux ACTIFS sont gardés (cadrage §2).
+ *  - Transactions : reprise complète la nuit (fonction SQL `reprise_complete_due`),
+ *    sinon collecte incrémentale (`formuleIncrementale`).
+ *  - Upsert par identifiant d'enregistrement ; une suppression ne suit qu'une lecture
+ *    complète de la table, et la base refuse une suppression massive (fail-closed).
+ *  - Toute erreur termine l'exécution en échec avec son contexte, et rien n'est
+ *    supprimé ; les lignes déjà enregistrées sont des données exactes de la source.
+ */
+export async function executerCollecteAirtable(entree: {
+  depotCollectes: DepotCollectes;
+  creerDepot: () => DepotAirtable;
+  lireJeton: () => string;
+  fetch?: Fetch;
+  attendre?: (ms: number) => Promise<void>;
+  maintenant?: () => Date;
+}): Promise<ResultatCollecteAirtable> {
+  const maintenant = (entree.maintenant ?? (() => new Date()))();
+  let depot: DepotAirtable;
+  let mode: ModeCollecte;
+  try {
+    depot = entree.creerDepot();
+    mode = (await depot.repriseCompleteDue()) ? 'complete' : 'incrementale';
+  } catch (erreur) {
+    throw new Error(`collecte airtable : choix du mode impossible : ${message(erreur)}`, { cause: erreur });
+  }
+
+  let executionId: number;
+  try {
+    executionId = await entree.depotCollectes.ouvrirExecution('airtable', mode);
+  } catch (erreur) {
+    throw new Error(`collecte airtable : ouverture de l’exécution impossible : ${message(erreur)}`, { cause: erreur });
+  }
+
+  let etape = 'lecture du jeton';
+  try {
+    const jeton = entree.lireJeton();
+    const lecture = { baseId: AIRTABLE.base.id, jeton, fetch: entree.fetch, attendre: entree.attendre };
+
+    etape = 'lecture du schéma';
+    const convertir = creerConvertisseurs(await lireSchemaAirtable({ baseId: AIRTABLE.base.id, jeton, fetch: entree.fetch }));
+
+    etape = 'lecture des commerciaux';
+    const commerciaux = (await lireEnregistrements({ ...lecture, table: AIRTABLE.tables.commerciaux, champs: [...CHAMPS_LUS.commerciaux] }))
+      .map((e) => convertir.commercial(e))
+      .filter((c) => c.ligne.statut === 'actif');
+    if (commerciaux.length === 0) throw new Error('aucun commercial actif lu : réponse refusée, rien n’est écrit');
+
+    etape = 'lecture des devis';
+    const devis = (await lireEnregistrements({ ...lecture, table: AIRTABLE.tables.devis, champs: [...CHAMPS_LUS.devis] })).map((e) =>
+      convertir.devis(e),
+    );
+
+    etape = 'lecture des transactions';
+    const formule = mode === 'complete' ? undefined : formuleIncrementale(await depot.filigrane(), maintenant);
+    const transactions = (
+      await lireEnregistrements({ ...lecture, table: AIRTABLE.tables.transactions, champs: [...CHAMPS_LUS.transactions], formule })
+    ).map((e) => convertir.transaction(e));
+
+    etape = 'enregistrement des commerciaux';
+    await depot.enregistrer('airtable_commerciaux', commerciaux.map((c) => c.ligne));
+    etape = 'enregistrement des devis';
+    await depot.enregistrer('airtable_devis', devis);
+    etape = 'enregistrement des transactions';
+    await depot.enregistrer('airtable_transactions', transactions.map((t) => t.ligne));
+
+    // Commerciaux et devis sont lus en entier à chaque fois ; les transactions la nuit seulement.
+    etape = 'rapprochement des commerciaux';
+    await depot.rapprocher('airtable_commerciaux', commerciaux.map((c) => c.ligne.record_id));
+    etape = 'rapprochement des devis';
+    await depot.rapprocher('airtable_devis', devis.map((d) => d.record_id));
+    if (mode === 'complete') {
+      etape = 'rapprochement des transactions';
+      await depot.rapprocher('airtable_transactions', transactions.map((t) => t.ligne.record_id));
+    }
+
+    const anomalies = compter<AnomalieCommercial | AnomalieTransaction>([
+      ...commerciaux.flatMap((c) => (c.anomalie ? [c.anomalie] : [])),
+      ...transactions.flatMap((t) => t.anomalies),
+    ]);
+    const avertissement =
+      anomalies.size === 0 ? null : [...anomalies].map(([anomalie, n]) => `${n} ${LIBELLES_ANOMALIES[anomalie]}`).join(' ; ');
+    const lignes = commerciaux.length + devis.length + transactions.length;
+
+    etape = 'clôture';
+    await entree.depotCollectes.terminerExecution(executionId, { statut: 'succes', lignes, avertissement });
+    return { executionId, mode, lignes, avertissement };
+  } catch (erreur) {
+    const texte = `collecte airtable (${mode}), exécution ${executionId}, ${etape} : ${message(erreur)}`;
+    if (etape !== 'clôture') {
+      try {
+        await entree.depotCollectes.terminerExecution(executionId, { statut: 'echec', message: texte });
+      } catch (erreurCloture) {
+        throw new Error(`${texte} ; clôture en échec impossible : ${message(erreurCloture)}`, { cause: erreur });
+      }
+    }
+    throw new Error(texte, { cause: erreur });
+  }
+}

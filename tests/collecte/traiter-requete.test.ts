@@ -89,3 +89,36 @@ describe('traiterRequeteCollecte', () => {
     expect(creerDepot).not.toHaveBeenCalled();
   });
 });
+
+describe('traiterRequeteCollecte : exécuteur par source (lot 2)', () => {
+  it('confie la source à son exécuteur et rend son résultat (mode, lignes, avertissement)', async () => {
+    const depot = new DepotMemoire();
+    const airtable = vi.fn(async () => ({ executionId: 7, mode: 'incrementale' as const, lignes: 42, avertissement: null }));
+    const reponse = await traiterRequeteCollecte({ authorization: AUTORISE, source: 'airtable', cronSecret: SECRET, creerDepot: () => depot, executeurs: { airtable } });
+    expect(reponse).toEqual({ status: 200, body: { source: 'airtable', executionId: 7, statut: 'succes', mode: 'incrementale', lignes: 42, avertissement: null } });
+    expect(airtable).toHaveBeenCalledWith(depot);
+  });
+
+  it('garde la collecte vide pour une source sans exécuteur', async () => {
+    const depot = new DepotMemoire();
+    const airtable = vi.fn();
+    const reponse = await traiterRequeteCollecte({ authorization: AUTORISE, source: 'aircall', cronSecret: SECRET, creerDepot: () => depot, executeurs: { airtable } });
+    expect(reponse.body).toEqual({ source: 'aircall', executionId: 1, statut: 'succes', lignes: 0 });
+    expect(airtable).not.toHaveBeenCalled();
+  });
+
+  it('n’appelle aucun exécuteur pour un appel refusé', async () => {
+    const airtable = vi.fn();
+    const reponse = await traiterRequeteCollecte({ authorization: 'Bearer faux', source: 'airtable', cronSecret: SECRET, creerDepot: () => new DepotMemoire(), executeurs: { airtable } });
+    expect(reponse.status).toBe(401);
+    expect(airtable).not.toHaveBeenCalled();
+  });
+
+  it('rend 500 avec le message contextualisé de l’exécuteur en échec', async () => {
+    const airtable = vi.fn(async () => {
+      throw new Error('collecte airtable (complete), exécution 3, rapprochement des transactions : 500 suppressions sur 600 lignes refusées');
+    });
+    const reponse = await traiterRequeteCollecte({ authorization: AUTORISE, source: 'airtable', cronSecret: SECRET, creerDepot: () => new DepotMemoire(), executeurs: { airtable } });
+    expect(reponse).toEqual({ status: 500, body: { erreur: 'collecte airtable (complete), exécution 3, rapprochement des transactions : 500 suppressions sur 600 lignes refusées' } });
+  });
+});
