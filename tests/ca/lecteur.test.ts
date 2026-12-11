@@ -87,6 +87,7 @@ describe('lecteur du tableau de bord', () => {
       caJoursTermines: '2600.00',
       rythme: '400.00',
       projection: '2600.00',
+      projectionDisponibleLe: '2026-11-24',
     });
   });
 
@@ -170,5 +171,98 @@ describe('lecteur de l’activité téléphonique (lot 3)', () => {
     const anomalies = await lecteur().anomaliesAppels(new Date('2026-12-10T12:00:00Z'));
     expect(anomalies).toEqual([{ source: 'flunter', cleRattachement: 'flu-user-x', nbAppels: 1 }]);
     expect(JSON.stringify(anomalies)).not.toMatch(/adresse-factice/i);
+  });
+});
+
+describe('lecteur des comparaisons, de la vue mois, de l’historique et des moyennes (lot 4)', () => {
+  beforeEach(async () => {
+    await base.query(`update airtable_transactions set cree_le = '2025-12-10T17:23:46Z' where cree_le is null`);
+  });
+
+  async function transactionsCouvertes(liste: Parameters<typeof insererTransactions>[1]) {
+    await insererTransactions(base, liste);
+    await base.query(`update airtable_transactions set cree_le = '2025-12-10T17:23:46Z' where cree_le is null`);
+  }
+
+  it('comparaison : en-tête et lignes de comparaison_ca, montants et pourcentage en texte, aucun calcul', async () => {
+    await transactionsCouvertes([tx('2026-11-16', '80.00', 'Commercial A'), tx('2026-11-23', '100.00', 'Commercial A')]);
+    const c = await lecteur().comparaison('semaine_precedente', '2026-11-24', '2026-12-11');
+    expect(c).toMatchObject({
+      reference: 'semaine_precedente',
+      debut: '2026-11-23',
+      fin: '2026-11-29',
+      refDebut: '2026-11-16',
+      refFin: '2026-11-22',
+      k: 5,
+      kReference: 5,
+      dernierJour: '2026-11-27',
+      refDernierJour: '2026-11-20',
+      disponible: true,
+      motif: null,
+      // Données depuis le 10/12/2025, réglage Q21 au 01/02/2026 : la plus tardive.
+      couverture: '2026-02-01',
+    });
+    expect(c.lignes.find((l) => l.commercialRecordId === 'recCOMMERCIALA01')).toEqual({
+      bloc: 'equipe',
+      ligne: 'commercial',
+      commercialRecordId: 'recCOMMERCIALA01',
+      nom: 'Commercial A',
+      ca: '100.00',
+      caReference: '80.00',
+      ecart: '20.00',
+      ecartPct: '25.0',
+    });
+  });
+
+  it('comparaison indisponible : motif rendu, référence et écarts null ; « aujourd’hui » transmis à la base (horloge simulée)', async () => {
+    const c = await lecteur().comparaison('semaine_n1', '2026-12-31', '2026-12-31');
+    expect(c).toMatchObject({ disponible: false, motif: 'semaine_absente_n1', refDebut: null });
+    expect(c.lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'total')).toMatchObject({ caReference: null, ecart: null, ecartPct: null });
+  });
+
+  it('vue mois : lignes avec ventes, panier et objectif (null), synthèse C12, CA par jour', async () => {
+    await transactionsCouvertes([tx('2026-05-04', '100.00', 'Commercial A'), tx('2026-05-04', '50.00', 'Commercial A', 'devis')]);
+    const vue = await lecteur().caMois('2026-05-12', '2026-05-12');
+    expect(vue.debut).toBe('2026-05-01');
+    expect(vue.fin).toBe('2026-05-31');
+    expect(vue.lignes.find((l) => l.commercialRecordId === 'recCOMMERCIALA01')).toMatchObject({
+      ca: '150.00',
+      nbVentes: 2,
+      panierMoyen: '75.00',
+      objectif: null,
+    });
+    expect(vue.lignes.find((l) => l.commercialRecordId === 'recCOMMERCIALB01')).toMatchObject({ nbVentes: 0, panierMoyen: null });
+    expect(vue.synthese).toMatchObject({ caEquipe: '150.00', joursOuvresPeriode: 17, projectionDisponibleLe: '2026-05-05' });
+    expect(vue.jours).toHaveLength(31);
+    expect(vue.jours[0]).toEqual({ jour: '2026-05-01', ouvre: false, ferie: 'Fête du travail', weekEnd: false, termine: true, caEquipe: '0.00' });
+  });
+
+  it('historique : 52 semaines, valeur absente (null) quand la semaine N-1 n’est pas couverte', async () => {
+    await transactionsCouvertes([tx('2026-11-23', '10.00', 'Commercial A')]);
+    const h = await lecteur().historique('2026-12-11');
+    const equipe = h.filter((s) => s.bloc === 'equipe' && s.ligne === 'total');
+    expect(equipe).toHaveLength(52);
+    expect(equipe.filter((s) => s.enCours)).toHaveLength(1);
+    expect(equipe[0]).toMatchObject({ caN1: null, n1Disponible: false, couverture: '2026-02-01' });
+  });
+
+  it('moyennes d’activité : lignes de moyennes_activite_semaine, appels par jour en texte à une décimale', async () => {
+    await viderAppels(base);
+    await insererCommerciauxAppels(base);
+    await utilisateurFlunter(base, 'flu-user-a', 'commercial.a.adresse-factice');
+    await appelFlunter(base, { utilisateur: 'flu-user-a', debut: '2026-11-23T08:30:00Z', duree: 45, numero: '+33600000001' });
+    const m = await lecteur().moyennesActivite('2026-11-23', '2026-11-28');
+    expect(m).toMatchObject({ lundi: '2026-11-23', dimanche: '2026-11-29', joursOuvresTermines: 5 });
+    expect(m.lignes.find((l) => l.commercialRecordId === 'recCOMMERCIALA01')).toEqual({
+      bloc: 'equipe',
+      commercialRecordId: 'recCOMMERCIALA01',
+      nom: 'Commercial A',
+      appelsParJour: '0.2',
+      dureeParJourSecondes: 9,
+      heureMoyennePremierAppel: '09:30',
+      joursAvecAppel: 1,
+      appelsHorsJoursOuvres: 0,
+      dureeHorsJoursOuvresSecondes: 0,
+    });
   });
 });

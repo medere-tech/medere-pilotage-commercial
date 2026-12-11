@@ -10,7 +10,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 1 | Socle : application, base, collecte planifiée vide | **En cours** |
 | 2 | CA : collecte Airtable, écran quotidien CA, vue semaine | **En cours (09/12/2026)** |
 | 3 | Appels : collecte Aircall et Flunter, fusion, indicateurs d'activité | À faire |
-| 4 | Objectifs, comparaisons M-1 et N-1, historique 12 mois | À faire |
+| 4 | Objectifs, comparaisons M-1 et N-1, historique 12 mois | **En cours (11/12/2026)** — partie non bloquante livrée ; objectifs mensuels en attente de Q7 |
 | 5 | KPI de priorité 1 et alertes Slack | À faire |
 | 6 | KPI de priorité 2 et 3 | À faire |
 | 7 | Accès restreint (ADR-004, reportée le 08/12/2026) | À faire |
@@ -131,6 +131,12 @@ vue mois (% d'atteinte, reste à faire, projection, ventes, panier moyen, courbe
 historique hebdomadaire 12 mois glissants superposé à N-1.
 
 **Recette** : un mardi, un vendredi et un premier jour de mois comparés à la main avec Airtable.
+
+**Couverture N-1 (Q21 close le 11/12/2026)** : les comparaisons N-1 commencent au 01/02/2026,
+Transactions étant incomplète en décembre 2025 et janvier 2026. La date est un réglage en base :
+elle pourra être **reculée** si ces deux mois sont complétés dans Airtable, après une recette au
+centime face à Inscriptions sur ces mois, sans changer le code. Première comparaison N-1 de
+semaine affichée : semaine ISO 6 de 2027 ; premier même mois N-1 : février 2027.
 
 ## Lot 5 — KPI de priorité 1 et alertes (étape 4 du brief)
 

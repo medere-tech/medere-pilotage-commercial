@@ -10,6 +10,12 @@ export const FONCTIONS_ECRANS = [
   'activite_jour',
   'devis_jour',
   'anomalies_appels',
+  'comparaison_ca',
+  'ca_mois',
+  'synthese_mois',
+  'ca_mois_par_jour',
+  'historique_hebdo',
+  'moyennes_activite_semaine',
 ] as const;
 
 const NOM_PARAMETRE = /^p_[a-z_]+$/;

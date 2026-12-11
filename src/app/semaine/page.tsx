@@ -1,7 +1,8 @@
+import { ReservesAppels, SansProjection, TableauComparaison, TableauMoyennes } from '@/app/_composants/comparaisons';
 import { AnomaliesCommerciaux, EtatSources } from '@/app/_composants/etat';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
 import { TableauBloc, TableauHorsEquipe } from '@/app/_composants/tableaux';
-import { jourDemande, type AnomalieCommercial, type EtatSource, type LecteurTableauDeBord } from '@/lib/ca/lecteur';
+import { jourDemande, type AnomalieCommercial, type Comparaison, type EtatSource, type LecteurTableauDeBord } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
 import { formaterEuros, formaterJourCourt, formaterJourLong } from '@/lib/format/affichage';
 import { decalerJour } from '@/lib/temps/paris';
@@ -9,6 +10,7 @@ import { decalerJour } from '@/lib/temps/paris';
 export const dynamic = 'force-dynamic';
 
 type Vue = Awaited<ReturnType<LecteurTableauDeBord['caSemaine']>>;
+type Moyennes = Awaited<ReturnType<LecteurTableauDeBord['moyennesActivite']>>;
 
 /** Vue semaine (lundi à dimanche) : CA de l'équipe face à l'objectif, reste à faire, projection en jours ouvrés. */
 export default async function VueSemaine({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -23,6 +25,21 @@ export default async function VueSemaine({ searchParams }: { searchParams: Promi
   } catch (erreur) {
     console.error(`vue semaine : ${(erreur as Error).message}`);
   }
+
+  // Chaque bloc a son propre état : une fonction en panne n'efface pas les autres.
+  let comparaisons: Comparaison[] | null = null;
+  try {
+    comparaisons = await Promise.all([lecteur.comparaison('semaine_precedente', demande), lecteur.comparaison('semaine_n1', demande)]);
+  } catch (erreur) {
+    console.error(`vue semaine, comparaisons : ${(erreur as Error).message}`);
+  }
+  let moyennes: Moyennes | null = null;
+  try {
+    moyennes = await lecteur.moyennesActivite(demande);
+  } catch (erreur) {
+    console.error(`vue semaine, moyennes d’activité : ${(erreur as Error).message}`);
+  }
+  const aircallNonConfiguree = sources?.some((s) => s.source === 'aircall' && s.nonConfiguree) ?? false;
 
   return (
     <>
@@ -71,7 +88,7 @@ export default async function VueSemaine({ searchParams }: { searchParams: Promi
                 <dt>Projection de fin de semaine</dt>
                 <dd>
                   {vue.synthese.projection === null || vue.synthese.rythme === null ? (
-                    'Projection disponible demain'
+                    <SansProjection disponibleLe={vue.synthese.projectionDisponibleLe} />
                   ) : (
                     <>
                       {formaterEuros(vue.synthese.projection)}
@@ -90,6 +107,35 @@ export default async function VueSemaine({ searchParams }: { searchParams: Promi
             <h2>Hors équipe</h2>
             <TableauBloc id="titre-freelances" titre="Freelances (hors CA et objectif de l’équipe)" lignes={vue.lignes} bloc="freelances" libelleCa="CA de la semaine" libelleTotal="Total freelances" avecWeekEnd />
             <TableauHorsEquipe id="titre-hors-equipe" lignes={vue.lignes} libelleCa="CA de la semaine" avecEnAttente avecWeekEnd />
+          </>
+        )}
+        <h2 id="comparaisons">Comparaisons à périmètre égal</h2>
+        {comparaisons === null ? (
+          <p role="alert">Comparaisons indisponibles : la base n’a pas répondu.</p>
+        ) : (
+          <>
+            <p className="sous-titre">
+              Même nombre de jours ouvrés terminés de chaque côté (lundi au vendredi hors fériés, journée en cours exclue). Le CA du week-end reste
+              dans sa colonne « dont week-end » ci-dessus.
+            </p>
+            <TableauComparaison id="titre-comparaison-s1" comparaison={comparaisons[0]!} />
+            <TableauComparaison id="titre-comparaison-n1" comparaison={comparaisons[1]!} />
+          </>
+        )}
+        <h2 id="moyennes">Moyennes d’activité de la semaine</h2>
+        {moyennes === null ? (
+          <p role="alert">Moyennes d’activité indisponibles : la base n’a pas répondu.</p>
+        ) : (
+          <>
+            <p className="sous-titre">
+              Sur les {moyennes.joursOuvresTermines} jour{moyennes.joursOuvresTermines > 1 ? 's' : ''} ouvré
+              {moyennes.joursOuvresTermines > 1 ? 's' : ''} terminé{moyennes.joursOuvresTermines > 1 ? 's' : ''} de la semaine (appels sortants Aircall et
+              Flunter, doublons retirés) : total ÷ nombre de jours ouvrés terminés. L’heure moyenne du premier appel ne porte que sur les jours avec au
+              moins un appel (nombre entre parenthèses). Les appels du week-end et des fériés sont comptés à part. « CA seulement » exclu.
+            </p>
+            <ReservesAppels aircallNonConfiguree={aircallNonConfiguree} />
+            <TableauMoyennes id="titre-moyennes-equipe" titre="Équipe (hors « CA seulement »)" lignes={moyennes.lignes} bloc="equipe" />
+            <TableauMoyennes id="titre-moyennes-freelances" titre="Freelances" lignes={moyennes.lignes} bloc="freelances" />
           </>
         )}
         <EtatSources sources={sources} />

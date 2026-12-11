@@ -17,6 +17,7 @@
     "ids:verify": "node --env-file=.env.local scripts/ids-verify.ts",
     "recette:ca": "node --env-file=.env.local scripts/recette-ca.ts",
     "recette:appels": "node --env-file=.env.local scripts/recette-appels.ts",
+    "recette:comparaisons": "node --env-file=.env.local scripts/recette-comparaisons.ts",
     "reprise:hubspot-aircall": "node --env-file=.env.local scripts/reprise-hubspot-aircall.ts",
     "reprise:appels": "node --env-file=.env.local scripts/reprise-appels.ts"
   },

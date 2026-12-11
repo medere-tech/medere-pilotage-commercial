@@ -11,6 +11,11 @@
   --alerte-texte: #7a3300;
   --ok-texte: #1d6b35;
   --focus: #0b55c4;
+  /* Séries des courbes : palette catégorielle validée (bleu, orange ; contraste de
+     l'orange < 3:1, compensé par les tirets, la légende et le tableau des valeurs). */
+  --serie-1: #257de0;
+  --serie-2: #f47230;
+  --grille: #e3e7ec;
 }
 
 * { box-sizing: border-box; }
@@ -97,6 +102,25 @@ tfoot th, tfoot td { font-weight: 700; border-top: 2px solid var(--texte); borde
 .etat-retard { color: var(--alerte-texte); font-weight: 700; }
 
 .note { color: var(--texte-doux); font-size: 0.95rem; font-weight: 400; }
+
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.4rem; }
+.ligne-total th, .ligne-total td { font-weight: 700; }
+
+.courbe { margin: 1rem 0 2rem; }
+.courbe figcaption { font-weight: 600; margin: 0 0 0.4rem; }
+.courbe svg[role='img'] { width: 100%; height: auto; display: block; }
+.courbe .grille { stroke: var(--grille); stroke-width: 1; }
+.courbe .axe { fill: var(--texte-doux); font-size: 11px; }
+.courbe .trait { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.courbe .point { stroke: var(--fond); stroke-width: 2; }
+.courbe .cible { fill: transparent; }
+.serie-1 .trait { stroke: var(--serie-1); }
+.serie-1 .point { fill: var(--serie-1); }
+.serie-2 .trait { stroke: var(--serie-2); stroke-dasharray: 6 4; }
+.serie-2 .point { fill: var(--serie-2); }
+.legende { list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; padding: 0; margin: 0.4rem 0; color: var(--texte); }
+.legende li { display: flex; align-items: center; gap: 0.4rem; }
+.courbe details { margin-top: 0.4rem; }
 
 @media (max-width: 40rem) {
   main { padding: 0.75rem; }
