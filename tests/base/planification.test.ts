@@ -52,13 +52,14 @@ const migrationPlanificationFlunter = () => migration('_planification_flunter.sq
 describe('migration de planification', () => {
   it('crée une tâche horaire par source, à la minute 0', async () => {
     const { rows } = await base.query<{ jobname: string; schedule: string; active: boolean }>(
-      `select jobname, schedule, active from cron.job order by jobname`,
+      `select jobname, schedule, active from cron.job where jobname like 'collecte-%' order by jobname`,
     );
     expect(rows).toEqual(SOURCES.map((s) => ({ jobname: `collecte-${s}`, schedule: '0 * * * *', active: true })).sort((a, b) => a.jobname.localeCompare(b.jobname)));
   });
 
   it('ne contient ni adresse ni secret : la commande ne fait qu’appeler declencher_collecte', async () => {
-    const { rows } = await base.query<{ command: string }>(`select command from cron.job`);
+    // La tâche « alertes » (lot 5) a son propre test : tests/base/planification-alertes.test.ts.
+    const { rows } = await base.query<{ command: string }>(`select command from cron.job where jobname like 'collecte-%'`);
     for (const { command } of rows) expect(command.trim()).toMatch(/^select public\.declencher_collecte\('(airtable|aircall|flunter)'\)$/);
     expect(migrationPlanification()).not.toMatch(/https?:\/\//);
     expect(migrationPlanificationFlunter()).not.toMatch(/https?:\/\//);
@@ -72,7 +73,7 @@ describe('migration de planification', () => {
       await autre.exec(migrationPlanificationFlunter());
       await autre.exec(migrationPlanificationFlunter());
       const { rows } = await autre.query<{ jobname: string }>(`select jobname from cron.job order by jobname`);
-      expect(rows.map((r) => r.jobname)).toEqual(['collecte-aircall', 'collecte-airtable', 'collecte-flunter']);
+      expect(rows.map((r) => r.jobname)).toEqual(['alertes', 'collecte-aircall', 'collecte-airtable', 'collecte-flunter']);
     } finally {
       await autre.close();
     }

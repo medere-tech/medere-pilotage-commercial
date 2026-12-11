@@ -30,7 +30,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await base.exec('delete from collect_runs; delete from airtable_transactions; delete from airtable_devis; delete from airtable_commerciaux;');
+  await base.exec('delete from collect_runs; delete from airtable_transactions; delete from airtable_devis; delete from airtable_commerciaux; delete from airtable_clients; delete from airtable_inscriptions; delete from regle_reinscription;');
 });
 
 function commercial(id: string, nom: string, statut: 'actif' | 'plusActif', perimetre?: keyof typeof C.champs.perimetre.options) {
@@ -64,6 +64,14 @@ function source(nbTransactions = 12): AirtableBaseFactice {
     commercial('recANCIEN0000001', 'Ancien Z', 'plusActif'),
   ]);
   airtable.definir(D, [devis('recDEVIS00000001'), devis('recDEVIS00000002')]);
+  // Lot 5 : un client de l'année de référence et une inscription de l'année suivante (C17).
+  airtable.definir(AIRTABLE.tables.clients, [{ id: 'recCLIENT0000001', cellules: { [AIRTABLE.tables.clients.champs.totalInscriptions2025.id]: 100 } }]);
+  airtable.definir(AIRTABLE.tables.inscriptions, [
+    {
+      id: 'recINSCR00000001',
+      cellules: { [AIRTABLE.tables.inscriptions.champs.dateEmail.id]: '2026-02-03', [AIRTABLE.tables.inscriptions.champs.rpps.id]: ['recCLIENT0000001'] },
+    },
+  ]);
   airtable.definir(
     T,
     Array.from({ length: nbTransactions }, (_, i) =>
@@ -100,13 +108,14 @@ async function executions() {
 describe('collecte Airtable : première exécution (reprise complète)', () => {
   it('enregistre les actifs seulement, les devis et toutes les transactions, et le journal en succès', async () => {
     const resultat = await collecter(source(), '2026-12-09T10:00:00Z');
-    expect(resultat).toMatchObject({ mode: 'complete', lignes: 3 + 2 + 12 });
+    // 3 commerciaux actifs, 2 devis, 12 transactions, 1 client et 1 inscription (lot 5).
+    expect(resultat).toMatchObject({ mode: 'complete', lignes: 3 + 2 + 12 + 1 + 1 });
     expect(await compte('airtable_commerciaux')).toBe(3);
     expect(await compte('airtable_devis')).toBe(2);
     expect(await compte('airtable_transactions')).toBe(12);
     const { rows } = await base.query<{ statut: string }>(`select distinct statut from airtable_commerciaux`);
     expect(rows).toEqual([{ statut: 'actif' }]);
-    expect((await executions())[0]).toMatchObject({ mode: 'complete', status: 'succes', row_count: 17 });
+    expect((await executions())[0]).toMatchObject({ mode: 'complete', status: 'succes', row_count: 19 });
   });
 
   it('signale l’actif sans périmètre dans l’avertissement du journal (fail-closed visible)', async () => {

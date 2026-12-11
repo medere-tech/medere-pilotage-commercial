@@ -187,18 +187,18 @@ export function jourDemande(valeur: string | string[] | undefined): string | nul
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === valeur ? valeur : null;
 }
 
-function montant(valeur: unknown, contexte: string): string {
+export function montant(valeur: unknown, contexte: string): string {
   // PostgREST rend un numeric en nombre JSON ; ce n'est qu'une mise en forme à deux décimales.
   if (typeof valeur === 'number' && Number.isFinite(valeur)) return valeur.toFixed(2);
   if (typeof valeur === 'string' && /^-?\d+\.\d{2}$/.test(valeur)) return valeur;
   throw new Error(`${contexte} : montant illisible`);
 }
 
-function montantOuNull(valeur: unknown, contexte: string): string | null {
+export function montantOuNull(valeur: unknown, contexte: string): string | null {
   return valeur === null || valeur === undefined ? null : montant(valeur, contexte);
 }
 
-function jour(valeur: unknown, contexte: string): string {
+export function jour(valeur: unknown, contexte: string): string {
   if (typeof valeur === 'string' && JOUR.test(valeur)) return valeur;
   throw new Error(`${contexte} : jour illisible`);
 }
@@ -223,11 +223,11 @@ function seuil(valeur: unknown, contexte: string): string {
   return texte.endsWith('.00') ? texte.slice(0, -3) : texte;
 }
 
-function jourOuNull(valeur: unknown, contexte: string): string | null {
+export function jourOuNull(valeur: unknown, contexte: string): string | null {
   return valeur === null || valeur === undefined ? null : jour(valeur, contexte);
 }
 
-function uneDecimale(valeur: unknown, contexte: string): string | null {
+export function uneDecimale(valeur: unknown, contexte: string): string | null {
   if (valeur === null || valeur === undefined) return null;
   // numeric(12,1) arrive en nombre JSON : mise en forme à une décimale, sans calcul.
   if (typeof valeur === 'number' && Number.isFinite(valeur)) return valeur.toFixed(1);

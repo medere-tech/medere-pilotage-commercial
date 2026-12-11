@@ -95,3 +95,13 @@ export function lireConfigAircall(
   const v = lireFacultatives(env, ['AIRCALL_API_ID', 'AIRCALL_API_TOKEN', 'PHONE_HASH_SECRET'] as const);
   return 'absentes' in v ? v : { id: v.AIRCALL_API_ID, jeton: v.AIRCALL_API_TOKEN, secretHachage: v.PHONE_HASH_SECRET };
 }
+
+/**
+ * Jeton du bot Slack (scopes `im:write` et `chat:write`, docs/mise-en-service.md) et
+ * ID de membre Slack de la destinataire des alertes (lot 5). Absentes : l'envoi est
+ * « non configuré », les alertes restent dans le journal et la page Alertes.
+ */
+export function lireConfigSlack(env: Record<string, string | undefined>): { jeton: string; destinataire: string } | VariablesAbsentes {
+  const v = lireFacultatives(env, ['SLACK_BOT_TOKEN', 'SLACK_DESTINATAIRE_ID'] as const);
+  return 'absentes' in v ? v : { jeton: v.SLACK_BOT_TOKEN, destinataire: v.SLACK_DESTINATAIRE_ID };
+}

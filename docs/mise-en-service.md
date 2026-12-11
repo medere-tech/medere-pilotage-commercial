@@ -22,6 +22,8 @@ construction (ADR-002 amendée le 08/12/2026).
 | `FLUNTER_API_KEY` | `.env.local`, Vercel | clé de l'API Flunter (lot 3) ; **probablement pleins pouvoirs** sur le compte Flunter : serveur uniquement, rotation au §6.2 |
 | `PHONE_HASH_SECRET` | `.env.local`, Vercel | secret du hachage des numéros (ADR-006), au moins 32 caractères ; génération au §6.1, rotation au §6.3 |
 | `AIRCALL_API_ID`, `AIRCALL_API_TOKEN` | `.env.local`, Vercel | clé de l'API Aircall (Q12, pas encore fournie) ; tant qu'elles manquent, la collecte Aircall s'inscrit « non configurée » |
+| `SLACK_BOT_TOKEN` | Vercel seulement | jeton de bot de l'app Slack des alertes (« xoxb-… »), scopes `im:write` et `chat:write` seulement (lot 5, §7) ; tant qu'il manque, l'envoi est « non configuré » |
+| `SLACK_DESTINATAIRE_ID` | Vercel seulement | ID de membre Slack de la destinataire des alertes (Laura), §7.2 ; même règle |
 | `HUBSPOT_PRIVATE_APP_TOKEN` | `.env.local` seulement | app privée HubSpot en lecture : recette Flunter et reprise unique de l'historique Aircall (§6.4), lancées depuis le poste |
 
 Une source dont la clé manque n'est **jamais** comptée comme collectée : chaque heure, elle inscrit
@@ -406,3 +408,83 @@ npm run recette:appels
 Lecture seule sur Airtable, Flunter et HubSpot ; écrit dans une base locale jetable seulement.
 N'affiche que des pseudonymes de commerciaux (com1, com2…), des heures, des statuts et des comptes.
 
+
+## 7. Alertes et brief du matin (lot 5)
+
+### 7.1 La tâche « alertes »
+
+La migration du lot 5 (`…_devis_alertes.sql`) crée la tâche `pg_cron` « alertes », chaque heure à
+la minute 10 (après la collecte Airtable de la minute 0). Elle appelle `POST /api/alertes` avec les
+**mêmes** secrets Vault que la collecte (`collecte_url_base`, `cron_secret`, §3) : rien à créer de
+plus. Contrôle, dans l'éditeur SQL de Supabase, après l'application de la migration :
+
+```sql
+select jobname, schedule, active from cron.job where jobname = 'alertes';
+```
+
+Réponse attendue : une ligne, `10 * * * *`, active. Chaque exécution s'inscrit dans la table
+`alertes_executions` (« succes », « bloquee » si la collecte Airtable est en retard, ou « echec »
+avec son message) ; chaque alerte et chaque brief dans `alertes`. La page **Alertes** du dashboard
+affiche les deux.
+
+Sans les variables Slack (§7.2), tout est évalué et journalisé, et chaque message est inscrit
+« Slack non configuré » : rien n'est envoyé, **ni maintenant ni plus tard** (règle C19). Brancher
+Slack ne rattrape rien : seuls les messages évalués après le branchement partent. Un message non
+parti dans le délai du réglage « délai d'expiration de l'envoi » (24 h) passe « expirée ». Les
+devis déjà au-delà de 7 jours lors de la première évaluation sont inscrits « état initial »,
+jamais envoyés ; ensuite, ceux qui franchissent les 7 jours forment un seul bloc du brief.
+
+### 7.2 Créer l'app Slack (une seule fois, par Déthié)
+
+Documentation officielle relue le 11/12/2026 : docs.slack.dev, méthodes `conversations.open` et
+`chat.postMessage`, guide « App Home ». Les libellés exacts des écrans de Slack peuvent varier :
+ceux marqués « à confirmer » n'ont pas été vus à l'écran.
+
+1. Ouvrir la page des apps Slack (adresse api.slack.com, rubrique « Your Apps »), cliquer
+   **Create New App**, choisir la création sans manifeste (libellé « From scratch », à confirmer),
+   nommer l'app « Pilotage commercial » et choisir l'espace de travail de Médéré.
+2. Menu **OAuth & Permissions**, rubrique **Scopes** › **Bot Token Scopes** › **Add an OAuth
+   Scope** : ajouter **`im:write`** (ouvrir la conversation directe avec Laura) et
+   **`chat:write`** (y poster). **Aucun autre scope** : l'app ne lit rien et n'écrit nulle part
+   ailleurs.
+3. Menu **App Home**, rubrique **Show Tabs** : activer l'onglet **Messages** (« Messages Tab »).
+   Sans lui, Slack refuse d'ouvrir la conversation (erreur `messages_tab_disabled`, visible dans
+   le journal de la page Alertes).
+4. Menu **OAuth & Permissions** › **Install to Workspace**, puis autoriser. Si l'espace exige
+   l'accord d'un administrateur, la demande part à l'administrateur (à confirmer).
+5. Copier le **Bot User OAuth Token** (il commence par `xoxb-`) et le coller **directement** dans
+   Vercel, variable `SLACK_BOT_TOKEN`, environnement Production, type « Sensitive ». Il ne va
+   jamais dans le dépôt, dans `.env.local`, dans un message ni dans une capture.
+6. ID de membre de Laura : dans Slack, ouvrir le profil de Laura, menu **⋮** › **Copy member ID**.
+   Le coller dans Vercel, variable `SLACK_DESTINATAIRE_ID` (Production). Il ne s'écrit dans aucun
+   fichier du dépôt (CLAUDE.md, interdit 7).
+7. Redéployer la production. La page **Alertes** doit afficher « Envoi Slack configuré ».
+8. Premier envoi : il part à la première exécution qui a quelque chose à envoyer (le brief du jour
+   ouvré suivant, à l'heure du réglage). Laura reçoit un message direct de l'app « Pilotage
+   commercial ». Pour vérifier sans attendre, depuis PowerShell (secret lu sans affichage, comme au
+   §3 ; remplacer `<adresse-vercel>`) :
+
+   ```powershell
+   $cron = (Get-Content -LiteralPath .env.local | Where-Object { $_ -like 'CRON_SECRET=*' }) -replace '^CRON_SECRET=', ''
+   ```
+
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri "<adresse-vercel>/api/alertes" -Headers @{ Authorization = "Bearer $cron" }
+   ```
+
+   Réponse attendue : `statut = succes`, avec `nbEnvoyees` (0 s'il n'y avait rien à envoyer :
+   relancer ne renvoie jamais un message déjà parti).
+
+### 7.3 Jeton compromis ou destinataire à changer
+
+- Jeton exposé : dans la page de l'app, menu **OAuth & Permissions**, révoquer le jeton (libellé
+  « Revoke Tokens », à confirmer), réinstaller l'app (§7.2, étape 4) et remplacer
+  `SLACK_BOT_TOKEN` dans Vercel, puis redéployer.
+- Autre destinataire : remplacer `SLACK_DESTINATAIRE_ID` dans Vercel et redéployer (question Q25
+  du cadrage : à terme, lecture dans l'annuaire Airtable).
+
+### 7.4 Recette du lot 5
+
+`npm run recette:devis-clients` (lecture seule sur Airtable, base locale jetable) : devis en
+attente, taux et délai de signature de novembre 2026, clients 2025 pas encore réinscrits par
+commercial, recalculés à part depuis Airtable et comparés au centime.

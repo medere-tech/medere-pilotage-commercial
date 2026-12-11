@@ -1,5 +1,7 @@
-/** Tables brutes alimentées par la collecte Airtable du lot 2. */
-export type TableBrute = 'airtable_commerciaux' | 'airtable_transactions' | 'airtable_devis';
+import type { RegleReinscription } from './regle-reinscription.ts';
+
+/** Tables brutes alimentées par la collecte Airtable (lot 2 ; clients et inscriptions au lot 5). */
+export type TableBrute = 'airtable_commerciaux' | 'airtable_transactions' | 'airtable_devis' | 'airtable_clients' | 'airtable_inscriptions';
 
 /**
  * Écritures de la collecte Airtable dans la base du projet (seule base qui reçoit
@@ -14,4 +16,6 @@ export interface DepotAirtable {
   enregistrer(table: TableBrute, lignes: readonly object[]): Promise<void>;
   /** Supprime ce que la lecture complète n'a pas rendu ; la base refuse une suppression massive. */
   rapprocher(table: TableBrute, ids: readonly string[]): Promise<number>;
+  /** Inscrit la règle C17 telle que lue dans le schéma (table singleton regle_reinscription). */
+  enregistrerRegleReinscription(regle: RegleReinscription, lueLe: Date): Promise<void>;
 }

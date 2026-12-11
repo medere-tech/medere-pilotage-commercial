@@ -1,8 +1,22 @@
+/**
+ * Options d'un champ telles que les rend l'API de schéma (relevé du 11/12/2026) :
+ * `choices` pour un select ; `linkedTableId` et `inverseLinkFieldId` pour un lien ;
+ * `recordLinkFieldId`, `fieldIdInLinkedTable` et `filters` pour un rollup.
+ */
+export type OptionsChamp = {
+  choices?: { id: string; name: string }[];
+  linkedTableId?: string;
+  inverseLinkFieldId?: string;
+  recordLinkFieldId?: string;
+  fieldIdInLinkedTable?: string;
+  filters?: unknown;
+};
+
 /** Une table telle que la rend `GET /v0/meta/bases/{baseId}/tables` (API de schéma Airtable). */
 export type SchemaTable = {
   id: string;
   name: string;
-  fields: { id: string; name: string; type: string; options?: { choices?: { id: string; name: string }[] } }[];
+  fields: { id: string; name: string; type: string; options?: OptionsChamp }[];
 };
 
 type Fetch = (url: URL, init?: RequestInit) => Promise<Response>;

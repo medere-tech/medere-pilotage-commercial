@@ -46,6 +46,15 @@ Les projets Médéré sont sur Vercel Hobby, où les cron jobs sont limités à 
   valeur). Ce n'est pas une collecte réussie : l'écran affiche « non configurée » au lieu d'une
   date de mise à jour. Les anciennes lignes « succès, 0 ligne » d'Aircall et de HubSpot sont
   requalifiées par la migration du lot 3.
+- **Tâche « alertes » (amendement du 11/12/2026, lot 5)** : une tâche `pg_cron` de plus, à la
+  minute 10 de chaque heure, appelle `POST /api/alertes` par `declencher_alertes()`, avec les mêmes
+  secrets Vault et la même protection (`CRON_SECRET`, aucune exécution pour les rôles d'API). La
+  route évalue les alertes **en base** (`evaluer_alertes`), fail-closed sur la fraîcheur de la
+  collecte Airtable, puis envoie. Même verrou que la collecte (une exécution « en cours » au plus,
+  close en échec après 15 minutes) ; aucun doublon grâce à une contrainte unique du journal ; un
+  envoi pris en charge ne l'est qu'une fois. Une évaluation manquée (route en panne) est rattrapée
+  à l'heure suivante, le même jour. Un envoi n'est jamais rattrapé au-delà du délai d'expiration
+  en base (24 h), ni pour ce qui a été évalué sans Slack configuré (cadrage, C19).
 - **Fenêtre de relecture des appels (lot 3)** : 1 heure avant le début de la dernière réussite,
   au-dessus de l'appel le plus long mesuré (`docs/donnees.md`, « Fenêtre de relecture »).
 

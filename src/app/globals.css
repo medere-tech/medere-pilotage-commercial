@@ -127,3 +127,9 @@ h3 { font-size: 1.05rem; margin: 1.5rem 0 0.4rem; }
   h1 { font-size: 1.35rem; }
   th, td { padding: 0.4rem 0.45rem; }
 }
+
+/* Lot 5 : journal des alertes */
+.journal { list-style: none; padding: 0; }
+.journal li { border-bottom: 1px solid var(--bordure); padding: 0.5rem 0; }
+.journal p { margin: 0 0 0.25rem; }
+pre.message { white-space: pre-wrap; font-family: inherit; margin: 0; color: var(--texte-doux); }

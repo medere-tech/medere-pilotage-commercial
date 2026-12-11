@@ -139,6 +139,16 @@ export const AIRTABLE = {
           "id": "fld3sP2gGSfV2Wx6o",
           "nom": "Frais",
           "type": "currency"
+        },
+        "rpps": {
+          "id": "fldNbzUCQruf1B33y",
+          "nom": "RPPS",
+          "type": "multipleRecordLinks"
+        },
+        "desinscriptions": {
+          "id": "fld6cCF7tZfbcr7Um",
+          "nom": "Désinscriptions",
+          "type": "multipleRecordLinks"
         }
       }
     },
@@ -165,6 +175,11 @@ export const AIRTABLE = {
           "id": "fldym82PUym4mm3GS",
           "nom": "Date de l'email",
           "type": "date"
+        },
+        "lienInscriptions": {
+          "id": "fld6fzLoUTlfZ0frF",
+          "nom": "Lien Inscriptions",
+          "type": "multipleRecordLinks"
         }
       }
     },
@@ -242,6 +257,11 @@ export const AIRTABLE = {
           "id": "fld3Isexvt098wPsm",
           "nom": "Numéro de téléphone",
           "type": "phoneNumber"
+        },
+        "inscriptions": {
+          "id": "flddP0P3CX4bEpI6y",
+          "nom": "Inscriptions",
+          "type": "multipleRecordLinks"
         }
       }
     },

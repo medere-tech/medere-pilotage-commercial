@@ -82,6 +82,9 @@ export class AirtableBaseFactice {
 const FORMULE = /^OR\(IS_AFTER\(\{(fld\w+)\}, '([^']+)'\), NOT\(IS_BEFORE\(\{(fld\w+)\}, '(\d{4}-\d{2}-\d{2})'\)\)\)$/;
 const FORMULE_DATE_SEULE = /^NOT\(IS_BEFORE\(\{(fld\w+)\}, '(\d{4}-\d{2}-\d{2})'\)\)$/;
 
+const FORMULE_POSITIF = /^\{(fld\w+)\} > 0$/;
+const FORMULE_ANNEE = /^YEAR\(\{(fld\w+)\}\) = (\d{4})$/;
+
 function evaluateur(formule: string): ((c: CellulesFactices) => boolean) | null {
   const dateApres = (c: CellulesFactices, champ: string, jour: string) => typeof c[champ] === 'string' && (c[champ] as string) >= jour;
   const m = FORMULE.exec(formule);
@@ -94,6 +97,17 @@ function evaluateur(formule: string): ((c: CellulesFactices) => boolean) | null 
   if (d) {
     const [, champDate, jour] = d as unknown as [string, string, string];
     return (c) => dateApres(c, champDate, jour);
+  }
+  // Lot 5 : « {champ} > 0 » (rollup des clients) et « YEAR({date}) = AAAA » (inscriptions).
+  const positif = FORMULE_POSITIF.exec(formule);
+  if (positif) {
+    const champ = positif[1]!;
+    return (c) => typeof c[champ] === 'number' && (c[champ] as number) > 0;
+  }
+  const annee = FORMULE_ANNEE.exec(formule);
+  if (annee) {
+    const [, champ, an] = annee as unknown as [string, string, string];
+    return (c) => typeof c[champ] === 'string' && (c[champ] as string).startsWith(`${an}-`);
   }
   return null;
 }

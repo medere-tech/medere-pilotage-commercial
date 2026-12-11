@@ -43,9 +43,9 @@ describe('migrations', () => {
     for (const fichier of fichiers) expect(fichier).toMatch(/^\d{14}_[a-z0-9_]+\.sql$/);
   });
 
-  it('créent collect_runs, reglages, objectifs_mensuels et chaque table brute par source', async () => {
+  it('créent collect_runs, reglages, objectifs_mensuels, le journal des alertes, la règle C17 et chaque table brute par source', async () => {
     const noms = (await tablesPubliques()).map((t) => t.nom);
-    expect(noms).toEqual([...TABLES_BRUTES, 'collect_runs', 'objectifs_mensuels', 'reglages'].sort());
+    expect(noms).toEqual([...TABLES_BRUTES, 'alertes', 'alertes_executions', 'collect_runs', 'objectifs_mensuels', 'reglages', 'regle_reinscription'].sort());
   });
 
   it('activent la RLS sur chaque table du schéma public', async () => {

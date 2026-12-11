@@ -1,6 +1,7 @@
 import type { PGlite } from '@electric-sql/pglite';
 
 import type { DepotAirtable, TableBrute } from '../../src/lib/collecte/airtable/depot-airtable.ts';
+import type { RegleReinscription } from '../../src/lib/collecte/airtable/regle-reinscription.ts';
 import type { LigneAircall, UtilisateurAircall } from '../../src/lib/collecte/appels/aircall.ts';
 import type { AnomalieAppels, DepotAppels, SourceAppels } from '../../src/lib/collecte/appels/depot-appels.ts';
 import type { LigneFlunter, UtilisateurFlunter } from '../../src/lib/collecte/appels/flunter.ts';
@@ -49,6 +50,8 @@ const COLONNES: Record<TableBrute, string[]> = {
   airtable_commerciaux: ['record_id', 'hubspot_id', 'hubspot_name', 'email', 'statut', 'perimetre'],
   airtable_transactions: ['record_id', 'date_ca', 'montant_final', 'type', 'deal_closer', 'modifie_le', 'cree_le'],
   airtable_devis: ['record_id', 'statut', 'cree_le', 'date_signature', 'montant_final', 'commercial_record_id'],
+  airtable_clients: ['record_id', 'total_inscriptions_2025', 'proprietaire_contact'],
+  airtable_inscriptions: ['record_id', 'date_inscription', 'client_record_id', 'desinscrite'],
 };
 
 export function creerDepotAirtablePglite(base: PGlite, maintenant: () => Date): DepotAirtable {
@@ -81,6 +84,13 @@ export function creerDepotAirtablePglite(base: PGlite, maintenant: () => Date): 
     async rapprocher(table: TableBrute, ids: readonly string[]) {
       const { rows } = await base.query<{ n: number }>('select rapprocher_ids($1, $2::text[]) as n', [table, [...ids]]);
       return rows[0]!.n;
+    },
+    async enregistrerRegleReinscription(regle: RegleReinscription, lueLe: Date) {
+      await base.query(
+        `insert into regle_reinscription (id, etat, motif, annee_reference, lue_le) values (1, $1, $2, $3, $4)
+         on conflict (id) do update set etat = excluded.etat, motif = excluded.motif, annee_reference = excluded.annee_reference, lue_le = excluded.lue_le`,
+        regle.etat === 'ok' ? ['ok', null, regle.anneeReference, lueLe.toISOString()] : ['en_attente', regle.motif, null, lueLe.toISOString()],
+      );
     },
   };
 }
