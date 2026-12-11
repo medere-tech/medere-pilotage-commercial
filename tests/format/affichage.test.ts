@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formaterEuros, formaterJourLong, formaterJourCourt, formaterDuree } from '@/lib/format/affichage';
+import { formaterDate, formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJourCourt, formaterJourLong } from '@/lib/format/affichage';
 
 // Intl fr-FR sépare les milliers par une espace fine insécable (U+202F) et place
 // une espace insécable (U+00A0) avant le symbole ; on les normalise pour lire le test.
@@ -19,6 +19,15 @@ describe('formaterEuros', () => {
 
   it('refuse un texte qui n’est pas un montant', () => {
     expect(() => formaterEuros('douze')).toThrow(/montant « douze » illisible/);
+  });
+});
+
+describe('formaterDate', () => {
+  it.each([
+    ['2026-02-01', '01/02/2026'],
+    ['2025-12-10', '10/12/2025'],
+  ])('%s → %s', (jour, attendu) => {
+    expect(formaterDate(jour)).toBe(attendu);
   });
 });
 
@@ -60,5 +69,31 @@ describe('formaterDuree : secondes → texte lisible, sans calcul d’indicateur
   it('refuse une durée négative ou non entière', () => {
     expect(() => formaterDuree(-1)).toThrow(/formaterDuree : durée « -1 » illisible/);
     expect(() => formaterDuree(1.5)).toThrow(/illisible/);
+  });
+});
+
+describe('écarts et décimales (lot 4) : mise en forme seule, signe explicite', () => {
+  it.each([
+    ['200.00', '+200,00 €'],
+    ['-59.00', '-59,00 €'],
+    ['0.00', '0,00 €'],
+  ])('formaterEcartEuros(%s) → %s', (entree, attendu) => {
+    expect(lisible(formaterEcartEuros(entree))).toBe(attendu);
+  });
+
+  it.each([
+    ['45.4', '+45,4 %'],
+    ['-84.3', '-84,3 %'],
+    ['0.0', '0,0 %'],
+  ])('formaterEcartPct(%s) → %s', (entree, attendu) => {
+    expect(lisible(formaterEcartPct(entree))).toBe(attendu);
+  });
+
+  it('formaterDecimale : « 0.8 » → « 0,8 »', () => {
+    expect(formaterDecimale('0.8')).toBe('0,8');
+  });
+
+  it.each(['45,4', '12', 'abc'])('refuse une valeur illisible : %s', (entree) => {
+    expect(() => formaterEcartPct(entree)).toThrow(/illisible/);
   });
 });

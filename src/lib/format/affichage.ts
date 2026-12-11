@@ -22,6 +22,13 @@ function midiUtc(jour: string): Date {
 const JOUR_LONG = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit' });
 
+const DATE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+
+/** « 2026-02-01 » → « 01/02/2026 ». */
+export function formaterDate(jour: string): string {
+  return DATE.format(midiUtc(jour));
+}
+
 /** « 2026-11-23 » → « lundi 23 novembre 2026 ». */
 export function formaterJourLong(jour: string): string {
   return JOUR_LONG.format(midiUtc(jour));
@@ -39,4 +46,24 @@ export function formaterDuree(secondes: number): string {
   if (secondes < 60) return `${secondes} s`;
   if (secondes < 3600) return `${Math.floor(secondes / 60)} min ${deux(secondes % 60)} s`;
   return `${Math.floor(secondes / 3600)} h ${deux(Math.floor((secondes % 3600) / 60))} min`;
+}
+
+/** Écart en euros avec son signe : « 200.00 » → « +200,00 € », « -59.00 » → « -59,00 € », « 0.00 » → « 0,00 € ». */
+export function formaterEcartEuros(montant: string): string {
+  const texte = formaterEuros(montant);
+  return Number(montant) > 0 ? `+${texte}` : texte;
+}
+
+const UNE_DECIMALE = /^-?\d+\.\d$/;
+
+/** Valeur à une décimale venue de la base : « 0.8 » → « 0,8 ». */
+export function formaterDecimale(valeur: string): string {
+  if (!UNE_DECIMALE.test(valeur)) throw new Error(`formaterDecimale : valeur « ${valeur} » illisible`);
+  return valeur.replace('.', ',');
+}
+
+/** Écart en pourcentage avec son signe : « 45.4 » → « +45,4 % ». */
+export function formaterEcartPct(pct: string): string {
+  if (!UNE_DECIMALE.test(pct)) throw new Error(`formaterEcartPct : pourcentage « ${pct} » illisible`);
+  return `${Number(pct) > 0 ? '+' : ''}${formaterDecimale(pct)} %`;
 }

@@ -1,22 +1,26 @@
 import Link from 'next/link';
 
-/** En-tête commun : nom de l'outil et accès aux deux écrans du CA. */
-export function EnTete({ actif }: { actif: 'jour' | 'semaine' }) {
+const ECRANS = [
+  { cle: 'jour', chemin: '/', libelle: 'Jour' },
+  { cle: 'semaine', chemin: '/semaine', libelle: 'Semaine' },
+  { cle: 'mois', chemin: '/mois', libelle: 'Mois' },
+  { cle: 'historique', chemin: '/historique', libelle: 'Historique' },
+] as const;
+
+/** En-tête commun : nom de l'outil et accès aux écrans. */
+export function EnTete({ actif }: { actif: (typeof ECRANS)[number]['cle'] }) {
   return (
     <header className="entete">
       <p className="marque">Pilotage commercial</p>
       <nav aria-label="Écrans">
         <ul>
-          <li>
-            <Link href="/" aria-current={actif === 'jour' ? 'page' : undefined}>
-              Jour
-            </Link>
-          </li>
-          <li>
-            <Link href="/semaine" aria-current={actif === 'semaine' ? 'page' : undefined}>
-              Semaine
-            </Link>
-          </li>
+          {ECRANS.map((e) => (
+            <li key={e.cle}>
+              <Link href={e.chemin} aria-current={actif === e.cle ? 'page' : undefined}>
+                {e.libelle}
+              </Link>
+            </li>
+          ))}
         </ul>
       </nav>
     </header>
@@ -28,7 +32,7 @@ export function EnTete({ actif }: { actif: 'jour' | 'semaine' }) {
  * et choix d'un jour. Le formulaire n'envoie qu'un paramètre « jour » dans l'adresse.
  */
 export function NavigationPeriode(props: {
-  chemin: '/' | '/semaine';
+  chemin: '/' | '/semaine' | '/mois';
   jourChoisi: string;
   precedent: { jour: string; libelle: string };
   suivant: { jour: string; libelle: string };
