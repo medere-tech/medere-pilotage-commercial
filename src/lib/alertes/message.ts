@@ -1,0 +1,97 @@
+import { AIRTABLE } from '../airtable/ids.ts';
+import { formaterDate, formaterJourLong } from '../format/affichage.ts';
+
+import type { AlerteAEnvoyer } from './depot-alertes.ts';
+
+/*
+ * Mise en forme des messages Slack, en français. AUCUN calcul : chaque chiffre vient
+ * tel quel des valeurs inscrites au journal par la base (evaluer_alertes). Les noms
+ * de commerciaux viennent de la base (annuaire Airtable), jamais du code.
+ */
+
+const EUROS = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+type Valeurs = Record<string, unknown>;
+
+function nombre(v: unknown, cle: string): number {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
+  if (!Number.isFinite(n)) throw new Error(`message d'alerte : valeur « ${cle} » illisible`);
+  return n;
+}
+
+function euros(v: Valeurs, cle: string): string {
+  return EUROS.format(nombre(v[cle], cle));
+}
+
+function texte(v: Valeurs, cle: string): string {
+  const t = v[cle];
+  if (typeof t !== 'string') throw new Error(`message d'alerte : valeur « ${cle} » absente`);
+  return t;
+}
+
+function decimale(v: unknown, cle: string): string {
+  return String(nombre(v, cle)).replace('.', ',');
+}
+
+/** Lien vers la fiche du devis dans Airtable (identifiants du module d'IDs, aucune donnée du PS). */
+export function lienDevis(recordId: string): string {
+  return `https://airtable.com/${AIRTABLE.base.id}/${AIRTABLE.tables.devis.id}/${recordId}`;
+}
+
+/** Une ligne par alerte (dans un message seul ou dans le brief). */
+export function ligneAlerte(regle: string, v: Valeurs, devisRecordId: string | null = null): string {
+  switch (regle) {
+    case 'equipe_mercredi':
+      return `Équipe sous ${decimale(v.seuil_pct, 'seuil_pct')} % de l’objectif ce mercredi à ${texte(v, 'heure')} : ${euros(v, 'ca_equipe')} sur ${euros(v, 'objectif')} (seuil ${euros(v, 'seuil_montant')}).`;
+    case 'baisse_n1':
+      return `CA de la semaine en baisse de ${decimale(Math.abs(nombre(v.ecart_pct, 'ecart_pct')), 'ecart_pct')} % face à la même semaine N-1, sur ${nombre(v.k, 'k')} jour(s) ouvré(s) terminé(s) : ${euros(v, 'ca')} contre ${euros(v, 'ca_reference')} (seuil ${decimale(v.seuil_pct, 'seuil_pct')} %).`;
+    case 'devis_non_signe': {
+      const qui = typeof v.nom === 'string' ? ` (${v.nom})` : '';
+      const lien = devisRecordId ? ` ${lienDevis(devisRecordId)}` : '';
+      return `Devis non signé depuis ${nombre(v.anciennete_jours, 'anciennete_jours')} jours${qui} : ${euros(v, 'montant')}, créé le ${formaterDate(texte(v, 'cree_le').slice(0, 10))}.${lien}`;
+    }
+    case 'jours_sans_vente': {
+      const jours = Array.isArray(v.jours) ? (v.jours as string[]).map((j) => formaterDate(j)).join(', ') : '';
+      const derniere = typeof v.derniere_vente === 'string' ? `dernière vente le ${formaterDate(v.derniere_vente)}` : 'aucune vente sur la période relue';
+      return `${typeof v.nom === 'string' ? v.nom : 'Commercial'} : ${nombre(v.nb_jours, 'nb_jours')} jours ouvrés sans vente (${jours}) ; ${derniere}.`;
+    }
+    default:
+      throw new Error(`message d'alerte : règle « ${regle} » inconnue`);
+  }
+}
+
+function lignesBrief(v: Valeurs, adresseDashboard?: string): string[] {
+  const semaine = (v.semaine ?? {}) as Valeurs;
+  const cmp = (v.comparaison_semaine_precedente ?? {}) as Valeurs;
+  const devis = (v.devis_en_attente ?? {}) as Valeurs;
+  const alertes = Array.isArray(v.alertes) ? (v.alertes as { regle: string; valeurs: Valeurs; devis_record_id: string | null }[]) : [];
+  const lignes = [
+    `Brief du matin — ${formaterJourLong(texte(v, 'jour'))}`,
+    `CA d’hier (équipe) : ${v.ca_veille === null || v.ca_veille === undefined ? 'non disponible' : euros(v, 'ca_veille')}`,
+    `Semaine à date : ${euros(semaine, 'ca_equipe')} sur ${euros(semaine, 'objectif')} ; reste à faire ${euros(semaine, 'reste_a_faire')}`,
+    semaine.projection === null || semaine.projection === undefined
+      ? `Projection de fin de semaine : disponible le ${typeof semaine.projection_disponible_le === 'string' ? formaterDate(semaine.projection_disponible_le) : 'prochain jour ouvré terminé'}`
+      : `Projection de fin de semaine : ${euros(semaine, 'projection')}`,
+    cmp.disponible === true
+      ? `Face à la semaine précédente (${nombre(cmp.k, 'k')} jour(s) ouvré(s) terminé(s)) : ${euros(cmp, 'ca')} contre ${euros(cmp, 'ca_reference')}`
+      : `Face à la semaine précédente : non disponible${typeof cmp.motif === 'string' ? ` (${cmp.motif})` : ''}`,
+    `Devis en attente (équipe) : ${nombre(devis.nb_devis ?? 0, 'nb_devis')} pour ${euros({ m: devis.montant ?? 0 }, 'm')}`,
+  ];
+  // C19 : les devis qui ont franchi le seuil depuis le brief précédent forment un seul bloc.
+  if (v.devis_franchis && typeof v.devis_franchis === 'object') {
+    const f = v.devis_franchis as Valeurs;
+    const nb = nombre(f.nb, 'devis_franchis.nb');
+    const titre = `Devis passés au-delà de ${nombre(f.seuil_jours, 'devis_franchis.seuil_jours')} jours depuis le dernier brief`;
+    const lien = adresseDashboard ? ` — ${adresseDashboard.replace(/\/$/, '')}/devis-clients` : ' — page « Devis et clients »';
+    lignes.push(nb === 0 ? `${titre} : aucun` : `${titre} : ${nb} pour ${euros(f, 'montant')}${lien}`);
+  }
+  lignes.push(alertes.length === 0 ? 'Alertes du jour : aucune' : 'Alertes du jour :');
+  for (const a of alertes) lignes.push(`• ${ligneAlerte(a.regle, a.valeurs, a.devis_record_id)}`);
+  return lignes;
+}
+
+/** Texte Slack d'une ligne du journal prise en charge pour l'envoi. */
+export function formaterMessage(alerte: AlerteAEnvoyer, adresseDashboard?: string): string {
+  if (alerte.regle === 'brief_matin') return lignesBrief(alerte.valeurs, adresseDashboard).join('\n');
+  return ligneAlerte(alerte.regle, alerte.valeurs);
+}

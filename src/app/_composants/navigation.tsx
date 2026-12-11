@@ -5,6 +5,8 @@ const ECRANS = [
   { cle: 'semaine', chemin: '/semaine', libelle: 'Semaine' },
   { cle: 'mois', chemin: '/mois', libelle: 'Mois' },
   { cle: 'historique', chemin: '/historique', libelle: 'Historique' },
+  { cle: 'devis-clients', chemin: '/devis-clients', libelle: 'Devis et clients' },
+  { cle: 'alertes', chemin: '/alertes', libelle: 'Alertes' },
 ] as const;
 
 /** En-tête commun : nom de l'outil et accès aux écrans. */

@@ -57,6 +57,10 @@ const SELECTION: Selection = {
       hubspotOwnerId: 'hubspot_owner_id',
       dateEmail: "Date de l'email",
       frais: 'Frais',
+      // Lot 5 (règle C17) : lien vers le client et lien vers les désinscriptions,
+      // vérifiés à l'exécution dans le schéma (inverses l'un de l'autre).
+      rpps: 'RPPS',
+      desinscriptions: 'Désinscriptions',
     },
   },
   desinscriptions: {
@@ -66,6 +70,8 @@ const SELECTION: Selection = {
       dealCloserRetraite: 'deal_closer_retraité',
       frais: 'Frais',
       dateEmail: "Date de l'email",
+      // Lot 5 : inverse du lien « Désinscriptions » des Inscriptions (C17).
+      lienInscriptions: 'Lien Inscriptions',
     },
   },
   devis: {
@@ -89,6 +95,8 @@ const SELECTION: Selection = {
       totalInscriptions2025: '2025 - Total inscriptions',
       proprietaireContact: 'Propriétaire du contact',
       numeroTelephone: 'Numéro de téléphone',
+      // Lot 5 (C17) : lien dont le rollup « 2025 - Total inscriptions » fait la somme.
+      inscriptions: 'Inscriptions',
     },
   },
   commerciaux: {

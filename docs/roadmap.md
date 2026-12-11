@@ -11,7 +11,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 2 | CA : collecte Airtable, écran quotidien CA, vue semaine | **En cours (09/12/2026)** |
 | 3 | Appels : collecte Aircall et Flunter, fusion, indicateurs d'activité | À faire |
 | 4 | Objectifs, comparaisons M-1 et N-1, historique 12 mois | **En cours (11/12/2026)** — partie non bloquante livrée ; objectifs mensuels en attente de Q7 |
-| 5 | KPI de priorité 1 et alertes Slack | À faire |
+| 5 | KPI de priorité 1 et alertes Slack | **En cours (11/12/2026)** — partie Airtable livrée ; conversion appel → vente et alertes d'activité en attente |
 | 6 | KPI de priorité 2 et 3 | À faire |
 | 7 | Accès restreint (ADR-004, reportée le 08/12/2026) | À faire |
 
@@ -146,6 +146,22 @@ semaine affichée : semaine ISO 6 de 2027 ; premier même mois N-1 : février 20
 clients 2025 non réinscrits par commercial ; alertes du cadrage §3 avec seuils dans l'interface ;
 envoi dans le Slack perso de Laura avec le brief CA du matin ; journal des alertes envoyées ; aucune
 alerte en double ; une alerte n'est jamais envoyée sur des données en retard (fail-closed).
+
+**Partie Airtable (11/12/2026)** : devis en attente, taux et délai de signature (C16), clients 2025
+pas encore réinscrits (C17), alertes « équipe sous le seuil le mercredi », « baisse face à N-1 »,
+« devis non signé depuis plus de 7 jours » (groupée dans le brief, état initial jamais envoyé,
+C19) et « jours ouvrés sans vente » (C18), brief du matin, expiration des envois à 24 h (C19),
+journal en base, page Alertes, envoi Slack en message direct (« non configuré » tant que l'app
+n'existe pas, docs/mise-en-service.md §7). Recette : `npm run recette:devis-clients`.
+
+**Reporté** :
+- conversion appel décroché → vente (J+1) : la partie appels du lot ;
+- alertes « premier appel après 11 h » et « activité du jour inférieure de 30 % à sa moyenne des
+  4 dernières semaines » : elles attendent les appels Aircall (Q12) ;
+- alerte « commercial sous 50 % de son objectif mensuel à mi-mois » : elle attend les objectifs
+  mensuels (Q7) ;
+- modification des seuils et des heures par Laura dans l'interface : écran d'écriture protégé, avec
+  l'accès restreint (lot 7, Q27).
 
 ## Lot 6 — KPI de priorité 2 et 3 (étape 5 du brief)
 

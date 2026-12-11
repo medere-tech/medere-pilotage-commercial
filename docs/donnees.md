@@ -66,17 +66,22 @@ Sur 30 jours : 796 transactions. Valeurs de deal_closer rencontrées : les noms 
 | Source | texte |
 | Direct DPC avec propriétaire HS ? | 1/0 |
 | hubspot_owner_id | texte |
-| Date de l'email | date |
+| Date de l'email | date ; champ du filtre du rollup « 2025 - Total inscriptions » de Clients |
 | Frais | € |
+| RPPS | lien vers Clients (une inscription liée à zéro ou plusieurs clients n'est rattachée à aucun, C17) |
+| Désinscriptions | lien vers Désinscriptions (inverse : « Lien Inscriptions ») ; non vide = inscription désinscrite (C17) |
+
+Volumes du 11/12/2026 (lot 5) : 3 413 clients au rollup 2025 strictement positif, 5 866 inscriptions
+datées de 2026 ; lus à chaque collecte horaire (environ 95 pages, une cinquantaine de secondes).
 
 ### Désinscriptions
-deal_closer (lookup), deal_closer_retraité, Frais, Date de l'email.
+deal_closer (lookup), deal_closer_retraité, Frais, Date de l'email, Lien Inscriptions (lien vers Inscriptions, inverse de « Désinscriptions »).
 
 ### Devis
 | Champ | Remarque |
 |---|---|
 | Statut | seulement « Envoyé » et « Signé » |
-| Created_at | seule date d'envoi disponible |
+| Created_at | formule texte, **jamais lue** : l'heure de création native d'Airtable (ISO, UTC) la remplace (lot 3) ; elle date la cohorte C16 et l'ancienneté |
 | Date de signature du devis | date |
 | Montant final du devis | € |
 | Commercial | lien vers Commerciaux |
@@ -88,8 +93,9 @@ deal_closer (lookup), deal_closer_retraité, Frais, Date de l'email.
 | Date du dernier appel | **Rollup de la « Date de l'email » des Inscriptions = date de la dernière inscription, PAS d'un appel. Ne jamais l'utiliser** : le dernier appel se calcule depuis nos propres appels collectés |
 | Last Aircall call timestamp | vrai dernier appel Aircall (importé de HubSpot), sans Flunter |
 | Type de client en 2026 | « Nouveau » = premier achat après le 31/12/2024 (donc 2025 inclus) |
-| 2025 - Total inscriptions | rollup |
-| Propriétaire du contact | texte |
+| 2025 - Total inscriptions | rollup : somme des « Frais » des inscriptions liées (lien « Inscriptions »), **filtrée** sur la « Date de l'email » du 01/01/2025 au 31/12/2025, heure de Paris (filtre relevé par l'API de schéma le 11/12/2026). Le lot 5 lit ce filtre à chaque collecte pour dater les inscriptions (C17) |
+| Propriétaire du contact | texte ; rapproché d'un commercial actif comme deal_closer (C17) |
+| Inscriptions | lien vers Inscriptions (inverse : « RPPS » des Inscriptions) |
 | Numéro de téléphone | haché à la lecture pour le rapprochement avec les appels (ADR-006), jamais stocké en clair |
 | RPPS | clé de la table |
 

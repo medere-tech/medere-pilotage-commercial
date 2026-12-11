@@ -4,8 +4,17 @@ import { lireSchemaAirtable } from '../../airtable/schema.ts';
 import { decalerJour, jourParis } from '../../temps/paris.ts';
 import type { DepotCollectes, ModeCollecte } from '../depot.ts';
 
-import { CHAMPS_LUS, creerConvertisseurs, type AnomalieCommercial, type AnomalieTransaction } from './conversion.ts';
+import {
+  CHAMPS_LUS,
+  creerConvertisseurs,
+  type AnomalieCommercial,
+  type AnomalieInscription,
+  type AnomalieTransaction,
+  type LigneClient,
+  type LigneInscription,
+} from './conversion.ts';
 import type { DepotAirtable } from './depot-airtable.ts';
+import { lireRegleReinscription } from './regle-reinscription.ts';
 
 type Fetch = (url: URL, init?: RequestInit) => Promise<Response>;
 
@@ -45,13 +54,27 @@ function compter<T extends string>(valeurs: T[]): Map<T, number> {
   return n;
 }
 
-const LIBELLES_ANOMALIES: Record<AnomalieCommercial | AnomalieTransaction, string> = {
+type Anomalie = AnomalieCommercial | AnomalieTransaction | AnomalieInscription;
+
+const LIBELLES_ANOMALIES: Record<Anomalie, string> = {
   perimetre_vide: 'commercial(aux) actif(s) au périmètre vide (CA en non attribué)',
   perimetre_inconnu: 'commercial(aux) actif(s) au périmètre inconnu (CA en non attribué)',
   date_ca_absente: 'transaction(s) sans date CA (hors de tout jour)',
   montant_absent: 'transaction(s) sans montant (comptée(s) pour zéro)',
   deal_closer_illisible: 'transaction(s) au deal_closer en erreur (non attribuée(s))',
+  inscription_sans_client: 'inscription(s) sans client lié',
+  inscription_plusieurs_clients: 'inscription(s) liée(s) à plusieurs clients (rattachée(s) à aucun)',
 };
+
+/** Clients de l'année de référence : rollup « 2025 - Total inscriptions » strictement positif (C17). */
+export function formuleClients(): string {
+  return `{${AIRTABLE.tables.clients.champs.totalInscriptions2025.id}} > 0`;
+}
+
+/** Inscriptions de l'année qui suit l'année de référence, sur le champ de date du filtre du rollup. */
+export function formuleInscriptions(champDateId: string, annee: number): string {
+  return `YEAR({${champDateId}}) = ${annee}`;
+}
 
 /**
  * Collecte Airtable (route `POST /api/collecte/airtable`, appelée chaque heure).
@@ -64,6 +87,10 @@ const LIBELLES_ANOMALIES: Record<AnomalieCommercial | AnomalieTransaction, strin
  *    complète de la table, et la base refuse une suppression massive (fail-closed).
  *  - Toute erreur termine l'exécution en échec avec son contexte, et rien n'est
  *    supprimé ; les lignes déjà enregistrées sont des données exactes de la source.
+ *  - Lot 5 (C17) : la règle de réinscription est relue dans le schéma ; si elle est
+ *    vérifiée, Clients (rollup > 0) et Inscriptions (année suivante) sont lus en entier,
+ *    enregistrés et rapprochés ; sinon rien n'est lu, la règle passe « en attente »
+ *    avec son motif, et le CA est collecté comme avant. Une lecture vide n'efface rien.
  */
 export async function executerCollecteAirtable(entree: {
   depotCollectes: DepotCollectes;
@@ -96,7 +123,9 @@ export async function executerCollecteAirtable(entree: {
     const lecture = { baseId: AIRTABLE.base.id, jeton, fetch: entree.fetch, attendre: entree.attendre };
 
     etape = 'lecture du schéma';
-    const convertir = creerConvertisseurs(await lireSchemaAirtable({ baseId: AIRTABLE.base.id, jeton, fetch: entree.fetch }));
+    const schema = await lireSchemaAirtable({ baseId: AIRTABLE.base.id, jeton, fetch: entree.fetch });
+    const convertir = creerConvertisseurs(schema);
+    const regle = lireRegleReinscription(schema);
 
     etape = 'lecture des commerciaux';
     const commerciaux = (await lireEnregistrements({ ...lecture, table: AIRTABLE.tables.commerciaux, champs: [...CHAMPS_LUS.commerciaux] }))
@@ -115,6 +144,25 @@ export async function executerCollecteAirtable(entree: {
       await lireEnregistrements({ ...lecture, table: AIRTABLE.tables.transactions, champs: [...CHAMPS_LUS.transactions], formule })
     ).map((e) => convertir.transaction(e));
 
+    let clients: LigneClient[] = [];
+    let inscriptions: { ligne: LigneInscription; anomalie: AnomalieInscription | null }[] = [];
+    if (regle.etat === 'ok') {
+      etape = 'lecture des clients';
+      clients = (
+        await lireEnregistrements({ ...lecture, table: AIRTABLE.tables.clients, champs: [...CHAMPS_LUS.clients], formule: formuleClients() })
+      ).map((e) => convertir.client(e));
+      etape = 'lecture des inscriptions';
+      const champDate = { id: regle.champDateId, nom: 'date du filtre du rollup', type: 'date' };
+      inscriptions = (
+        await lireEnregistrements({
+          ...lecture,
+          table: AIRTABLE.tables.inscriptions,
+          champs: [champDate, ...CHAMPS_LUS.inscriptions],
+          formule: formuleInscriptions(regle.champDateId, regle.anneeReference + 1),
+        })
+      ).map((e) => convertir.inscription(e, regle.champDateId));
+    }
+
     etape = 'enregistrement des commerciaux';
     await depot.enregistrer('airtable_commerciaux', commerciaux.map((c) => c.ligne));
     etape = 'enregistrement des devis';
@@ -132,13 +180,36 @@ export async function executerCollecteAirtable(entree: {
       await depot.rapprocher('airtable_transactions', transactions.map((t) => t.ligne.record_id));
     }
 
-    const anomalies = compter<AnomalieCommercial | AnomalieTransaction>([
+    // C17 : clients et inscriptions, lus en entier (dans leur filtre) à chaque exécution.
+    const avertissementsRegle: string[] = [];
+    if (regle.etat === 'ok') {
+      for (const [table, lignesTable, libelle] of [
+        ['airtable_clients', clients, 'clients'],
+        ['airtable_inscriptions', inscriptions.map((i) => i.ligne), 'inscriptions'],
+      ] as const) {
+        if (lignesTable.length === 0) {
+          avertissementsRegle.push(`lecture des ${libelle} vide : rien n’est remplacé ni supprimé`);
+          continue;
+        }
+        etape = `enregistrement des ${libelle}`;
+        await depot.enregistrer(table, lignesTable);
+        etape = `rapprochement des ${libelle}`;
+        await depot.rapprocher(table, lignesTable.map((l) => l.record_id));
+      }
+    } else {
+      avertissementsRegle.push(`règle C17 en attente : ${regle.motif}`);
+    }
+    etape = 'enregistrement de la règle C17';
+    await depot.enregistrerRegleReinscription(regle, maintenant);
+
+    const anomalies = compter<Anomalie>([
       ...commerciaux.flatMap((c) => (c.anomalie ? [c.anomalie] : [])),
       ...transactions.flatMap((t) => t.anomalies),
+      ...inscriptions.flatMap((i) => (i.anomalie ? [i.anomalie] : [])),
     ]);
-    const avertissement =
-      anomalies.size === 0 ? null : [...anomalies].map(([anomalie, n]) => `${n} ${LIBELLES_ANOMALIES[anomalie]}`).join(' ; ');
-    const lignes = commerciaux.length + devis.length + transactions.length;
+    const morceaux = [...avertissementsRegle, ...[...anomalies].map(([anomalie, n]) => `${n} ${LIBELLES_ANOMALIES[anomalie]}`)];
+    const avertissement = morceaux.length === 0 ? null : morceaux.join(' ; ');
+    const lignes = commerciaux.length + devis.length + transactions.length + clients.length + inscriptions.length;
 
     etape = 'clôture';
     await entree.depotCollectes.terminerExecution(executionId, { statut: 'succes', lignes, avertissement });

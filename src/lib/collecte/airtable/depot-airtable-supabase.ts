@@ -4,6 +4,7 @@ import { lireEnvironnementServeur } from '@/lib/env/serveur';
 import { creerClientSupabaseServeur } from '@/lib/supabase/serveur';
 
 import type { DepotAirtable, TableBrute } from './depot-airtable';
+import type { RegleReinscription } from './regle-reinscription';
 
 /** Taille des lots d'upsert : une reprise complète (~8 000 transactions) tient en une vingtaine de requêtes. */
 const TAILLE_LOT = 500;
@@ -40,6 +41,15 @@ export function creerDepotAirtableSupabase(): DepotAirtable {
       if (error) throw new Error(error.message);
       if (typeof data !== 'number') throw new Error(`rapprocher_ids(${table}) : nombre de suppressions absent`);
       return data;
+    },
+
+    async enregistrerRegleReinscription(regle: RegleReinscription, lueLe: Date) {
+      const ligne: { id: number; etat: string; motif: string | null; annee_reference: number | null; lue_le: string } =
+        regle.etat === 'ok'
+          ? { id: 1, etat: 'ok', motif: null, annee_reference: regle.anneeReference, lue_le: lueLe.toISOString() }
+          : { id: 1, etat: 'en_attente', motif: regle.motif, annee_reference: null, lue_le: lueLe.toISOString() };
+      const { error } = await client.from('regle_reinscription').upsert(ligne, { onConflict: 'id' });
+      if (error) throw new Error(`upsert regle_reinscription : ${error.message}`);
     },
   };
 }

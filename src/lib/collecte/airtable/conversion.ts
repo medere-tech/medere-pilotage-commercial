@@ -39,6 +39,23 @@ export type LigneDevis = {
   commercial_record_id: string | null;
 };
 
+/** Client de l'année de référence (C17) : identifiant, rollup, propriétaire. Rien d'autre (ADR-006). */
+export type LigneClient = {
+  record_id: string;
+  total_inscriptions_2025: string | null;
+  proprietaire_contact: string | null;
+};
+
+/** Inscription de l'année suivante (C17) : date du filtre du rollup, client lié (un seul), désinscrite. */
+export type LigneInscription = {
+  record_id: string;
+  date_inscription: string | null;
+  client_record_id: string | null;
+  desinscrite: boolean;
+};
+
+export type AnomalieInscription = 'inscription_sans_client' | 'inscription_plusieurs_clients';
+
 export type AnomalieCommercial = 'perimetre_vide' | 'perimetre_inconnu';
 export type AnomalieTransaction = 'date_ca_absente' | 'montant_absent' | 'deal_closer_illisible';
 
@@ -51,6 +68,8 @@ export const DEAL_CLOSER_ILLISIBLE = '#ILLISIBLE';
 const C = AIRTABLE.tables.commerciaux;
 const T = AIRTABLE.tables.transactions;
 const D = AIRTABLE.tables.devis;
+const CL = AIRTABLE.tables.clients;
+const I = AIRTABLE.tables.inscriptions;
 
 /** Clé du module d'IDs → code stocké en base (contraintes de la migration du lot 2). */
 const CODES = {
@@ -199,6 +218,33 @@ export function creerConvertisseurs(schema: SchemaTable[]) {
         commercial_record_id: Array.isArray(liens) && typeof liens[0] === 'string' ? liens[0] : null,
       };
     },
+
+    client(e: EnregistrementAirtable): LigneClient {
+      return {
+        record_id: e.id,
+        total_inscriptions_2025: montantEnTexte(e.champs[CL.champs.totalInscriptions2025.id], e.id),
+        proprietaire_contact: texte(e.champs[CL.champs.proprietaireContact.id]),
+      };
+    },
+
+    /**
+     * `champDateId` : le champ du filtre du rollup, lu dans le schéma (regle-reinscription.ts).
+     * Une inscription liée à zéro ou plusieurs clients n'est rattachée à aucun : signalée, jamais devinée.
+     */
+    inscription(e: EnregistrementAirtable, champDateId: string): { ligne: LigneInscription; anomalie: AnomalieInscription | null } {
+      const clients = e.champs[I.champs.rpps.id];
+      const liste = Array.isArray(clients) ? clients.filter((c): c is string => typeof c === 'string') : [];
+      const desinscriptions = e.champs[I.champs.desinscriptions.id];
+      return {
+        ligne: {
+          record_id: e.id,
+          date_inscription: dateJour(e.champs[champDateId], e.id),
+          client_record_id: liste.length === 1 ? liste[0]! : null,
+          desinscrite: Array.isArray(desinscriptions) && desinscriptions.length > 0,
+        },
+        anomalie: liste.length === 0 ? 'inscription_sans_client' : liste.length > 1 ? 'inscription_plusieurs_clients' : null,
+      };
+    },
   };
 }
 
@@ -207,4 +253,7 @@ export const CHAMPS_LUS = {
   commerciaux: [C.champs.hubspotId, C.champs.hubspotName, C.champs.email, C.champs.statut, C.champs.perimetre],
   transactions: [T.champs.dateCa, T.champs.montantFinal, T.champs.type, T.champs.dealCloser, T.champs.derniereModification],
   devis: [D.champs.statut, D.champs.createdAt, D.champs.dateSignature, D.champs.montantFinal, D.champs.commercial],
+  clients: [CL.champs.totalInscriptions2025, CL.champs.proprietaireContact],
+  /** Plus le champ de date du filtre du rollup, lu dans le schéma à l'exécution. */
+  inscriptions: [I.champs.rpps, I.champs.desinscriptions],
 } as const;
