@@ -27,7 +27,7 @@ function champ(schema: SchemaTable[], tableId: string, champId: string): Champ |
 
 /** Vrai si `lien` est un champ de lien vers `tableCible`, dont l'inverse est `inverse`. */
 // Les messages nomment tables et champs par leur nom (module d'IDs), jamais par leur ID.
-function lienVerifie(
+export function lienVerifie(
   schema: SchemaTable[],
   table: { id: string; nom: string },
   lienConfig: { id: string; nom: string },

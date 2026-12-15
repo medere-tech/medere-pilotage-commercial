@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { AIRTABLE } from '@/lib/airtable/ids';
+import { creerHacheurNumeros } from '@/lib/appels/hachage';
 import { executerCollecteAirtable, formuleIncrementale } from '@/lib/collecte/airtable/collecte-airtable';
 
 import { AirtableBaseFactice, type CellulesFactices } from '../aide/airtable-base-factice';
@@ -72,6 +73,8 @@ function source(nbTransactions = 12): AirtableBaseFactice {
       cellules: { [AIRTABLE.tables.inscriptions.champs.dateEmail.id]: '2026-02-03', [AIRTABLE.tables.inscriptions.champs.rpps.id]: ['recCLIENT0000001'] },
     },
   ]);
+  // Lot 6 : une désinscription (lue en entier à chaque exécution).
+  airtable.definir(AIRTABLE.tables.desinscriptions, [{ id: 'recDESINSCR00001', cellules: {} }]);
   airtable.definir(
     T,
     Array.from({ length: nbTransactions }, (_, i) =>
@@ -87,6 +90,7 @@ function collecter(airtable: AirtableBaseFactice, maintenant: string) {
     depotCollectes: creerDepotCollectesPglite(base, instant),
     creerDepot: () => creerDepotAirtablePglite(base, instant),
     lireJeton: () => JETON,
+    hacherNumero: creerHacheurNumeros('secret-de-test-pour-le-hachage-0123456789'),
     fetch: airtable.fetch,
     attendre: async () => {},
     maintenant: instant,
@@ -108,14 +112,14 @@ async function executions() {
 describe('collecte Airtable : première exécution (reprise complète)', () => {
   it('enregistre les actifs seulement, les devis et toutes les transactions, et le journal en succès', async () => {
     const resultat = await collecter(source(), '2026-12-09T10:00:00Z');
-    // 3 commerciaux actifs, 2 devis, 12 transactions, 1 client et 1 inscription (lot 5).
-    expect(resultat).toMatchObject({ mode: 'complete', lignes: 3 + 2 + 12 + 1 + 1 });
+    // 3 commerciaux actifs, 2 devis, 12 transactions, 1 client et 1 inscription (lot 5), 1 désinscription (lot 6).
+    expect(resultat).toMatchObject({ mode: 'complete', lignes: 3 + 2 + 12 + 1 + 1 + 1 });
     expect(await compte('airtable_commerciaux')).toBe(3);
     expect(await compte('airtable_devis')).toBe(2);
     expect(await compte('airtable_transactions')).toBe(12);
     const { rows } = await base.query<{ statut: string }>(`select distinct statut from airtable_commerciaux`);
     expect(rows).toEqual([{ statut: 'actif' }]);
-    expect((await executions())[0]).toMatchObject({ mode: 'complete', status: 'succes', row_count: 19 });
+    expect((await executions())[0]).toMatchObject({ mode: 'complete', status: 'succes', row_count: 20 });
   });
 
   it('signale l’actif sans périmètre dans l’avertissement du journal (fail-closed visible)', async () => {

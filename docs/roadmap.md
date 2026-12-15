@@ -176,6 +176,19 @@ appelés depuis N jours (rapprochement par numéro haché avec la table Clients,
 l'interface), CA par format et spécialité, nouveaux vs récurrents (Q9), jours sans vente consécutifs,
 variable estimé.
 
+**Livré (préparé le 15/12/2026, décisions de Déthié du 15/12/2026, cadrage C22 à C24)** : page
+« Vue détaillée » ; taux de désinscription en montant et en nombre par période de vente, avec maturité
+en réglage (120 jours, mesurée) ; CA net par format et par spécialité ; CA net et clients par « Type de
+client en 2026 » par les liens Airtable vérifiés dans le schéma ; jours ouvrés sans vente (une seule
+fonction, partagée avec l'alerte C18 d) ; variable estimé (taux en réglage) ; clients 2025 non appelés
+depuis N jours (réglage), avec la couverture de chaque source d'appels calculée depuis les données.
+Les trois réglages sont en base et affichés ; leur modification dans l'interface vient avec le lot 7 (Q27).
+
+**Reporté** :
+- **CA par heure au téléphone** : la page affiche « non disponible ». Aircall est collecté depuis le
+  08/12/2026, mais la règle de calcul n'est pas écrite (Q30). Aucun calcul sur Flunter seul.
+- **Part du CA issue du Direct DPC attribué** : en attente de Laura (Q29, deux lectures possibles).
+
 ## Lot 7 — Accès restreint (ADR-004)
 
 **But** : que plus personne d'autre que les personnes autorisées ne voie le dashboard. Repris du lot 1

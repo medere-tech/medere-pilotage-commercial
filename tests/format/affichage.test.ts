@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formaterDate, formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJourCourt, formaterJourEtDate, formaterJourLong } from '@/lib/format/affichage';
+import { formaterDate, formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJourCourt, formaterJourEtDate, formaterJourLong, formaterReglage } from '@/lib/format/affichage';
 
 // Intl fr-FR sépare les milliers par une espace fine insécable (U+202F) et place
 // une espace insécable (U+00A0) avant le symbole ; on les normalise pour lire le test.
@@ -105,5 +105,21 @@ describe('écarts et décimales (lot 4) : mise en forme seule, signe explicite',
 
   it.each(['45,4', '12', 'abc'])('refuse une valeur illisible : %s', (entree) => {
     expect(() => formaterEcartPct(entree)).toThrow(/illisible/);
+  });
+});
+
+describe('formaterReglage (lot 6) : valeur de réglage numeric(12,2) sans zéros inutiles', () => {
+  it.each([
+    ['120.00', '120'],
+    ['5.50', '5,5'],
+    ['5.55', '5,55'],
+    ['0.00', '0'],
+    ['1300.00', '1300'],
+  ])('%s → %s', (entree, attendu) => {
+    expect(formaterReglage(entree)).toBe(attendu);
+  });
+
+  it.each(['5,5', '12', '1.234', 'abc'])('refuse une valeur illisible : %s', (entree) => {
+    expect(() => formaterReglage(entree)).toThrow(/illisible/);
   });
 });

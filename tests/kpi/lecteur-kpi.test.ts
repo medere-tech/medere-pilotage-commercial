@@ -1,0 +1,88 @@
+import type { PGlite } from '@electric-sql/pglite';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { creerLecteurKpi } from '@/lib/kpi/lecteur-kpi';
+
+import { creerBaseMigree } from '../aide/base-test';
+import { appelAircall, appelFlunter } from '../aide/donnees-appels';
+import { insererCommerciaux } from '../aide/donnees-ca';
+import { reglerRegleReinscription } from '../aide/donnees-devis-clients';
+import { client, regleLiensClients, transaction, viderKpi } from '../aide/donnees-kpi';
+import { rpcPglite } from '../aide/rpc-pglite';
+
+/*
+ * Le lecteur de la vue détaillée (lot 6) ne fait que mettre en forme ce que rendent les
+ * fonctions SQL, sérialisées comme par PostgREST (json_agg). Aucun calcul. Données inventées.
+ */
+
+let base: PGlite;
+const A = 'recCOMMERCIALA01';
+
+beforeAll(async () => {
+  base = await creerBaseMigree();
+});
+
+afterAll(async () => {
+  await base.close();
+});
+
+beforeEach(async () => {
+  await viderKpi(base);
+  await insererCommerciaux(base);
+});
+
+const lecteur = () => creerLecteurKpi((f, a) => rpcPglite(base, f, a));
+
+describe('lecteur de la vue détaillée (lot 6)', () => {
+  it('taux de désinscription : deux taux à une décimale, montants à deux, maturité et date de maturité', async () => {
+    await transaction(base, { date_ca: '2026-10-05', montant: '1000.00', deal_closer: 'Commercial A' });
+    await transaction(base, { date_ca: '2026-10-05', montant: '-250.00', deal_closer: 'Commercial A', type: 'desinscription' });
+    const t = await lecteur().tauxDesinscription('mois', '2026-10-15', '2026-12-15');
+    expect(t.periode).toMatchObject({ debut: '2026-10-01', fin: '2026-10-31', mure: false, mureLe: '2027-02-28' });
+    expect(t.lignes.find((l) => l.commercialRecordId === A)).toMatchObject({
+      montantInscrit: '1000.00', montantDesinscrit: '250.00', tauxMontantPct: '25.0', nbInscriptions: 1, nbDesinscriptions: 1, tauxNombrePct: '100.0',
+    });
+  });
+
+  it('CA par dimension : valeur nulle gardée (« non renseigné » à l’écran)', async () => {
+    await transaction(base, { date_ca: '2026-11-05', montant: '80.00', deal_closer: 'Commercial A' });
+    const lignes = await lecteur().caParDimension('format', 'mois', '2026-11-15', '2026-12-15');
+    expect(lignes.find((l) => l.commercialRecordId === A)).toMatchObject({ valeur: null, ca: '80.00', nbTransactions: 1 });
+  });
+
+  it('nouveaux et existants : en attente avec le motif tant que les liens ne sont pas vérifiés', async () => {
+    await reglerRegleReinscription(base, 'ok', 2025);
+    expect(await lecteur().clientsParType('mois', '2026-11-15', '2026-12-15')).toEqual({ disponible: false, motif: 'liens transaction → client jamais vérifiés par la collecte' });
+    await regleLiensClients(base, 'ok');
+    expect(await lecteur().clientsParType('mois', '2026-11-15', '2026-12-15')).toMatchObject({ disponible: true, lignes: [] });
+  });
+
+  it('jours sans vente et variable estimé', async () => {
+    await transaction(base, { date_ca: '2026-12-11', montant: '100.00', deal_closer: 'Commercial A' });
+    expect((await lecteur().joursSansVente('2026-12-15')).find((l) => l.commercialRecordId === A)).toMatchObject({ derniereVente: '2026-12-11', nbJours: 1, aucuneVenteFenetre: false });
+    const v = await lecteur().variableEstime('2026-12-15', '2026-12-15');
+    expect(v.periode).toEqual({ debut: '2026-12-01', fin: '2026-12-15', tauxPct: '5.50' });
+    expect(v.lignes.find((l) => l.commercialRecordId === A)).toMatchObject({ caNet: '100.00', variable: '5.50' });
+  });
+
+  it('clients non appelés : couverture par source en jours, et comptes', async () => {
+    await reglerRegleReinscription(base, 'ok', 2025);
+    await appelAircall(base, { utilisateur: null, debut: '2026-11-25T10:00:00Z', numero: 'h-x' });
+    await appelFlunter(base, { utilisateur: 'fl-u', debut: '2026-06-11T10:00:00Z', duree: 10, numero: 'h-y' });
+    await client(base, { id: 'recCLIENTKPI0001', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-1' });
+    const r = await lecteur().clientsNonAppeles(new Date('2026-12-15T10:00:00Z'));
+    expect(r).toMatchObject({
+      disponible: true, seuilJours: 60, depuis: '2026-10-16', aircallDepuis: '2026-11-25', flunterDepuis: '2026-06-11', couvertureComplete: false,
+      couvertureDepuis: '2026-11-25', sourceLimitante: 'aircall',
+    });
+    expect(r.disponible && r.lignes.find((l) => l.commercialRecordId === A)).toMatchObject({ nbClients: 1, nbJamaisAppeles: 1 });
+  });
+
+  it('réglages du lot 6 : valeurs à deux décimales, unité, libellé', async () => {
+    expect((await lecteur().reglages()).map((r) => [r.cle, r.valeur, r.unite])).toEqual([
+      ['delai_maturite_desinscriptions_jours', '120.00', 'jours'],
+      ['seuil_clients_non_appeles_jours', '60.00', 'jours'],
+      ['taux_variable_pct', '5.50', '%'],
+    ]);
+  });
+});

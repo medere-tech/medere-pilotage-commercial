@@ -28,6 +28,14 @@ export type LigneTransaction = {
   deal_closer: string | null;
   modifie_le: string | null;
   cree_le: string;
+  /** Lot 6 : code du format (ID d'option), « inconnu » pour une option que le code ne connaît pas. */
+  format: CodeFormat | 'inconnu' | null;
+  /** Lot 6 : spécialité telle qu'Airtable la rend (texte libre, aucune donnée personnelle). */
+  specialite: string | null;
+  /** Lot 6 : inscription d'origine (exactement un lien, sinon null ; null si les liens ne sont pas vérifiés). */
+  inscription_record_id: string | null;
+  /** Lot 6 : désinscription d'origine (exactement un lien, sinon null ; null si les liens ne sont pas vérifiés). */
+  desinscription_record_id: string | null;
 };
 
 export type LigneDevis = {
@@ -39,11 +47,24 @@ export type LigneDevis = {
   commercial_record_id: string | null;
 };
 
-/** Client de l'année de référence (C17) : identifiant, rollup, propriétaire. Rien d'autre (ADR-006). */
+/**
+ * Client (C17, lot 6) : identifiant, rollup, propriétaire, type de client (formule
+ * Airtable, texte tel quel), dernier appel Aircall (champ Airtable) et numéro HACHÉ
+ * (ADR-006) des seuls clients de l'année de référence. Ni nom, ni email, ni numéro en clair.
+ */
 export type LigneClient = {
   record_id: string;
   total_inscriptions_2025: string | null;
   proprietaire_contact: string | null;
+  type_client_2026: string | null;
+  dernier_appel_aircall: string | null;
+  telephone_hache: string | null;
+};
+
+/** Désinscription (lot 6) : l'inscription annulée (lien « Lien Inscriptions », exactement un). */
+export type LigneDesinscription = {
+  record_id: string;
+  inscription_record_id: string | null;
 };
 
 /** Inscription de l'année suivante (C17) : date du filtre du rollup, client lié (un seul), désinscrite. */
@@ -57,7 +78,7 @@ export type LigneInscription = {
 export type AnomalieInscription = 'inscription_sans_client' | 'inscription_plusieurs_clients';
 
 export type AnomalieCommercial = 'perimetre_vide' | 'perimetre_inconnu';
-export type AnomalieTransaction = 'date_ca_absente' | 'montant_absent' | 'deal_closer_illisible';
+export type AnomalieTransaction = 'date_ca_absente' | 'montant_absent' | 'deal_closer_illisible' | 'format_inconnu';
 
 /**
  * Valeur stockée quand la formule deal_closer rend une erreur : non vide, donc
@@ -70,6 +91,7 @@ const T = AIRTABLE.tables.transactions;
 const D = AIRTABLE.tables.devis;
 const CL = AIRTABLE.tables.clients;
 const I = AIRTABLE.tables.inscriptions;
+const DS = AIRTABLE.tables.desinscriptions;
 
 /** Clé du module d'IDs → code stocké en base (contraintes de la migration du lot 2). */
 const CODES = {
@@ -77,7 +99,24 @@ const CODES = {
   perimetre: { equipe: 'equipe', equipeCaSeulement: 'equipe_ca_seulement', freelance: 'freelance', horsDashboard: 'hors_dashboard' },
   typeTransaction: { inscription: 'inscription', desinscription: 'desinscription', devis: 'devis' },
   statutDevis: { envoye: 'envoye', signe: 'signe' },
+  format: {
+    eLearning: 'e_learning',
+    classeVirtuelle: 'classe_virtuelle',
+    presentiel: 'presentiel',
+    hybride: 'hybride',
+    classeVirtuelleEnDouble: 'classe_virtuelle_en_double',
+  },
 } as const;
+
+type CodeFormat = (typeof CODES.format)[keyof typeof CODES.format];
+
+/** Identifiant d'un lien qui en porte exactement un ; zéro ou plusieurs : null (jamais deviné). */
+function lienUnique(valeur: unknown): string | null {
+  return Array.isArray(valeur) && valeur.length === 1 && typeof valeur[0] === 'string' ? valeur[0] : null;
+}
+
+/** Hachage des numéros (src/lib/appels/hachage.ts) ; null si PHONE_HASH_SECRET manque. */
+export type HacheurNumeros = ((brut: unknown) => string | null) | null;
 
 function codeParIdOption<K extends string, V extends string>(champ: ConfigChamp, codes: Record<K, V>): Map<string, V> {
   const map = new Map<string, V>();
@@ -156,11 +195,12 @@ export function montantEnTexte(valeur: unknown, recordId: string): string | null
 }
 
 /** Les convertisseurs des trois tables collectées au lot 2, liés au schéma lu à l'exécution. */
-export function creerConvertisseurs(schema: SchemaTable[]) {
+export function creerConvertisseurs(schema: SchemaTable[], options: { liensTransactions: boolean; hacherNumero: HacheurNumeros } = { liensTransactions: false, hacherNumero: null }) {
   const statutCommercial = creerSelect(schema, C, C.champs.statut, CODES.statutCommercial);
   const perimetre = creerSelect(schema, C, C.champs.perimetre, CODES.perimetre);
   const typeTransaction = creerSelect(schema, T, T.champs.type, CODES.typeTransaction);
   const statutDevis = creerSelect(schema, D, D.champs.statut, CODES.statutDevis);
+  const format = creerSelect(schema, T, T.champs.format, CODES.format);
 
   return {
     commercial(e: EnregistrementAirtable): { ligne: LigneCommercial; anomalie: AnomalieCommercial | null } {
@@ -193,6 +233,15 @@ export function creerConvertisseurs(schema: SchemaTable[]) {
         deal_closer = DEAL_CLOSER_ILLISIBLE;
         anomalies.push('deal_closer_illisible');
       }
+      const f = format(e.champs[T.champs.format.id]);
+      if (f.etat === 'inconnu') anomalies.push('format_inconnu');
+      const specialite = texte(e.champs[T.champs.specialite.id]);
+      const liens = options.liensTransactions
+        ? {
+            inscription_record_id: lienUnique(e.champs[T.champs.inscriptions.id]),
+            desinscription_record_id: lienUnique(e.champs[T.champs.desinscriptions.id]),
+          }
+        : { inscription_record_id: null, desinscription_record_id: null };
       return {
         ligne: {
           record_id: e.id,
@@ -202,6 +251,9 @@ export function creerConvertisseurs(schema: SchemaTable[]) {
           deal_closer,
           modifie_le: instant(e.champs[T.champs.derniereModification.id], e.id),
           cree_le: heureCreation(e),
+          format: f.etat === 'inconnu' ? 'inconnu' : f.code,
+          specialite,
+          ...liens,
         },
         anomalies,
       };
@@ -220,11 +272,21 @@ export function creerConvertisseurs(schema: SchemaTable[]) {
     },
 
     client(e: EnregistrementAirtable): LigneClient {
+      const total = montantEnTexte(e.champs[CL.champs.totalInscriptions2025.id], e.id);
+      // C23 : seuls les clients de l'année de référence (rollup > 0) ont besoin d'un numéro.
+      const reference = total !== null && Number(total) > 0;
       return {
         record_id: e.id,
-        total_inscriptions_2025: montantEnTexte(e.champs[CL.champs.totalInscriptions2025.id], e.id),
+        total_inscriptions_2025: total,
         proprietaire_contact: texte(e.champs[CL.champs.proprietaireContact.id]),
+        type_client_2026: texte(e.champs[CL.champs.typeClient2026.id]),
+        dernier_appel_aircall: instant(e.champs[CL.champs.dernierAppelAircall.id], e.id),
+        telephone_hache: reference && options.hacherNumero ? options.hacherNumero(e.champs[CL.champs.numeroTelephone.id]) : null,
       };
+    },
+
+    desinscription(e: EnregistrementAirtable): LigneDesinscription {
+      return { record_id: e.id, inscription_record_id: lienUnique(e.champs[DS.champs.lienInscriptions.id]) };
     },
 
     /**
@@ -251,9 +313,14 @@ export function creerConvertisseurs(schema: SchemaTable[]) {
 /** Champs lus pour chaque table : les seuls dont les lignes ci-dessus ont besoin (ADR-006). */
 export const CHAMPS_LUS = {
   commerciaux: [C.champs.hubspotId, C.champs.hubspotName, C.champs.email, C.champs.statut, C.champs.perimetre],
-  transactions: [T.champs.dateCa, T.champs.montantFinal, T.champs.type, T.champs.dealCloser, T.champs.derniereModification],
+  transactions: [T.champs.dateCa, T.champs.montantFinal, T.champs.type, T.champs.dealCloser, T.champs.derniereModification, T.champs.format, T.champs.specialite],
+  /** Lot 6 : seulement si les liens transaction → client sont vérifiés dans le schéma. */
+  liensTransactions: [T.champs.inscriptions, T.champs.desinscriptions],
   devis: [D.champs.statut, D.champs.createdAt, D.champs.dateSignature, D.champs.montantFinal, D.champs.commercial],
-  clients: [CL.champs.totalInscriptions2025, CL.champs.proprietaireContact],
+  clients: [CL.champs.totalInscriptions2025, CL.champs.proprietaireContact, CL.champs.typeClient2026, CL.champs.dernierAppelAircall],
+  /** Lu seulement si PHONE_HASH_SECRET est présent ; haché aussitôt, jamais stocké en clair. */
+  numeroClient: [CL.champs.numeroTelephone],
+  desinscriptions: [DS.champs.lienInscriptions],
   /** Plus le champ de date du filtre du rollup, lu dans le schéma à l'exécution. */
   inscriptions: [I.champs.rpps, I.champs.desinscriptions],
 } as const;

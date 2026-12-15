@@ -19,6 +19,7 @@
     "recette:appels": "node --env-file=.env.local scripts/recette-appels.ts",
     "recette:comparaisons": "node --env-file=.env.local scripts/recette-comparaisons.ts",
     "recette:devis-clients": "node --env-file=.env.local scripts/recette-devis-clients.ts",
+    "recette:kpi": "node --env-file=.env.local scripts/recette-kpi.ts",
     "reprise:hubspot-aircall": "node --env-file=.env.local scripts/reprise-hubspot-aircall.ts",
     "reprise:appels": "node --env-file=.env.local scripts/reprise-appels.ts"
   },

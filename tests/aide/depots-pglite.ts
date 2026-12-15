@@ -1,6 +1,7 @@
 import type { PGlite } from '@electric-sql/pglite';
 
 import type { DepotAirtable, TableBrute } from '../../src/lib/collecte/airtable/depot-airtable.ts';
+import type { RegleLiensClients } from '../../src/lib/collecte/airtable/regle-liens-clients.ts';
 import type { RegleReinscription } from '../../src/lib/collecte/airtable/regle-reinscription.ts';
 import type { LigneAircall, UtilisateurAircall } from '../../src/lib/collecte/appels/aircall.ts';
 import type { AnomalieAppels, DepotAppels, SourceAppels } from '../../src/lib/collecte/appels/depot-appels.ts';
@@ -48,10 +49,14 @@ export function creerDepotCollectesPglite(base: PGlite, maintenant: () => Date):
 
 const COLONNES: Record<TableBrute, string[]> = {
   airtable_commerciaux: ['record_id', 'hubspot_id', 'hubspot_name', 'email', 'statut', 'perimetre'],
-  airtable_transactions: ['record_id', 'date_ca', 'montant_final', 'type', 'deal_closer', 'modifie_le', 'cree_le'],
+  airtable_transactions: [
+    'record_id', 'date_ca', 'montant_final', 'type', 'deal_closer', 'modifie_le', 'cree_le', 'format', 'specialite',
+    'inscription_record_id', 'desinscription_record_id',
+  ],
   airtable_devis: ['record_id', 'statut', 'cree_le', 'date_signature', 'montant_final', 'commercial_record_id'],
-  airtable_clients: ['record_id', 'total_inscriptions_2025', 'proprietaire_contact'],
+  airtable_clients: ['record_id', 'total_inscriptions_2025', 'proprietaire_contact', 'type_client_2026', 'dernier_appel_aircall', 'telephone_hache'],
   airtable_inscriptions: ['record_id', 'date_inscription', 'client_record_id', 'desinscrite'],
+  airtable_desinscriptions: ['record_id', 'inscription_record_id'],
 };
 
 export function creerDepotAirtablePglite(base: PGlite, maintenant: () => Date): DepotAirtable {
@@ -90,6 +95,13 @@ export function creerDepotAirtablePglite(base: PGlite, maintenant: () => Date): 
         `insert into regle_reinscription (id, etat, motif, annee_reference, lue_le) values (1, $1, $2, $3, $4)
          on conflict (id) do update set etat = excluded.etat, motif = excluded.motif, annee_reference = excluded.annee_reference, lue_le = excluded.lue_le`,
         regle.etat === 'ok' ? ['ok', null, regle.anneeReference, lueLe.toISOString()] : ['en_attente', regle.motif, null, lueLe.toISOString()],
+      );
+    },
+    async enregistrerRegleLiensClients(regle: RegleLiensClients, lueLe: Date) {
+      await base.query(
+        `insert into regle_liens_clients (id, etat, motif, lue_le) values (1, $1, $2, $3)
+         on conflict (id) do update set etat = excluded.etat, motif = excluded.motif, lue_le = excluded.lue_le`,
+        [regle.etat, regle.etat === 'ok' ? null : regle.motif, lueLe.toISOString()],
       );
     },
   };

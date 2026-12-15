@@ -131,6 +131,11 @@ describe('conversion d’une transaction', () => {
       deal_closer: '  COMMERCIAL a ',
       modifie_le: '2026-12-07T07:27:00.000Z',
       cree_le: CREE_LE,
+      // Lot 6 : format, spécialité, liens d'origine (non lus ici : liens non vérifiés).
+      format: null,
+      specialite: null,
+      inscription_record_id: null,
+      desinscription_record_id: null,
     });
     expect(anomalies).toEqual([]);
   });
@@ -166,7 +171,10 @@ describe('conversion d’une transaction', () => {
 
   it('une ligne vide (A5 : sans type, date ni montant) est gardée et signalée', () => {
     const { ligne, anomalies } = convertir.transaction({ id: 'recTX0000000002', creeLe: CREE_LE, champs: {} });
-    expect(ligne).toEqual({ record_id: 'recTX0000000002', date_ca: null, montant_final: null, type: null, deal_closer: null, modifie_le: null, cree_le: CREE_LE });
+    expect(ligne).toEqual({
+      record_id: 'recTX0000000002', date_ca: null, montant_final: null, type: null, deal_closer: null, modifie_le: null, cree_le: CREE_LE,
+      format: null, specialite: null, inscription_record_id: null, desinscription_record_id: null,
+    });
     expect(anomalies).toEqual(['date_ca_absente', 'montant_absent']);
   });
 

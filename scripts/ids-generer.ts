@@ -46,6 +46,10 @@ const SELECTION: Selection = {
       createdAt: 'Created_at',
       heureTransaction: 'Heure de la transaction',
       derniereModification: 'Dernière modification',
+      // Lot 6 : liens vers l'inscription ou la désinscription d'origine (client de la
+      // transaction), vérifiés à l'exécution dans le schéma avec leurs inverses.
+      inscriptions: 'Inscriptions',
+      desinscriptions: 'Désinscriptions',
     },
   },
   inscriptions: {
@@ -61,6 +65,8 @@ const SELECTION: Selection = {
       // vérifiés à l'exécution dans le schéma (inverses l'un de l'autre).
       rpps: 'RPPS',
       desinscriptions: 'Désinscriptions',
+      // Lot 6 : inverse de « Transactions › Inscriptions ».
+      transactions: 'Transactions',
     },
   },
   desinscriptions: {
@@ -72,6 +78,8 @@ const SELECTION: Selection = {
       dateEmail: "Date de l'email",
       // Lot 5 : inverse du lien « Désinscriptions » des Inscriptions (C17).
       lienInscriptions: 'Lien Inscriptions',
+      // Lot 6 : inverse de « Transactions › Désinscriptions ».
+      transactions: 'Transactions',
     },
   },
   devis: {

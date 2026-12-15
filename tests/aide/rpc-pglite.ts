@@ -26,6 +26,14 @@ export const FONCTIONS_ECRANS = [
   'journal_alertes',
   'executions_alertes',
   'reglages_alertes',
+  // Lot 6 (src/lib/kpi/lecteur-kpi.ts)
+  'taux_desinscription',
+  'ca_par_dimension',
+  'clients_par_type',
+  'jours_sans_vente',
+  'variable_estime',
+  'clients_non_appeles',
+  'reglages_kpi',
 ] as const;
 
 const NOM_PARAMETRE = /^p_[a-z_]+$/;

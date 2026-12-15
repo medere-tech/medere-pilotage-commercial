@@ -5,6 +5,7 @@ import type { ConfigAirtable } from '@/lib/airtable/types';
 const CL = AIRTABLE.tables.clients.champs;
 const I = AIRTABLE.tables.inscriptions;
 const DS = AIRTABLE.tables.desinscriptions;
+const T = AIRTABLE.tables.transactions;
 
 /**
  * Options des champs de lien et du rollup « 2025 - Total inscriptions », dans la forme
@@ -32,6 +33,11 @@ export function optionsReelles(): Record<string, Record<string, unknown>> {
     [I.champs.rpps.id]: { linkedTableId: AIRTABLE.tables.clients.id, isReversed: false, prefersSingleRecordLink: false, inverseLinkFieldId: CL.inscriptions.id },
     [I.champs.desinscriptions.id]: { linkedTableId: DS.id, isReversed: false, prefersSingleRecordLink: false, inverseLinkFieldId: DS.champs.lienInscriptions.id },
     [DS.champs.lienInscriptions.id]: { linkedTableId: I.id, isReversed: false, prefersSingleRecordLink: false, inverseLinkFieldId: I.champs.desinscriptions.id },
+    // Lot 6 : liens transaction → inscription / désinscription, avec leurs inverses (relevés le 15/12/2026).
+    [T.champs.inscriptions.id]: { linkedTableId: I.id, isReversed: false, prefersSingleRecordLink: false, inverseLinkFieldId: I.champs.transactions.id },
+    [I.champs.transactions.id]: { linkedTableId: T.id, isReversed: false, prefersSingleRecordLink: false, inverseLinkFieldId: T.champs.inscriptions.id },
+    [T.champs.desinscriptions.id]: { linkedTableId: DS.id, isReversed: false, prefersSingleRecordLink: false, inverseLinkFieldId: DS.champs.transactions.id },
+    [DS.champs.transactions.id]: { linkedTableId: T.id, isReversed: false, prefersSingleRecordLink: false, inverseLinkFieldId: T.champs.desinscriptions.id },
   };
 }
 

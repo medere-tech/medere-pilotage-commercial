@@ -4,6 +4,7 @@ import { lireEnvironnementServeur } from '@/lib/env/serveur';
 import { creerClientSupabaseServeur } from '@/lib/supabase/serveur';
 
 import type { DepotAirtable, TableBrute } from './depot-airtable';
+import type { RegleLiensClients } from './regle-liens-clients';
 import type { RegleReinscription } from './regle-reinscription';
 
 /** Taille des lots d'upsert : une reprise complète (~8 000 transactions) tient en une vingtaine de requêtes. */
@@ -50,6 +51,12 @@ export function creerDepotAirtableSupabase(): DepotAirtable {
           : { id: 1, etat: 'en_attente', motif: regle.motif, annee_reference: null, lue_le: lueLe.toISOString() };
       const { error } = await client.from('regle_reinscription').upsert(ligne, { onConflict: 'id' });
       if (error) throw new Error(`upsert regle_reinscription : ${error.message}`);
+    },
+
+    async enregistrerRegleLiensClients(regle: RegleLiensClients, lueLe: Date) {
+      const ligne = { id: 1, etat: regle.etat, motif: regle.etat === 'ok' ? null : regle.motif, lue_le: lueLe.toISOString() };
+      const { error } = await client.from('regle_liens_clients').upsert(ligne, { onConflict: 'id' });
+      if (error) throw new Error(`upsert regle_liens_clients : ${error.message}`);
     },
   };
 }

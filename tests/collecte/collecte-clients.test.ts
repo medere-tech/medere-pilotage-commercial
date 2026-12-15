@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { AIRTABLE } from '@/lib/airtable/ids';
+import { creerHacheurNumeros } from '@/lib/appels/hachage';
 import { executerCollecteAirtable } from '@/lib/collecte/airtable/collecte-airtable';
 
 import { AirtableBaseFactice, type CellulesFactices } from '../aide/airtable-base-factice';
@@ -73,6 +74,8 @@ function source(schema = schemaDepuisConfig()): AirtableBaseFactice {
     client('recCLIENT0000003', 0, 'Commercial A'), // pas client de l'année de référence : filtré par la formule
     client('recCLIENT0000004', undefined, null),
   ]);
+  // Lot 6 : une désinscription (lue en entier à chaque exécution).
+  airtable.definir(AIRTABLE.tables.desinscriptions, [{ id: 'recDESINSCR00001', cellules: {} }]);
   airtable.definir(I, [
     inscription('recINSCR00000001', '2026-02-03', ['recCLIENT0000001']),
     inscription('recINSCR00000002', '2026-03-04', ['recCLIENT0000002'], ['recDESINSCR00001']),
@@ -89,6 +92,7 @@ function collecter(airtable: AirtableBaseFactice) {
     depotCollectes: creerDepotCollectesPglite(base, instant),
     creerDepot: () => creerDepotAirtablePglite(base, instant),
     lireJeton: () => 'jeton-airtable-factice',
+    hacherNumero: creerHacheurNumeros('secret-de-test-pour-le-hachage-0123456789'),
     fetch: airtable.fetch,
     attendre: async () => {},
     maintenant: instant,
@@ -96,7 +100,7 @@ function collecter(airtable: AirtableBaseFactice) {
 }
 
 describe('collecte des clients et des inscriptions (C17)', () => {
-  it('lit les clients au rollup > 0 et les inscriptions de l’année suivante, par ID, sans aucun champ personnel', async () => {
+  it('lit tous les clients (lot 6) et les inscriptions de l’année suivante, par ID, sans aucun champ personnel en clair', async () => {
     const airtable = source();
     const resultat = await collecter(airtable);
 
@@ -104,7 +108,12 @@ describe('collecte des clients et des inscriptions (C17)', () => {
     expect(clients).toEqual([
       { record_id: 'recCLIENT0000001', total: '300.00', proprietaire_contact: 'Commercial A' },
       { record_id: 'recCLIENT0000002', total: '0.30', proprietaire_contact: 'Commercial A' },
+      // Lot 6 : tous les clients sont lus (type de client) ; C17 les filtre en SQL (rollup > 0).
+      { record_id: 'recCLIENT0000003', total: '0.00', proprietaire_contact: 'Commercial A' },
+      { record_id: 'recCLIENT0000004', total: null, proprietaire_contact: null },
     ]);
+    const { rows: reference } = await base.query<{ client_record_id: string }>('select client_record_id from clients_reference() order by 1');
+    expect(reference.map((r) => r.client_record_id)).toEqual(['recCLIENT0000001', 'recCLIENT0000002']);
     const { rows: inscriptions } = await base.query(
       'select record_id, date_inscription::text as date, client_record_id, desinscrite from airtable_inscriptions order by record_id',
     );
@@ -118,13 +127,19 @@ describe('collecte des clients et des inscriptions (C17)', () => {
     expect(regle).toEqual([{ etat: 'ok', annee_reference: 2025, motif: null }]);
 
     // Seuls les champs nécessaires sont demandés (ADR-006) ; formules par ID de champ.
+    // Lot 6 : type de client, dernier appel Aircall et numéro (haché aussitôt, jamais stocké en clair).
     const lectures = airtable.requetes.filter((u) => u.pathname.endsWith(`/${CL.id}`) || u.pathname.endsWith(`/${I.id}`));
     const champs = new Set(lectures.flatMap((u) => u.searchParams.getAll('fields[]')));
     expect([...champs].sort()).toEqual(
-      [CL.champs.totalInscriptions2025.id, CL.champs.proprietaireContact.id, I.champs.dateEmail.id, I.champs.rpps.id, I.champs.desinscriptions.id].sort(),
+      [
+        CL.champs.totalInscriptions2025.id, CL.champs.proprietaireContact.id, CL.champs.typeClient2026.id, CL.champs.dernierAppelAircall.id,
+        CL.champs.numeroTelephone.id, I.champs.dateEmail.id, I.champs.rpps.id, I.champs.desinscriptions.id,
+      ].sort(),
     );
     expect(lectures.map((u) => u.searchParams.get('filterByFormula'))).toEqual(
-      expect.arrayContaining([`{${CL.champs.totalInscriptions2025.id}} > 0`, `YEAR({${I.champs.dateEmail.id}}) = 2026`]),
+      expect.arrayContaining([
+        `OR(YEAR({${I.champs.dateEmail.id}}) = 2026, LEN(ARRAYJOIN({${I.champs.transactions.id}})) > 0, LEN(ARRAYJOIN({${I.champs.desinscriptions.id}})) > 0)`,
+      ]),
     );
     expect(resultat.avertissement).toBe('1 inscription(s) sans client lié ; 1 inscription(s) liée(s) à plusieurs clients (rattachée(s) à aucun)');
   });
@@ -134,7 +149,7 @@ describe('collecte des clients et des inscriptions (C17)', () => {
     await collecter(airtable);
     await collecter(airtable);
     const { rows } = await base.query<{ c: number; i: number }>('select (select count(*)::int from airtable_clients) as c, (select count(*)::int from airtable_inscriptions) as i');
-    expect(rows[0]).toEqual({ c: 2, i: 4 });
+    expect(rows[0]).toEqual({ c: 4, i: 4 });
   });
 
   it('règle non vérifiée dans le schéma : ni clients ni inscriptions lus, règle « en attente » avec le motif, le CA continue', async () => {
@@ -154,6 +169,6 @@ describe('collecte des clients et des inscriptions (C17)', () => {
     airtable.pannes.set(CL.id, 503);
     await expect(collecter(airtable)).rejects.toThrow(/lecture des clients.*Clients.*503/);
     const { rows } = await base.query<{ n: number }>('select count(*)::int as n from airtable_clients');
-    expect(rows[0]!.n).toBe(2);
+    expect(rows[0]!.n).toBe(4);
   });
 });

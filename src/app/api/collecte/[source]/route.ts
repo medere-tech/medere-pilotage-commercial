@@ -1,4 +1,4 @@
-import { executerCollecteAirtable } from '@/lib/collecte/airtable/collecte-airtable';
+import { executerCollecteAirtable, hacheurClientsDepuisEnv } from '@/lib/collecte/airtable/collecte-airtable';
 import { creerDepotAirtableSupabase } from '@/lib/collecte/airtable/depot-airtable-supabase';
 import { executerCollecteAircall, executerCollecteFlunter } from '@/lib/collecte/appels/collecte-appels';
 import { creerDepotAppelsSupabase } from '@/lib/collecte/appels/depot-appels-supabase';
@@ -45,6 +45,7 @@ export async function POST(request: Request, context: { params: Promise<{ source
           depotCollectes,
           creerDepot: creerDepotAirtableSupabase,
           lireJeton: () => lireJetonAirtable(process.env),
+          hacherNumero: hacheurClientsDepuisEnv(process.env),
         }),
       flunter: (depotCollectes) => executerCollecteFlunter({ depotCollectes, creerDepot: creerDepotAppelsSupabase, env: process.env }),
       aircall: (depotCollectes) => executerCollecteAircall({ depotCollectes, creerDepot: creerDepotAppelsSupabase, env: process.env }),
