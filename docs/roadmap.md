@@ -157,6 +157,9 @@ n'existe pas, docs/mise-en-service.md §7). Recette : `npm run recette:devis-cli
 **Correctif (lot 5 bis, 15/12/2026)** : fenêtre du brief du matin de 9:00 à 12:00 exclue et
 alerte du mercredi limitée au mercredi (C20), après le brief produit à 23:10 le 11/12/2026.
 
+**Correctif (lot 5 ter, 15/12/2026)** : le brief affiche le CA du dernier jour ouvré, date
+comprise, au lieu du CA d'hier ; le CA du week-end et des fériés n'y figure plus (C21).
+
 **Reporté** :
 - conversion appel décroché → vente (J+1) : la partie appels du lot ;
 - alertes « premier appel après 11 h » et « activité du jour inférieure de 30 % à sa moyenne des

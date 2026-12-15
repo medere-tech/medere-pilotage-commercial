@@ -299,8 +299,10 @@ describe('brief du matin', () => {
       `select * from comparaison_ca('semaine_precedente', '2026-12-08', '2026-12-08') where bloc = 'equipe' and ligne = 'total'`,
     );
     expect(v.jour).toBe('2026-12-08');
-    expect(v.ca_veille).toBe(Number(veille[0]!.ca));
-    expect(v.ca_veille).toBe(3000);
+    expect(v.dernier_jour_ouvre).toBe('2026-12-07');
+    expect(v.ca_dernier_jour_ouvre).toBe(Number(veille[0]!.ca));
+    expect(v.ca_dernier_jour_ouvre).toBe(3000);
+    expect(v).not.toHaveProperty('ca_veille');
     expect(v.semaine).toMatchObject({ ca_equipe: Number(semaine[0]!.ca_equipe), objectif: 13000, reste_a_faire: 10000, projection: Number(semaine[0]!.projection) });
     expect(v.comparaison_semaine_precedente).toMatchObject({ disponible: true, k: 1, ca: 3000, ca_reference: Number(comp[0]!.ca_reference) });
     expect(v.devis_en_attente).toMatchObject({ nb_devis: 1, montant: 400 });
@@ -330,6 +332,69 @@ describe('brief du matin', () => {
     expect(brief!.valeurs.devis_franchis).toEqual({ nb: 1, montant: 5, seuil_jours: 7 });
     // Le bloc remplace les lignes une à une : aucune alerte de devis dans la liste du brief.
     expect((brief!.valeurs.alertes as { regle: string }[]).filter((a) => a.regle === 'devis_non_signe')).toEqual([]);
+  });
+});
+
+describe('C21 : CA du dernier jour ouvré strictement avant aujourd’hui', () => {
+  /** Brief du jour à 9:10 à Paris (`utc` = 9:10 en UTC selon la saison). */
+  async function brief(utc: string): Promise<Record<string, unknown>> {
+    await executer(utc);
+    const [b] = await alertes('brief_matin');
+    expect(b).toBeDefined();
+    return b!.valeurs;
+  }
+
+  /** CA de l'équipe du jour `jour` lu par la fonction existante (aucun second calcul). */
+  async function caJour(jour: string, aujourdhui: string): Promise<number> {
+    const { rows } = await base.query<{ ca: string }>(
+      `select ca from ca_jour($1::date, $2::date) where bloc = 'equipe' and ligne = 'total'`,
+      [jour, aujourdhui],
+    );
+    return Number(rows[0]!.ca);
+  }
+
+  it('lundi 14/12/2026 → vendredi 11/12 ; le CA du week-end n’apparaît pas', async () => {
+    await transactions([
+      tx('2026-12-11', '1100.00', 'Commercial A'),
+      tx('2026-12-12', '700.00', 'Commercial A'),
+      tx('2026-12-13', '300.00', 'Commercial B'),
+    ]);
+    const v = await brief('2026-12-14T08:10:00Z');
+    expect(v.dernier_jour_ouvre).toBe('2026-12-11');
+    expect(v.ca_dernier_jour_ouvre).toBe(await caJour('2026-12-11', '2026-12-14'));
+    expect(v.ca_dernier_jour_ouvre).toBe(1100);
+  });
+
+  it('mardi 07/04/2026 après le lundi de Pâques férié → vendredi 03/04', async () => {
+    await transactions([tx('2026-04-03', '900.00', 'Commercial A'), tx('2026-04-06', '400.00', 'Commercial B')]);
+    const v = await brief('2026-04-07T07:10:00Z');
+    expect(v.dernier_jour_ouvre).toBe('2026-04-03');
+    expect(v.ca_dernier_jour_ouvre).toBe(900);
+  });
+
+  it('mercredi 16/12/2026 → mardi 15/12 (la veille)', async () => {
+    await transactions([tx('2026-12-15', '1234.56', 'Commercial A'), tx('2026-12-14', '50.00', 'Commercial B')]);
+    const v = await brief('2026-12-16T08:10:00Z');
+    expect(v.dernier_jour_ouvre).toBe('2026-12-15');
+    expect(v.ca_dernier_jour_ouvre).toBe(1234.56);
+  });
+
+  it('lundi 04/01/2027 → jeudi 31/12/2026 (vendredi 1er janvier férié, changement d’année)', async () => {
+    await transactions([
+      tx('2026-12-31', '2500.00', 'Commercial A'),
+      tx('2027-01-01', '800.00', 'Commercial B'),
+      tx('2027-01-02', '60.00', 'Commercial C'),
+    ]);
+    const v = await brief('2027-01-04T08:10:00Z');
+    expect(v.dernier_jour_ouvre).toBe('2026-12-31');
+    expect(v.ca_dernier_jour_ouvre).toBe(await caJour('2026-12-31', '2027-01-04'));
+    expect(v.ca_dernier_jour_ouvre).toBe(2500);
+  });
+
+  it('le CA du week-end reste compté dans sa semaine (synthese_semaine inchangée)', async () => {
+    await transactions([tx('2026-12-11', '1100.00', 'Commercial A'), tx('2026-12-12', '700.00', 'Commercial A')]);
+    const { rows } = await base.query<{ ca_equipe: string }>(`select ca_equipe from synthese_semaine('2026-12-12', '2026-12-14')`);
+    expect(Number(rows[0]!.ca_equipe)).toBe(1800);
   });
 });
 

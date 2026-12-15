@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formaterDate, formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJourCourt, formaterJourLong } from '@/lib/format/affichage';
+import { formaterDate, formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJourCourt, formaterJourEtDate, formaterJourLong } from '@/lib/format/affichage';
 
 // Intl fr-FR sépare les milliers par une espace fine insécable (U+202F) et place
 // une espace insécable (U+00A0) avant le symbole ; on les normalise pour lire le test.
@@ -28,6 +28,16 @@ describe('formaterDate', () => {
     ['2025-12-10', '10/12/2025'],
   ])('%s → %s', (jour, attendu) => {
     expect(formaterDate(jour)).toBe(attendu);
+  });
+});
+
+describe('formaterJourEtDate (C21)', () => {
+  it.each([
+    ['2026-12-11', 'vendredi 11/12'],
+    ['2026-12-31', 'jeudi 31/12'],
+    ['2026-04-03', 'vendredi 03/04'],
+  ])('%s → %s', (jour, attendu) => {
+    expect(formaterJourEtDate(jour)).toBe(attendu);
   });
 });
 

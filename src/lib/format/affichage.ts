@@ -22,6 +22,8 @@ function midiUtc(jour: string): Date {
 const JOUR_LONG = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit' });
 
+const JOUR_ET_DATE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: '2-digit', month: '2-digit' });
+
 const DATE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /** « 2026-02-01 » → « 01/02/2026 ». */
@@ -32,6 +34,11 @@ export function formaterDate(jour: string): string {
 /** « 2026-11-23 » → « lundi 23 novembre 2026 ». */
 export function formaterJourLong(jour: string): string {
   return JOUR_LONG.format(midiUtc(jour));
+}
+
+/** « 2026-12-11 » → « vendredi 11/12 » (C21, libellé du brief du matin). */
+export function formaterJourEtDate(jour: string): string {
+  return JOUR_ET_DATE.format(midiUtc(jour));
 }
 
 /** « 2026-11-23 » → « lun. 23/11 ». */
