@@ -32,8 +32,8 @@ beforeEach(async () => {
   await viderDevisClients(base);
   await viderDonneesCa(base);
   await insererCommerciaux(base);
-  // Le brief du jour (rattrapé après 9:00) a ses propres tests : ici, seule l'alerte du mercredi compte.
-  await base.query(`update reglages set valeur = 2359 where cle = 'heure_brief_matin'`);
+  // Les exécutions de ce fichier ont lieu le soir, hors de la fenêtre du brief (C20) : seule
+  // l'alerte du mercredi compte ici ; le brief a ses propres tests.
   await insererTransactions(base, [tx('2026-12-07', '5000.00', 'Commercial A')]);
   await base.query(`update airtable_transactions set cree_le = '2026-12-07T10:00:00Z' where cree_le is null`);
   await base.query(
@@ -84,8 +84,14 @@ describe('executerAlertes', () => {
       },
       maintenant: () => new Date('2026-12-11T09:10:00Z'),
     });
-    expect(resultat).toMatchObject({ slackConfigure: true, nbEnvoyees: 0 });
-    expect(envoyes).toEqual([]);
+    // Seul part le brief du vendredi, évalué après le branchement (10:10, dans la fenêtre C20) ;
+    // rien de ce qui s'est accumulé avant.
+    expect(resultat).toMatchObject({ slackConfigure: true, nbEnvoyees: 1 });
+    expect(envoyes).toHaveLength(1);
+    expect(envoyes[0]).toMatch(/^Brief du matin — vendredi 11/);
+    const { rows } = await base.query<{ statut_envoi: string }>(`select statut_envoi from alertes where evaluee_le < '2026-12-11T00:00:00Z' and declenchee`);
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(rows.map((r) => r.statut_envoi))).toEqual(new Set(['non_configure']));
   });
 
   it('Slack configuré : envoie une fois ; relancé, n’envoie rien de plus (idempotent)', async () => {

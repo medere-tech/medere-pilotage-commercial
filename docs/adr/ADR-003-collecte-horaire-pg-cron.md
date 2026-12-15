@@ -53,7 +53,8 @@ Les projets Médéré sont sur Vercel Hobby, où les cron jobs sont limités à 
   collecte Airtable, puis envoie. Même verrou que la collecte (une exécution « en cours » au plus,
   close en échec après 15 minutes) ; aucun doublon grâce à une contrainte unique du journal ; un
   envoi pris en charge ne l'est qu'une fois. Une évaluation manquée (route en panne) est rattrapée
-  à l'heure suivante, le même jour. Un envoi n'est jamais rattrapé au-delà du délai d'expiration
+  à l'heure suivante, dans la fenêtre de sa règle seulement (brief de 9:00 à 12:00 exclue,
+  mercredi de 20:00 à minuit exclu ; cadrage, C20). Un envoi n'est jamais rattrapé au-delà du délai d'expiration
   en base (24 h), ni pour ce qui a été évalué sans Slack configuré (cadrage, C19).
 - **Fenêtre de relecture des appels (lot 3)** : 1 heure avant le début de la dernière réussite,
   au-dessus de l'appel le plus long mesuré (`docs/donnees.md`, « Fenêtre de relecture »).

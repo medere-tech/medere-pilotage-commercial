@@ -154,6 +154,9 @@ C19) et « jours ouvrés sans vente » (C18), brief du matin, expiration des env
 journal en base, page Alertes, envoi Slack en message direct (« non configuré » tant que l'app
 n'existe pas, docs/mise-en-service.md §7). Recette : `npm run recette:devis-clients`.
 
+**Correctif (lot 5 bis, 15/12/2026)** : fenêtre du brief du matin de 9:00 à 12:00 exclue et
+alerte du mercredi limitée au mercredi (C20), après le brief produit à 23:10 le 11/12/2026.
+
 **Reporté** :
 - conversion appel décroché → vente (J+1) : la partie appels du lot ;
 - alertes « premier appel après 11 h » et « activité du jour inférieure de 30 % à sa moyenne des

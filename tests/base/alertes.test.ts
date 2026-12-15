@@ -35,7 +35,7 @@ beforeEach(async () => {
   await base.query(`update reglages set valeur = 20260201 where cle = 'debut_couverture_n1'`);
   // Valeurs de départ des réglages du lot 5 (un test peut les changer).
   await base.query(
-    `update reglages set valeur = case cle when 'heure_brief_matin' then 900 when 'heure_alerte_mercredi' then 2000
+    `update reglages set valeur = case cle when 'heure_brief_matin' then 900 when 'heure_fin_brief_matin' then 1200 when 'heure_alerte_mercredi' then 2000
        when 'seuil_alerte_mercredi_pct' then 50 when 'seuil_baisse_n1_pct' then 20 when 'seuil_devis_jours' then 7
        when 'jours_sans_vente' then 3 when 'delai_expiration_envoi_heures' then 24 else valeur end`,
   );
@@ -149,6 +149,70 @@ describe('équipe sous le seuil le mercredi à l’heure du réglage', () => {
     const lignes = await alertes('equipe_mercredi');
     expect(lignes).toHaveLength(1);
     expect(lignes[0]!.valeurs).toMatchObject({ ca_equipe: 6000 });
+  });
+});
+
+describe('C20 : fenêtres du brief et de l’alerte du mercredi (début inclus, fin exclue)', () => {
+  beforeEach(async () => {
+    await transactions([tx('2026-12-07', '100.00', 'Commercial A')]);
+  });
+  const FENETRE = 'brief non produit : fenêtre dépassée';
+
+  it('mardi 9:00 à Paris : brief produit', async () => {
+    const r = await executer('2026-12-08T08:00:00Z');
+    expect((await alertes('brief_matin')).map((b) => b.cle)).toEqual(['2026-12-08']);
+    expect(r.motifs.join(' ')).not.toContain(FENETRE);
+  });
+
+  it('mardi 11:59 : brief produit', async () => {
+    await executer('2026-12-08T10:59:00Z');
+    expect((await alertes('brief_matin')).map((b) => b.cle)).toEqual(['2026-12-08']);
+  });
+
+  it('mardi 12:00 : aucun brief, motif « fenêtre dépassée » dans l’exécution', async () => {
+    const r = await executer('2026-12-08T11:00:00Z');
+    expect(await alertes('brief_matin')).toEqual([]);
+    expect(r.motifs.join(' ')).toContain(FENETRE);
+    const { rows } = await base.query<{ motifs: string[] }>('select motifs from alertes_executions where id = $1', [r.execution]);
+    expect(rows[0]!.motifs.join(' ')).toContain(FENETRE);
+  });
+
+  it('collecte en retard à 9:10 (bloquée), rétablie à 13:10 : aucun brief ce jour-là', async () => {
+    await collecteReussie('2026-12-08T08:10:00Z', 121);
+    expect((await executer('2026-12-08T08:10:00Z', false)).bloquee).toBe(true);
+    const r = await executer('2026-12-08T12:10:00Z');
+    expect(r.bloquee).toBe(false);
+    expect(r.motifs.join(' ')).toContain(FENETRE);
+    expect(await alertes('brief_matin')).toEqual([]);
+  });
+
+  it('un brief déjà produit dans la fenêtre : pas de motif « fenêtre dépassée » l’après-midi', async () => {
+    await executer('2026-12-08T08:10:00Z');
+    const r = await executer('2026-12-08T13:10:00Z');
+    expect(r.motifs.join(' ')).not.toContain(FENETRE);
+    expect(await alertes('brief_matin')).toHaveLength(1);
+  });
+
+  it('mercredi 23:59 à Paris : alerte du mercredi évaluée', async () => {
+    await executer('2026-12-09T22:59:00Z');
+    expect((await alertes('equipe_mercredi')).map((a) => a.cle)).toEqual(['2026-12-07']);
+  });
+
+  it('jeudi 0:00 et 0:10 à Paris : alerte du mercredi non évaluée', async () => {
+    await executer('2026-12-09T23:00:00Z');
+    await executer('2026-12-09T23:10:00Z');
+    expect(await alertes('equipe_mercredi')).toEqual([]);
+  });
+
+  it('la fin de la fenêtre est un réglage en base, postérieure au début (contrainte)', async () => {
+    const { rows } = await base.query<{ cle: string; valeur: string; unite: string }>(`select cle, valeur, unite from reglages_alertes() where cle = 'heure_fin_brief_matin'`);
+    expect(rows).toEqual([{ cle: 'heure_fin_brief_matin', valeur: '1200.00', unite: 'heure (HHMM)' }]);
+    await expect(base.query(`update reglages set valeur = 900 where cle = 'heure_fin_brief_matin'`)).rejects.toThrow(/reglages_fenetre_brief_check/);
+    await expect(base.query(`update reglages set valeur = 1300 where cle = 'heure_brief_matin'`)).rejects.toThrow(/reglages_fenetre_brief_check/);
+    // Les deux heures changées ensemble, dans une transaction : la contrainte est vérifiée à la fin.
+    await base.exec(`begin; update reglages set valeur = 1300 where cle = 'heure_brief_matin'; update reglages set valeur = 1400 where cle = 'heure_fin_brief_matin'; commit;`);
+    await executer('2026-12-08T12:30:00Z'); // 13:30 à Paris : dans la nouvelle fenêtre
+    expect(await alertes('brief_matin')).toHaveLength(1);
   });
 });
 
@@ -342,7 +406,8 @@ describe('C19 : envoyable seulement si Slack était configuré, expirée après 
   it('Slack configuré après 10 jours d’alertes accumulées : 0 envoi', async () => {
     for (let jour = 1; jour <= 10; jour++) {
       const d = String(jour).padStart(2, '0');
-      await executer(`2026-12-${d}T19:10:00Z`, true, false);
+      await executer(`2026-12-${d}T08:10:00Z`, true, false); // brief (jours ouvrés), dans la fenêtre C20
+      await executer(`2026-12-${d}T19:10:00Z`, true, false); // alerte du mercredi soir
     }
     const accumulees = (await alertes()).filter((a) => a.declenchee);
     expect(accumulees.length).toBeGreaterThan(5);
@@ -354,12 +419,15 @@ describe('C19 : envoyable seulement si Slack était configuré, expirée après 
   });
 
   it('23 h 59 après l’évaluation : encore prise en charge pour l’envoi', async () => {
-    await executer('2026-12-09T19:10:00Z'); // mercredi : brief rattrapé et alerte du soir, Slack configuré
-    const { rows: avant } = await base.query<{ regle: string }>(`select regle from alertes_a_envoyer('2026-12-10T19:09:00Z'::timestamptz)`);
+    await executer('2026-12-09T08:10:00Z'); // brief du mercredi, Slack configuré
+    await executer('2026-12-09T19:10:00Z'); // alerte du soir
+    // Le brief a 23 h 59 ; l'alerte du soir, 12 h 59.
+    const { rows: avant } = await base.query<{ regle: string }>(`select regle from alertes_a_envoyer('2026-12-10T08:09:00Z'::timestamptz)`);
     expect(avant.map((r) => r.regle).sort()).toEqual(['brief_matin', 'equipe_mercredi']);
   });
 
   it('24 h 01 après l’évaluation : « expiree », jamais prise en charge ; le délai est un réglage', async () => {
+    await executer('2026-12-09T08:10:00Z');
     await executer('2026-12-09T19:10:00Z');
     const { rows } = await base.query(`select id from alertes_a_envoyer('2026-12-10T19:11:00Z'::timestamptz)`);
     expect(rows).toEqual([]);
@@ -367,6 +435,7 @@ describe('C19 : envoyable seulement si Slack était configuré, expirée après 
     // Le délai vient de la table reglages.
     await base.exec(`delete from alertes; delete from alertes_executions; delete from collect_runs;`);
     await base.query(`update reglages set valeur = 48 where cle = 'delai_expiration_envoi_heures'`);
+    await executer('2026-12-09T08:10:00Z');
     await executer('2026-12-09T19:10:00Z');
     const { rows: encore } = await base.query(`select id from alertes_a_envoyer('2026-12-10T19:11:00Z'::timestamptz)`);
     expect(encore).toHaveLength(2);
@@ -457,7 +526,8 @@ describe('CA de la semaine inférieur de 20 % à la même semaine N-1 (au brief,
 describe('envoi : prise en charge unique', () => {
   it('rend une fois les lignes à envoyer (brief et alertes hors brief), jamais deux fois', async () => {
     await transactions([tx('2026-12-07', '100.00', 'Commercial A')]);
-    await executer('2026-12-09T19:10:00Z'); // brief du mercredi (rattrapé) + alerte du soir
+    await executer('2026-12-09T08:10:00Z'); // brief du mercredi
+    await executer('2026-12-09T19:10:00Z'); // alerte du soir
     const { rows: une } = await base.query<{ id: number; regle: string }>(`select id, regle from alertes_a_envoyer('2026-12-09T19:10:00Z'::timestamptz)`);
     expect(une.map((l) => l.regle).sort()).toEqual(['brief_matin', 'equipe_mercredi']);
     const { rows: deux } = await base.query(`select id from alertes_a_envoyer('2026-12-09T19:10:00Z'::timestamptz)`);
