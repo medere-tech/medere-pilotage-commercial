@@ -434,6 +434,10 @@ parti dans le délai du réglage « délai d'expiration de l'envoi » (24 h) pas
 devis déjà au-delà de 7 jours lors de la première évaluation sont inscrits « état initial »,
 jamais envoyés ; ensuite, ceux qui franchissent les 7 jours forment un seul bloc du brief.
 
+Le brief n'est produit qu'entre 9:00 (incluse) et 12:00 (exclue), heure de Paris (règle C20) :
+une mise en service ou un rétablissement de la collecte l'après-midi ne produit pas de brief pour
+le jour, et l'exécution l'indique par le motif « brief non produit : fenêtre dépassée ».
+
 ### 7.2 Créer l'app Slack (une seule fois, par Déthié)
 
 Documentation officielle relue le 11/12/2026 : docs.slack.dev, méthodes `conversations.open` et
