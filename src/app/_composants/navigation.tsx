@@ -6,6 +6,7 @@ const ECRANS = [
   { cle: 'mois', chemin: '/mois', libelle: 'Mois' },
   { cle: 'historique', chemin: '/historique', libelle: 'Historique' },
   { cle: 'devis-clients', chemin: '/devis-clients', libelle: 'Devis et clients' },
+  { cle: 'kpi', chemin: '/kpi', libelle: 'Vue détaillée' },
   { cle: 'alertes', chemin: '/alertes', libelle: 'Alertes' },
 ] as const;
 

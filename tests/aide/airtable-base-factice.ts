@@ -84,6 +84,7 @@ const FORMULE_DATE_SEULE = /^NOT\(IS_BEFORE\(\{(fld\w+)\}, '(\d{4}-\d{2}-\d{2})'
 
 const FORMULE_POSITIF = /^\{(fld\w+)\} > 0$/;
 const FORMULE_ANNEE = /^YEAR\(\{(fld\w+)\}\) = (\d{4})$/;
+const FORMULE_ANNEE_OU_LIENS = /^OR\(YEAR\(\{(fld\w+)\}\) = (\d{4}), LEN\(ARRAYJOIN\(\{(fld\w+)\}\)\) > 0, LEN\(ARRAYJOIN\(\{(fld\w+)\}\)\) > 0\)$/;
 
 function evaluateur(formule: string): ((c: CellulesFactices) => boolean) | null {
   const dateApres = (c: CellulesFactices, champ: string, jour: string) => typeof c[champ] === 'string' && (c[champ] as string) >= jour;
@@ -103,6 +104,13 @@ function evaluateur(formule: string): ((c: CellulesFactices) => boolean) | null 
   if (positif) {
     const champ = positif[1]!;
     return (c) => typeof c[champ] === 'number' && (c[champ] as number) > 0;
+  }
+  // Lot 6 : inscriptions de l'année suivante OU liées à une transaction OU à une désinscription.
+  const ou = FORMULE_ANNEE_OU_LIENS.exec(formule);
+  if (ou) {
+    const [, champ, an, lien1, lien2] = ou as unknown as [string, string, string, string, string];
+    const nonVide = (v: unknown) => Array.isArray(v) && v.length > 0;
+    return (c) => (typeof c[champ] === 'string' && (c[champ] as string).startsWith(`${an}-`)) || nonVide(c[lien1]) || nonVide(c[lien2]);
   }
   const annee = FORMULE_ANNEE.exec(formule);
   if (annee) {

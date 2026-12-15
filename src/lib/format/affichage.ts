@@ -74,3 +74,9 @@ export function formaterEcartPct(pct: string): string {
   if (!UNE_DECIMALE.test(pct)) throw new Error(`formaterEcartPct : pourcentage « ${pct} » illisible`);
   return `${Number(pct) > 0 ? '+' : ''}${formaterDecimale(pct)} %`;
 }
+
+/** Valeur de réglage venue de la base (numeric(12,2)) : « 120.00 » → « 120 », « 5.50 » → « 5,5 ». Mise en forme seule. */
+export function formaterReglage(valeur: string): string {
+  if (!MONTANT.test(valeur)) throw new Error(`formaterReglage : valeur « ${valeur} » illisible`);
+  return valeur.replace(/\.?0+$/, '').replace('.', ',');
+}

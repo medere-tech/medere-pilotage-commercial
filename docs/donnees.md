@@ -52,8 +52,31 @@ ou Flunter : ne jamais s'en servir pour identifier un commercial.
 | deal_closer | formule texte = **nom** du commercial (inscription → désinscription → devis) |
 | Format | E-Learning, Classe virtuelle, Présentiel, Hybride, + une valeur parasite « Classe virtuelle, Classe virtuelle » |
 | Spécialité | texte |
+| Inscriptions | lien vers Inscriptions (inverse : « Transactions » des Inscriptions) ; lot 6 : client d'une vente |
+| Désinscriptions | lien vers Désinscriptions (inverse : « Transactions » des Désinscriptions) ; lot 6 : client d'une désinscription |
 | Created_at | texte « JJ/MM/AAAA hh:mm:ss » heure de Paris |
 | Heure de la transaction | « 14h » |
+
+Liens relevés le 15/12/2026 (lot 6), sur 8 247 transactions : Inscription 6 638 (1 inscription liée :
+6 601 ; aucune : 36 ; deux : 1) ; Désinscription 1 343 (1 désinscription liée : 1 322 ; aucune : 21) ;
+Devis 265, **sans aucun lien vers un client** (aucun champ de lien Transactions → Devis) ; sans type : 1.
+Montant à 0 € : 156 inscriptions, 115 désinscriptions, 2 devis. Une désinscription porte la date CA de la
+vente qu'elle annule : 1 149 rapprochements sur 1 150 (un seul à −1 jour). Le lot 6 vérifie ces liens
+et leurs inverses dans le schéma à chaque collecte ; un lien manquant met le KPI nouveaux / existants
+« en attente ».
+
+**Délai entre la date CA d'une désinscription et sa création** (heure de création native, mesure du
+15/12/2026, en jours) :
+
+| Population | Nombre | Médiane | p75 | p90 | p95 | p99 | Max |
+|---|---|---|---|---|---|---|---|
+| Toutes les désinscriptions | 1 343 | 8 | 63 | 113 | 127 | 228 | 387 |
+| Date CA depuis le 01/02/2026 (censurée à droite) | 880 | 2 | 25 | 62 | 89 | 147 | 212 |
+| Cohorte mûre, ventes de février à juin 2026 | 442 | 5 | 43 | 84 | 116 | 172 | 212 |
+
+Sur la cohorte mûre, part arrivée : 68,8 % en 30 jours, 76,5 % en 45, 82,4 % en 60, 91,9 % en 90,
+95,2 % en 120. Aucun délai négatif. Réglage de maturité C22 : 120 jours (au-delà du p95 de la cohorte
+mûre).
 
 Sur 30 jours : 796 transactions. Valeurs de deal_closer rencontrées : les noms des actifs (forme
 « hubspot_name » d'Airtable), « Direct DPC », vide, et le nom d'un ancien commercial inactif → bloc
@@ -73,9 +96,13 @@ Sur 30 jours : 796 transactions. Valeurs de deal_closer rencontrées : les noms 
 
 Volumes du 11/12/2026 (lot 5) : 3 413 clients au rollup 2025 strictement positif, 5 866 inscriptions
 datées de 2026 ; lus à chaque collecte horaire (environ 95 pages, une cinquantaine de secondes).
+Lot 6 : la collecte lit aussi les inscriptions liées à une transaction ou à une désinscription (formule
+vérifiée sur la vraie API le 15/12/2026 : 8 178 inscriptions sur 28 271, exactement le compte attendu),
+**tous** les clients (12 165) et toutes les désinscriptions.
 
 ### Désinscriptions
-deal_closer (lookup), deal_closer_retraité, Frais, Date de l'email, Lien Inscriptions (lien vers Inscriptions, inverse de « Désinscriptions »).
+deal_closer (lookup), deal_closer_retraité, Frais, Date de l'email, Lien Inscriptions (lien vers Inscriptions, inverse de « Désinscriptions »), Transactions (lien, inverse de « Désinscriptions » des Transactions).
+Lot 6 : seule l'inscription annulée est stockée (lien unique, sinon aucune).
 
 ### Devis
 | Champ | Remarque |
@@ -91,12 +118,12 @@ deal_closer (lookup), deal_closer_retraité, Frais, Date de l'email, Lien Inscri
 | Champ | ⚠️ Ce que le champ contient vraiment |
 |---|---|
 | Date du dernier appel | **Rollup de la « Date de l'email » des Inscriptions = date de la dernière inscription, PAS d'un appel. Ne jamais l'utiliser** : le dernier appel se calcule depuis nos propres appels collectés |
-| Last Aircall call timestamp | vrai dernier appel Aircall (importé de HubSpot), sans Flunter |
-| Type de client en 2026 | « Nouveau » = premier achat après le 31/12/2024 (donc 2025 inclus) |
+| Last Aircall call timestamp | horodatage ; censé recopier la propriété HubSpot du même nom (« Date and time of last Aircall call »). **Vide pour les 12 165 clients** (constat du 15/12/2026) alors que la propriété HubSpot est remplie pour 45 447 contacts : le flux HubSpot → Airtable ne la recopie pas. La description HubSpot ne dit pas si elle compte les appels entrants : **à confirmer**. Lu tel quel par C23 |
+| Type de client en 2026 | formule : « Nouveau » si « Date du premier achat » est postérieure au 31/12/2024, sinon « Existant » (formule relevée le 15/12/2026). « Date du premier achat » est un rollup de la « Date de l'email » des Inscriptions ; sa fonction d'agrégation n'est pas exposée par l'API (**à confirmer**). Un client 2025 est donc « Nouveau ». Le 15/12/2026 : 3 960 « Nouveau », 8 205 « Existant » |
 | 2025 - Total inscriptions | rollup : somme des « Frais » des inscriptions liées (lien « Inscriptions »), **filtrée** sur la « Date de l'email » du 01/01/2025 au 31/12/2025, heure de Paris (filtre relevé par l'API de schéma le 11/12/2026). Le lot 5 lit ce filtre à chaque collecte pour dater les inscriptions (C17) |
 | Propriétaire du contact | texte ; rapproché d'un commercial actif comme deal_closer (C17) |
 | Inscriptions | lien vers Inscriptions (inverse : « RPPS » des Inscriptions) |
-| Numéro de téléphone | haché à la lecture pour le rapprochement avec les appels (ADR-006), jamais stocké en clair |
+| Numéro de téléphone | haché à la lecture pour le rapprochement avec les appels (ADR-006), jamais stocké en clair ; lot 6 : haché pour les seuls clients 2025 (C23). Le 15/12/2026, sur 3 413 clients 2025 : 202 vides, aucun au format national, tous les autres normalisables en E.164 |
 | RPPS | clé de la table |
 
 ### Appels commerciaux — Aircall uniquement

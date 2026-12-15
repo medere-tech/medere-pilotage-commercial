@@ -15,7 +15,10 @@ vi.mock('@/lib/collecte/depot-supabase', () => ({ creerDepotSupabase: () => depo
 const depotAirtable = { factice: 'depot-airtable' };
 vi.mock('@/lib/collecte/airtable/depot-airtable-supabase', () => ({ creerDepotAirtableSupabase: () => depotAirtable }));
 const collecteAirtable = vi.fn();
-vi.mock('@/lib/collecte/airtable/collecte-airtable', () => ({ executerCollecteAirtable: collecteAirtable }));
+// Lot 6 : le hacheur des numéros des clients est construit depuis l'environnement par la route.
+const hacheurFactice = () => 'hache-factice';
+const hacheurDepuisEnv = vi.fn(() => hacheurFactice);
+vi.mock('@/lib/collecte/airtable/collecte-airtable', () => ({ executerCollecteAirtable: collecteAirtable, hacheurClientsDepuisEnv: hacheurDepuisEnv }));
 const creerDepotAppels = vi.fn(() => ({ factice: 'depot-appels' }));
 vi.mock('@/lib/collecte/appels/depot-appels-supabase', () => ({ creerDepotAppelsSupabase: creerDepotAppels }));
 
@@ -83,10 +86,12 @@ describe('POST /api/collecte/[source]', () => {
     const reponse = await POST(requete({ authorization: `Bearer ${SECRET}` }), contexte('airtable'));
     expect(reponse.status).toBe(200);
     expect(await reponse.json()).toEqual({ source: 'airtable', executionId: 5, statut: 'succes', mode: 'complete', lignes: 8400, avertissement: null });
-    const arguments_ = collecteAirtable.mock.calls[0]![0] as { depotCollectes: unknown; creerDepot: () => unknown; lireJeton: () => string };
+    const arguments_ = collecteAirtable.mock.calls[0]![0] as { depotCollectes: unknown; creerDepot: () => unknown; lireJeton: () => string; hacherNumero: unknown };
     expect(arguments_.depotCollectes).toBe(depot);
     expect(arguments_.creerDepot()).toBe(depotAirtable);
     expect(arguments_.lireJeton()).toBe('jeton-airtable-factice');
+    expect(hacheurDepuisEnv).toHaveBeenCalledWith(process.env);
+    expect(arguments_.hacherNumero).toBe(hacheurFactice);
   });
 
   it('déclare une durée maximale de 300 s, plafond de Vercel Hobby', async () => {

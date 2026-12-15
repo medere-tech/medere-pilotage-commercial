@@ -1,7 +1,14 @@
+import type { RegleLiensClients } from './regle-liens-clients.ts';
 import type { RegleReinscription } from './regle-reinscription.ts';
 
-/** Tables brutes alimentées par la collecte Airtable (lot 2 ; clients et inscriptions au lot 5). */
-export type TableBrute = 'airtable_commerciaux' | 'airtable_transactions' | 'airtable_devis' | 'airtable_clients' | 'airtable_inscriptions';
+/** Tables brutes alimentées par la collecte Airtable (lot 2 ; clients et inscriptions au lot 5 ; désinscriptions au lot 6). */
+export type TableBrute =
+  | 'airtable_commerciaux'
+  | 'airtable_transactions'
+  | 'airtable_devis'
+  | 'airtable_clients'
+  | 'airtable_inscriptions'
+  | 'airtable_desinscriptions';
 
 /**
  * Écritures de la collecte Airtable dans la base du projet (seule base qui reçoit
@@ -18,4 +25,6 @@ export interface DepotAirtable {
   rapprocher(table: TableBrute, ids: readonly string[]): Promise<number>;
   /** Inscrit la règle C17 telle que lue dans le schéma (table singleton regle_reinscription). */
   enregistrerRegleReinscription(regle: RegleReinscription, lueLe: Date): Promise<void>;
+  /** Inscrit les liens transaction → client tels que vérifiés dans le schéma (table singleton regle_liens_clients, lot 6). */
+  enregistrerRegleLiensClients(regle: RegleLiensClients, lueLe: Date): Promise<void>;
 }

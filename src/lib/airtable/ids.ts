@@ -103,6 +103,16 @@ export const AIRTABLE = {
           "id": "fldmDk2MH8YWP8o5c",
           "nom": "Dernière modification",
           "type": "lastModifiedTime"
+        },
+        "inscriptions": {
+          "id": "fldmJAPSVrB1HbFX6",
+          "nom": "Inscriptions",
+          "type": "multipleRecordLinks"
+        },
+        "desinscriptions": {
+          "id": "fldB3Sshyr4tvaLmd",
+          "nom": "Désinscriptions",
+          "type": "multipleRecordLinks"
         }
       }
     },
@@ -149,6 +159,11 @@ export const AIRTABLE = {
           "id": "fld6cCF7tZfbcr7Um",
           "nom": "Désinscriptions",
           "type": "multipleRecordLinks"
+        },
+        "transactions": {
+          "id": "flddoeUiG76L3cG69",
+          "nom": "Transactions",
+          "type": "multipleRecordLinks"
         }
       }
     },
@@ -179,6 +194,11 @@ export const AIRTABLE = {
         "lienInscriptions": {
           "id": "fld6fzLoUTlfZ0frF",
           "nom": "Lien Inscriptions",
+          "type": "multipleRecordLinks"
+        },
+        "transactions": {
+          "id": "fldC9OoASM2hD2nrY",
+          "nom": "Transactions",
           "type": "multipleRecordLinks"
         }
       }

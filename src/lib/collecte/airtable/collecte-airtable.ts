@@ -1,5 +1,6 @@
 import { AIRTABLE } from '../../airtable/ids.ts';
 import { lireEnregistrements } from '../../airtable/lecture.ts';
+import { creerHacheurNumeros } from '../../appels/hachage.ts';
 import { lireSchemaAirtable } from '../../airtable/schema.ts';
 import { decalerJour, jourParis } from '../../temps/paris.ts';
 import type { DepotCollectes, ModeCollecte } from '../depot.ts';
@@ -10,10 +11,13 @@ import {
   type AnomalieCommercial,
   type AnomalieInscription,
   type AnomalieTransaction,
+  type HacheurNumeros,
   type LigneClient,
+  type LigneDesinscription,
   type LigneInscription,
 } from './conversion.ts';
 import type { DepotAirtable } from './depot-airtable.ts';
+import { lireRegleLiensClients } from './regle-liens-clients.ts';
 import { lireRegleReinscription } from './regle-reinscription.ts';
 
 type Fetch = (url: URL, init?: RequestInit) => Promise<Response>;
@@ -62,18 +66,29 @@ const LIBELLES_ANOMALIES: Record<Anomalie, string> = {
   date_ca_absente: 'transaction(s) sans date CA (hors de tout jour)',
   montant_absent: 'transaction(s) sans montant (comptée(s) pour zéro)',
   deal_closer_illisible: 'transaction(s) au deal_closer en erreur (non attribuée(s))',
+  format_inconnu: 'transaction(s) au format inconnu du code (comptée(s) en « inconnu »)',
   inscription_sans_client: 'inscription(s) sans client lié',
   inscription_plusieurs_clients: 'inscription(s) liée(s) à plusieurs clients (rattachée(s) à aucun)',
 };
 
-/** Clients de l'année de référence : rollup « 2025 - Total inscriptions » strictement positif (C17). */
-export function formuleClients(): string {
-  return `{${AIRTABLE.tables.clients.champs.totalInscriptions2025.id}} > 0`;
+/**
+ * Hachage des numéros des clients (C23, ADR-006), avec le même secret que les appels :
+ * PHONE_HASH_SECRET absent ou vide → null (la collecte continue sans numéro et le dit) ;
+ * présent mais invalide → erreur de creerHacheurNumeros, qui ne recopie jamais la valeur.
+ */
+export function hacheurClientsDepuisEnv(env: Record<string, string | undefined>): HacheurNumeros {
+  return env.PHONE_HASH_SECRET?.trim() ? creerHacheurNumeros(env.PHONE_HASH_SECRET) : null;
 }
 
-/** Inscriptions de l'année qui suit l'année de référence, sur le champ de date du filtre du rollup. */
+/**
+ * Inscriptions lues : celles de l'année qui suit l'année de référence (C17, sur le champ de
+ * date du filtre du rollup), et celles liées à une transaction ou à une désinscription
+ * (lot 6 : rattachement transaction → client). Vérifiée sur la vraie API le 15/12/2026 :
+ * 8 178 inscriptions sur 28 271, exactement le compte attendu.
+ */
 export function formuleInscriptions(champDateId: string, annee: number): string {
-  return `YEAR({${champDateId}}) = ${annee}`;
+  const I = AIRTABLE.tables.inscriptions.champs;
+  return `OR(YEAR({${champDateId}}) = ${annee}, LEN(ARRAYJOIN({${I.transactions.id}})) > 0, LEN(ARRAYJOIN({${I.desinscriptions.id}})) > 0)`;
 }
 
 /**
@@ -91,11 +106,17 @@ export function formuleInscriptions(champDateId: string, annee: number): string 
  *    vérifiée, Clients (rollup > 0) et Inscriptions (année suivante) sont lus en entier,
  *    enregistrés et rapprochés ; sinon rien n'est lu, la règle passe « en attente »
  *    avec son motif, et le CA est collecté comme avant. Une lecture vide n'efface rien.
+ *  - Lot 6 : format, spécialité et liens d'origine des transactions (liens lus seulement
+ *    s'ils sont vérifiés dans le schéma, règle regle_liens_clients) ; tous les clients
+ *    (type, dernier appel Aircall Airtable, numéro haché des clients 2025) ; les
+ *    désinscriptions ; les inscriptions liées à une transaction ou une désinscription.
  */
 export async function executerCollecteAirtable(entree: {
   depotCollectes: DepotCollectes;
   creerDepot: () => DepotAirtable;
   lireJeton: () => string;
+  /** Hachage des numéros des clients (ADR-006) ; null si PHONE_HASH_SECRET manque : aucun numéro lu. */
+  hacherNumero?: HacheurNumeros;
   fetch?: Fetch;
   attendre?: (ms: number) => Promise<void>;
   maintenant?: () => Date;
@@ -124,8 +145,10 @@ export async function executerCollecteAirtable(entree: {
 
     etape = 'lecture du schéma';
     const schema = await lireSchemaAirtable({ baseId: AIRTABLE.base.id, jeton, fetch: entree.fetch });
-    const convertir = creerConvertisseurs(schema);
     const regle = lireRegleReinscription(schema);
+    const regleLiens = lireRegleLiensClients(schema);
+    const hacherNumero = entree.hacherNumero ?? null;
+    const convertir = creerConvertisseurs(schema, { liensTransactions: regleLiens.etat === 'ok', hacherNumero });
 
     etape = 'lecture des commerciaux';
     const commerciaux = (await lireEnregistrements({ ...lecture, table: AIRTABLE.tables.commerciaux, champs: [...CHAMPS_LUS.commerciaux] }))
@@ -141,16 +164,32 @@ export async function executerCollecteAirtable(entree: {
     etape = 'lecture des transactions';
     const formule = mode === 'complete' ? undefined : formuleIncrementale(await depot.filigrane(), maintenant);
     const transactions = (
-      await lireEnregistrements({ ...lecture, table: AIRTABLE.tables.transactions, champs: [...CHAMPS_LUS.transactions], formule })
+      await lireEnregistrements({
+        ...lecture,
+        table: AIRTABLE.tables.transactions,
+        champs: [...CHAMPS_LUS.transactions, ...(regleLiens.etat === 'ok' ? CHAMPS_LUS.liensTransactions : [])],
+        formule,
+      })
     ).map((e) => convertir.transaction(e));
 
     let clients: LigneClient[] = [];
     let inscriptions: { ligne: LigneInscription; anomalie: AnomalieInscription | null }[] = [];
+    let desinscriptions: LigneDesinscription[] = [];
     if (regle.etat === 'ok') {
+      // Lot 6 : TOUS les clients (type de client pour le CA par type) ; le numéro n'est
+      // demandé que si on peut le hacher, et n'est haché que pour les clients 2025 (C23).
       etape = 'lecture des clients';
       clients = (
-        await lireEnregistrements({ ...lecture, table: AIRTABLE.tables.clients, champs: [...CHAMPS_LUS.clients], formule: formuleClients() })
+        await lireEnregistrements({
+          ...lecture,
+          table: AIRTABLE.tables.clients,
+          champs: [...CHAMPS_LUS.clients, ...(hacherNumero ? CHAMPS_LUS.numeroClient : [])],
+        })
       ).map((e) => convertir.client(e));
+      etape = 'lecture des désinscriptions';
+      desinscriptions = (
+        await lireEnregistrements({ ...lecture, table: AIRTABLE.tables.desinscriptions, champs: [...CHAMPS_LUS.desinscriptions] })
+      ).map((e) => convertir.desinscription(e));
       etape = 'lecture des inscriptions';
       const champDate = { id: regle.champDateId, nom: 'date du filtre du rollup', type: 'date' };
       inscriptions = (
@@ -186,6 +225,7 @@ export async function executerCollecteAirtable(entree: {
       for (const [table, lignesTable, libelle] of [
         ['airtable_clients', clients, 'clients'],
         ['airtable_inscriptions', inscriptions.map((i) => i.ligne), 'inscriptions'],
+        ['airtable_desinscriptions', desinscriptions, 'désinscriptions'],
       ] as const) {
         if (lignesTable.length === 0) {
           avertissementsRegle.push(`lecture des ${libelle} vide : rien n’est remplacé ni supprimé`);
@@ -201,6 +241,12 @@ export async function executerCollecteAirtable(entree: {
     }
     etape = 'enregistrement de la règle C17';
     await depot.enregistrerRegleReinscription(regle, maintenant);
+    etape = 'enregistrement des liens transaction → client';
+    await depot.enregistrerRegleLiensClients(regleLiens, maintenant);
+    if (regleLiens.etat !== 'ok') avertissementsRegle.push(`liens transaction → client en attente : ${regleLiens.motif}`);
+    if (regle.etat === 'ok' && !hacherNumero) {
+      avertissementsRegle.push('PHONE_HASH_SECRET absent : numéros des clients non hachés, clients non appelés sans rapprochement d’appels');
+    }
 
     const anomalies = compter<Anomalie>([
       ...commerciaux.flatMap((c) => (c.anomalie ? [c.anomalie] : [])),
@@ -209,7 +255,7 @@ export async function executerCollecteAirtable(entree: {
     ]);
     const morceaux = [...avertissementsRegle, ...[...anomalies].map(([anomalie, n]) => `${n} ${LIBELLES_ANOMALIES[anomalie]}`)];
     const avertissement = morceaux.length === 0 ? null : morceaux.join(' ; ');
-    const lignes = commerciaux.length + devis.length + transactions.length + clients.length + inscriptions.length;
+    const lignes = commerciaux.length + devis.length + transactions.length + clients.length + inscriptions.length + desinscriptions.length;
 
     etape = 'clôture';
     await entree.depotCollectes.terminerExecution(executionId, { statut: 'succes', lignes, avertissement });
