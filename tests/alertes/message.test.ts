@@ -44,6 +44,64 @@ describe('messages Slack', () => {
     ]);
   });
 
+  it('C21 : CA du dernier jour ouvré, libellé avec le jour et la date du jour affiché', () => {
+    const texte = formaterMessage({
+      id: 4,
+      regle: 'brief_matin',
+      cle: '2026-12-14',
+      commercial_record_id: null,
+      valeurs: {
+        jour: '2026-12-14',
+        dernier_jour_ouvre: '2026-12-11',
+        ca_dernier_jour_ouvre: 1100,
+        semaine: { ca_equipe: 0, objectif: 13000, reste_a_faire: 13000, projection: null, projection_disponible_le: '2026-12-15' },
+        comparaison_semaine_precedente: { disponible: false, motif: 'aucun_jour_ecoule' },
+        devis_en_attente: { nb_devis: 0, montant: 0 },
+        alertes: [],
+      },
+    });
+    const lignes = texte.split('\n');
+    expect(lignes[1]).toBe('CA du dernier jour ouvré (vendredi 11/12) : 1\u202f100,00\u00a0€');
+    expect(texte).not.toMatch(/hier/);
+  });
+
+  it('C21 : la date affichée est celle des valeurs, pas la veille du brief', () => {
+    const texte = formaterMessage({
+      id: 5,
+      regle: 'brief_matin',
+      cle: '2027-01-04',
+      commercial_record_id: null,
+      valeurs: {
+        jour: '2027-01-04',
+        dernier_jour_ouvre: '2026-12-31',
+        ca_dernier_jour_ouvre: 0,
+        semaine: { ca_equipe: 0, objectif: 13000, reste_a_faire: 13000, projection: null, projection_disponible_le: '2027-01-05' },
+        comparaison_semaine_precedente: { disponible: false, motif: 'aucun_jour_ecoule' },
+        devis_en_attente: { nb_devis: 0, montant: 0 },
+        alertes: [],
+      },
+    });
+    expect(texte.split('\n')[1]).toBe('CA du dernier jour ouvré (jeudi 31/12) : 0,00\u00a0€');
+  });
+
+  it('C21 : un brief déjà inscrit au journal avant C21 (valeur « ca_veille ») garde son texte', () => {
+    const texte = formaterMessage({
+      id: 6,
+      regle: 'brief_matin',
+      cle: '2026-12-11',
+      commercial_record_id: null,
+      valeurs: {
+        jour: '2026-12-11',
+        ca_veille: 3000,
+        semaine: { ca_equipe: 3000, objectif: 13000, reste_a_faire: 10000, projection: 3000 },
+        comparaison_semaine_precedente: { disponible: false, motif: 'aucun_jour_ecoule' },
+        devis_en_attente: { nb_devis: 0, montant: 0 },
+        alertes: [],
+      },
+    });
+    expect(texte.split('\n')[1]).toBe('CA d’hier (équipe) : 3\u202f000,00\u00a0€');
+  });
+
   it('C19 : les devis qui franchissent les 7 jours forment un seul bloc, avec le lien vers la page Devis et clients', () => {
     const texte = formaterMessage(
       {

@@ -1,5 +1,5 @@
 import { AIRTABLE } from '../airtable/ids.ts';
-import { formaterDate, formaterJourLong } from '../format/affichage.ts';
+import { formaterDate, formaterJourEtDate, formaterJourLong } from '../format/affichage.ts';
 
 import type { AlerteAEnvoyer } from './depot-alertes.ts';
 
@@ -60,6 +60,20 @@ export function ligneAlerte(regle: string, v: Valeurs, devisRecordId: string | n
   }
 }
 
+/**
+ * C21 : CA du dernier jour ouvré strictement avant le jour du brief, date comprise dans le
+ * libellé. Un brief inscrit au journal avant C21 (valeur « ca_veille ») garde son texte.
+ */
+function ligneCaDernierJourOuvre(v: Valeurs): string {
+  const absent = (x: unknown) => x === null || x === undefined;
+  if (!('dernier_jour_ouvre' in v) && 'ca_veille' in v) {
+    return `CA d’hier (équipe) : ${absent(v.ca_veille) ? 'non disponible' : euros(v, 'ca_veille')}`;
+  }
+  if (typeof v.dernier_jour_ouvre !== 'string') return 'CA du dernier jour ouvré : non disponible';
+  const libelle = `CA du dernier jour ouvré (${formaterJourEtDate(v.dernier_jour_ouvre)})`;
+  return `${libelle} : ${absent(v.ca_dernier_jour_ouvre) ? 'non disponible' : euros(v, 'ca_dernier_jour_ouvre')}`;
+}
+
 function lignesBrief(v: Valeurs, adresseDashboard?: string): string[] {
   const semaine = (v.semaine ?? {}) as Valeurs;
   const cmp = (v.comparaison_semaine_precedente ?? {}) as Valeurs;
@@ -67,7 +81,7 @@ function lignesBrief(v: Valeurs, adresseDashboard?: string): string[] {
   const alertes = Array.isArray(v.alertes) ? (v.alertes as { regle: string; valeurs: Valeurs; devis_record_id: string | null }[]) : [];
   const lignes = [
     `Brief du matin — ${formaterJourLong(texte(v, 'jour'))}`,
-    `CA d’hier (équipe) : ${v.ca_veille === null || v.ca_veille === undefined ? 'non disponible' : euros(v, 'ca_veille')}`,
+    ligneCaDernierJourOuvre(v),
     `Semaine à date : ${euros(semaine, 'ca_equipe')} sur ${euros(semaine, 'objectif')} ; reste à faire ${euros(semaine, 'reste_a_faire')}`,
     semaine.projection === null || semaine.projection === undefined
       ? `Projection de fin de semaine : disponible le ${typeof semaine.projection_disponible_le === 'string' ? formaterDate(semaine.projection_disponible_le) : 'prochain jour ouvré terminé'}`
