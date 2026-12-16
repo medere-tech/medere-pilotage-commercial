@@ -1,3 +1,4 @@
+import { exigerAcces } from '@/lib/acces/garde';
 import { Courbe } from '@/app/_composants/courbe';
 import { EtatSources } from '@/app/_composants/etat';
 import { EnTete } from '@/app/_composants/navigation';
@@ -19,6 +20,8 @@ function cle(s: SemaineHistorique): string {
  * n'a pas de point : la ligne s'interrompt, jamais de 0 inventé.
  */
 export default async function Historique() {
+  // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
+  await exigerAcces();
   const lecteur = creerLecteurSupabase();
   let semaines: SemaineHistorique[] | null = null;
   let sources: EtatSource[] | null = null;

@@ -13,7 +13,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 4 | Objectifs, comparaisons M-1 et N-1, historique 12 mois | **En cours (11/12/2026)** — partie non bloquante livrée ; objectifs mensuels en attente de Q7 |
 | 5 | KPI de priorité 1 et alertes Slack | **En cours (11/12/2026)** — partie Airtable livrée ; conversion appel → vente et alertes d'activité en attente |
 | 6 | KPI de priorité 2 et 3 | À faire |
-| 7 | Accès restreint (ADR-004, reportée le 08/12/2026) | À faire |
+| 7 | Accès restreint (ADR-004, amendée le 16/12/2026) et écran des réglages | **En cours (16/12/2026)** — capture de production à faire par Déthié |
 
 ---
 
@@ -201,15 +201,18 @@ comprises.
 **But** : que plus personne d'autre que les personnes autorisées ne voie le dashboard. Repris du lot 1
 par décision de Déthié du 08/12/2026, qui a reporté ADR-004 pour avancer.
 
-**Contenu** : connexion Google, domaine `medere.fr` uniquement, liste blanche `DASHBOARD_EMAILS`
-(variable d'environnement, règle « Où se règle quoi ») ; contrôle côté serveur sur chaque page et chaque
-route (l'interface ne décide de rien) ; écran de réglage des valeurs de la table `reglages`
-(objectif hebdomadaire de l'équipe, délai de retard d'une collecte), modifiables par Laura seule,
-chaque changement journalisé (reporté du lot 2) ; en-têtes de sécurité usuels et `noindex` ; choix du fournisseur
-de connexion en reprenant `medere-quiz-commerciaux` si c'est compatible.
+**Contenu** (amendé par les décisions de Déthié du 16/12/2026, ADR-004) : connexion par lien ou code
+envoyé par email avec Supabase Auth (remplace la connexion Google), sans inscription libre ; liste
+blanche `DASHBOARD_EMAILS` (variable d'environnement, règle « Où se règle quoi ») **et** domaine
+`medere.fr` ; contrôle côté serveur sur chaque page et chaque action (l'interface ne décide de rien) ;
+routes de pg_cron protégées par `CRON_SECRET` seul ; écran de réglage de **tous** les réglages de la
+table `reglages` (Q27), modifiables par les **deux** personnes de la liste, chaque changement
+journalisé dans un journal immuable ; pas de formulaire des objectifs mensuels (Q7) ; en-têtes de
+sécurité usuels et `noindex`.
 
-**Terminé quand** : un test prouve qu'une adresse `medere.fr` hors liste est refusée, page et route
-comprises, et la production refuse un compte hors liste (capture).
+**Terminé quand** : un test prouve qu'une adresse `medere.fr` hors liste et une adresse de la liste
+d'un autre domaine sont refusées, page et action comprises, et la production refuse un compte hors
+liste (capture faite par Déthié après le déploiement, `docs/mise-en-service.md`, §8.6).
 
 ---
 

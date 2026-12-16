@@ -34,9 +34,9 @@ Un lot n'est accepté que si **chaque** point est rempli et **prouvé** dans le 
 - [ ] Idempotence : relancer une collecte ne crée aucun doublon (preuve : deux exécutions, même compte).
 - [ ] Aucun réglage métier en dur ni en variable d'environnement (voir `CLAUDE.md`, « Où se règle quoi »).
 - [ ] Aucune donnée personnelle réelle ni aucun secret dans le dépôt, les tests ou le rapport.
-- [ ] Toute route de collecte exige `CRON_SECRET` côté serveur (test qui prouve le refus). Le contrôle
-      d'accès des pages (connexion, liste blanche) s'applique à partir du lot « Accès restreint »
-      (ADR-004 reportée le 08/12/2026).
+- [ ] Toute route de collecte exige `CRON_SECRET` côté serveur (test qui prouve le refus). Depuis le
+      lot 7 (ADR-004 amendée le 16/12/2026), chaque page et chaque action appelle `exigerAcces()`
+      avant toute lecture de données (test qui prouve le refus sans session et hors liste).
 - [ ] Les erreurs portent leur contexte (quoi, où, quel identifiant technique).
 
 ## Périmètre

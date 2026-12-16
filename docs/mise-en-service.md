@@ -1,6 +1,6 @@
 # Mise en service et restauration
 
-Procédures du lot 1 (08/12/2026, §2 et §5 revus le 09/12/2026), complétées au lot 3 (10/12/2026, §1, §3 et §6), pour Déthié. Poste Windows, Windows PowerShell 5.1 : une commande
+Procédures du lot 1 (08/12/2026, §2 et §5 revus le 09/12/2026), complétées au lot 3 (10/12/2026, §1, §3 et §6) et au lot 7 (16/12/2026, §1 et §8), pour Déthié. Poste Windows, Windows PowerShell 5.1 : une commande
 par bloc, lancée depuis la racine du dépôt. Aucun identifiant ni secret dans ce document : la
 référence du projet Supabase se lit dans l'adresse du tableau de bord
 (`https://supabase.com/dashboard/project/<référence>`), les secrets se tapent au moment voulu.
@@ -16,7 +16,8 @@ construction (ADR-002 amendée le 08/12/2026).
 |---|---|---|
 | `SUPABASE_URL` | `.env.local`, Vercel | adresse du projet Supabase (`https://…supabase.co`) |
 | `SUPABASE_SECRET_KEY` | `.env.local`, Vercel | clé secrète au nouveau format `sb_secret_…` ; serveur uniquement |
-| `SUPABASE_PUBLISHABLE_KEY` | `.env.local` seulement | clé publiable `sb_publishable_…` ; **non lue** par l'application |
+| `SUPABASE_PUBLISHABLE_KEY` | `.env.local`, Vercel | clé publiable `sb_publishable_…` ; lue par le **serveur seul** pour la connexion (lot 7, §8) ; jamais en `NEXT_PUBLIC_` |
+| `DASHBOARD_EMAILS` | `.env.local`, Vercel | adresses autorisées à entrer, séparées par des virgules, chacune dans le domaine `medere.fr` (lot 7, §8) ; jamais écrites dans un fichier du dépôt ; vide : personne n'entre |
 | `CRON_SECRET` | `.env.local`, Vercel, Vault Supabase (`cron_secret`) | au moins 32 caractères aléatoires, même valeur aux trois endroits |
 | `AIRTABLE_TOKEN` | `.env.local`, Vercel | jeton Airtable en lecture seule (collecte, `npm run ids:verify`, recettes) |
 | `FLUNTER_API_KEY` | `.env.local`, Vercel | clé de l'API Flunter (lot 3) ; **probablement pleins pouvoirs** sur le compte Flunter : serveur uniquement, rotation au §6.2 |
@@ -506,3 +507,123 @@ ceux marqués « à confirmer » n'ont pas été vus à l'écran.
 `npm run recette:devis-clients` (lecture seule sur Airtable, base locale jetable) : devis en
 attente, taux et délai de signature de novembre 2026, clients 2025 pas encore réinscrits par
 commercial, recalculés à part depuis Airtable et comparés au centime.
+
+## 8. Accès restreint et réglages (lot 7)
+
+Décisions de Déthié du 16/12/2026 (ADR-004 amendée). Connexion par lien ou code envoyé par email
+(Supabase Auth), réservée aux adresses de `DASHBOARD_EMAILS` qui se terminent par `@medere.fr`.
+Chaque étape se fait une fois, dans l'ordre. Aucun email ni secret ne s'écrit dans un fichier du
+dépôt : les adresses se tapent directement dans Supabase et dans Vercel.
+
+### 8.1 Supabase : fermer les inscriptions
+
+1. Tableau de bord Supabase › **Authentication** › **Sign In / Providers**.
+2. Désactiver **« Allow new users to sign up »** (doc « General configuration » : « If this config is
+   disabled, only existing users can sign in »). Enregistrer.
+3. Dans la même page, vérifier que le fournisseur **Email** est actif. Laisser « Email OTP
+   expiration » à sa valeur par défaut (1 heure, doc « Passwordless email logins »).
+
+### 8.2 Supabase : créer les deux comptes
+
+Les inscriptions étant fermées et le code demandant `shouldCreateUser: false`, une personne doit
+exister dans Supabase Auth avant de pouvoir recevoir un lien.
+
+1. **Authentication** › **Users** › **Add user** › **Create new user**.
+2. Taper l'adresse de la personne, cocher **« Auto Confirm User »**. Si un mot de passe est exigé,
+   en générer un long et aléatoire et **ne pas le garder** : l'application n'utilise jamais de mot de
+   passe (« mot de passe facultatif » : à confirmer à l'écran).
+3. Recommencer pour la seconde personne.
+
+Retirer quelqu'un : supprimer son compte ici **et** son adresse dans `DASHBOARD_EMAILS` (§8.5).
+
+### 8.3 Supabase : adresses de redirection et modèle d'email
+
+1. **Authentication** › **URL Configuration** (doc « Redirect URLs ») :
+   - **Site URL** : l'adresse de production actuelle, `https://<projet>.vercel.app` (sans « / »
+     final) ;
+   - **Redirect URLs** : ajouter `https://<projet>.vercel.app/auth/confirm` et
+     `http://localhost:3000/auth/confirm` (essais locaux). Adresse exacte, sans joker (« we recommend
+     setting the exact redirect URL path for your site URL in production »).
+   - **Futur sous-domaine Médéré** : le jour où il existe, ajouter
+     `https://<sous-domaine-medere>/auth/confirm` aux Redirect URLs, puis remplacer la Site URL par
+     `https://<sous-domaine-medere>`. Le lien des emails est construit depuis la Site URL.
+2. **Authentication** › **Emails** › modèle **« Magic link »** (doc « Passwordless email logins »,
+   rendu côté serveur) : remplacer le corps par un texte qui contient le lien et le code :
+
+   ```html
+   <h2>Connexion au pilotage commercial</h2>
+   <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Se connecter</a></p>
+   <p>Ou saisir ce code sur la page de connexion : {{ .Token }}</p>
+   <p>Le lien et le code expirent au bout d'une heure. Si vous n'avez rien demandé, ignorez ce message.</p>
+   ```
+
+### 8.4 Envoi des emails : limites du service intégré
+
+Faits de la documentation Supabase (relevés le 16/12/2026) :
+
+- « Rate limits » : « 2 emails per hour with the built-in email provider, on every plan » ; une
+  personne ne peut redemander un lien qu'au bout de 60 secondes.
+- « Send emails with custom SMTP » : le service intégré n'est « not meant for production use » ;
+  « Supabase Auth will refuse to deliver messages to addresses that are not part of the project's
+  team » ; le plafond est le même sur tous les plans.
+
+Conséquence : le service intégré ne suffit que si **les deux personnes sont membres de l'équipe du
+projet Supabase**. Sinon, l'envoi échoue (`email_address_not_authorized`, journal de l'application) :
+il faut un SMTP dédié (Supabase › **Authentication** › **Emails** › **SMTP Settings**). Le choix
+revient à Déthié (rapport du lot 7, question 1) ; rien n'est configuré par ce lot.
+
+### 8.5 Vercel : variables et redéploiement
+
+1. Vercel › projet › **Settings** › **Environment Variables**, environnement **Production** :
+   - `SUPABASE_PUBLISHABLE_KEY` : la clé publiable (`sb_publishable_…`, Supabase › **Settings** ›
+     **API Keys**). Pas de préfixe `NEXT_PUBLIC_`.
+   - `DASHBOARD_EMAILS` : les deux adresses, séparées par une virgule, type **sensible**.
+2. **Deployments** › dernier déploiement de production › **Redeploy** : Vercel ne relit ses
+   variables qu'au déploiement. Retirer une adresse prend effet au redéploiement suivant ; la session
+   de la personne retirée est alors refusée à sa requête suivante.
+3. En local, ajouter les deux mêmes variables à `.env.local` (jamais commité).
+
+### 8.6 Capture de production (condition de clôture du lot 7)
+
+Après le déploiement de la PR du lot 7 et les étapes 8.1 à 8.5 :
+
+1. Dans une **fenêtre de navigation privée**, ouvrir `https://<projet>.vercel.app/semaine`.
+   Attendu : redirection vers `/connexion`, aucun chiffre affiché. Capture n° 1 (barre d'adresse
+   visible).
+2. Saisir une adresse `@medere.fr` **absente** de `DASHBOARD_EMAILS` (par exemple une adresse de
+   test qui n'existe pas) et demander le lien. Attendu : le message « Si cette adresse est autorisée,
+   un lien et un code… », identique à celui d'une adresse autorisée. Capture n° 2.
+3. Vérifier qu'**aucun** email n'est parti : Supabase › **Authentication** › **Users** (aucun
+   compte créé) et **Logs** › Auth (aucun envoi pour cette adresse). Capture n° 3, sans adresse
+   lisible (la masquer avant de partager).
+4. Saisir un code quelconque (`123456`) avec cette adresse dans le second formulaire. Attendu : « Code
+   invalide ou expiré ». Capture n° 4.
+5. Contrôle positif : se connecter avec une adresse autorisée (lien ou code). Attendu : page Jour.
+   Puis **Se déconnecter** : retour à `/connexion`.
+6. En-têtes : dans PowerShell (remplacer `<projet>`) :
+
+   ```powershell
+   (Invoke-WebRequest -Uri "https://<projet>.vercel.app/connexion" -UseBasicParsing).Headers
+   ```
+
+   Attendu : `X-Frame-Options : DENY`, `X-Robots-Tag : noindex, nofollow`.
+7. Routes de pg_cron inchangées : la tâche horaire suivante doit rester en succès (Supabase › SQL :
+   `select source, statut, debut from collect_runs order by debut desc limit 3;`).
+
+### 8.7 Durée des sessions
+
+- Jeton d'accès : **1 heure**, valeur par défaut de Supabase (doc « User sessions » : « Most
+  applications should use the default expiration time of 1 hour »). Ne pas le changer.
+- Cookies de session : 7 jours glissants (`src/lib/acces/client-auth.ts`) : une semaine sans visite et
+  il faut se reconnecter.
+- Au passage au plan Pro (D6) : régler **Inactivity timeout** à 7 jours et **Time-box user
+  sessions** à 30 jours (Authentication › Sessions ; « only available on Pro Plans and up »), pour que
+  la limite soit aussi tenue côté serveur.
+
+### 8.8 Réglages
+
+Page **Réglages** : tous les réglages de la table `reglages`, modifiables par les personnes autorisées.
+Chaque modification entre au journal `reglages_journal` (qui, quand, réglage, ancienne et nouvelle
+valeur), affiché sous le formulaire ; le journal refuse toute modification ou suppression. Une
+modification faite à la main dans l'éditeur SQL est journalisée aussi, avec l'auteur « SQL : » suivi
+du rôle.

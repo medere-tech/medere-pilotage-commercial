@@ -1,3 +1,4 @@
+import { exigerAcces } from '@/lib/acces/garde';
 import { ReservesAppels, SansProjection, TableauComparaison, TableauMoyennes } from '@/app/_composants/comparaisons';
 import { AnomaliesCommerciaux, EtatSources } from '@/app/_composants/etat';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
@@ -14,6 +15,8 @@ type Moyennes = Awaited<ReturnType<LecteurTableauDeBord['moyennesActivite']>>;
 
 /** Vue semaine (lundi à dimanche) : CA de l'équipe face à l'objectif, reste à faire, projection en jours ouvrés. */
 export default async function VueSemaine({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
+  await exigerAcces();
   const lecteur = creerLecteurSupabase();
   const demande = jourDemande((await searchParams).jour);
 

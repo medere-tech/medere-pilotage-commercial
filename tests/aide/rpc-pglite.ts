@@ -33,6 +33,10 @@ export const FONCTIONS_ECRANS = [
   'variable_estime',
   'clients_non_appeles',
   'reglages_kpi',
+  // Lot 7 (src/lib/reglages/depot-reglages.ts)
+  'liste_reglages',
+  'journal_reglages',
+  'modifier_reglages',
 ] as const;
 
 const NOM_PARAMETRE = /^p_[a-z_]+$/;

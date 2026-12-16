@@ -1,3 +1,4 @@
+import { exigerAcces } from '@/lib/acces/garde';
 import { EnTete } from '@/app/_composants/navigation';
 import { AIRTABLE } from '@/lib/airtable/ids';
 import type { EtatSource } from '@/lib/ca/lecteur';
@@ -314,6 +315,8 @@ function NonAppeles({ r }: { r: ClientsNonAppeles }) {
 
 /** Vue détaillée du lot 6. Affichage seul. */
 export default async function VueDetaillee({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
+  await exigerAcces();
   const periode = periodeDemandee((await searchParams).periode);
   const lecteur = creerLecteurKpiSupabase();
 

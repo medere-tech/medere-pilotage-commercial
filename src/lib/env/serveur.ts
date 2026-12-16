@@ -105,3 +105,27 @@ export function lireConfigSlack(env: Record<string, string | undefined>): { jeto
   const v = lireFacultatives(env, ['SLACK_BOT_TOKEN', 'SLACK_DESTINATAIRE_ID'] as const);
   return 'absentes' in v ? v : { jeton: v.SLACK_BOT_TOKEN, destinataire: v.SLACK_DESTINATAIRE_ID };
 }
+
+/**
+ * Connexion des personnes (lot 7, Supabase Auth) : URL du projet et clé publiable
+ * (`sb_publishable_…`). La clé publiable n'est lue que par le serveur (aucune variable
+ * NEXT_PUBLIC_) : le navigateur ne parle jamais à Supabase. Jamais la clé secrète, qui
+ * contournerait la RLS pour une requête faite au nom d'une personne.
+ */
+export type EnvironnementAuth = { supabaseUrl: string; supabasePublishableKey: string };
+
+export function lireEnvironnementAuth(env: Record<string, string | undefined>): EnvironnementAuth {
+  const supabaseUrl = exiger(env, 'SUPABASE_URL');
+  let url: URL;
+  try {
+    url = new URL(supabaseUrl);
+  } catch {
+    throw new ErreurEnvironnement('variable d’environnement SUPABASE_URL : URL invalide');
+  }
+  if (url.protocol !== 'https:') throw new ErreurEnvironnement('variable d’environnement SUPABASE_URL : https exigé');
+  const supabasePublishableKey = exiger(env, 'SUPABASE_PUBLISHABLE_KEY');
+  if (!supabasePublishableKey.startsWith('sb_publishable_')) {
+    throw new ErreurEnvironnement('variable d’environnement SUPABASE_PUBLISHABLE_KEY : clé publiable au format sb_publishable_ attendue');
+  }
+  return { supabaseUrl, supabasePublishableKey };
+}

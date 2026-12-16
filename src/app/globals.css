@@ -133,3 +133,16 @@ h3 { font-size: 1.05rem; margin: 1.5rem 0 0.4rem; }
 .journal li { border-bottom: 1px solid var(--bordure); padding: 0.5rem 0; }
 .journal p { margin: 0 0 0.25rem; }
 pre.message { white-space: pre-wrap; font-family: inherit; margin: 0; color: var(--texte-doux); }
+
+/* Lot 7 : connexion, réglages, déconnexion. */
+.formulaire { display: grid; gap: 0.6rem; max-width: 46rem; margin: 0 0 2rem; }
+.formulaire h2 { margin: 1rem 0 0.25rem; }
+.formulaire input, .formulaire button, .deconnexion {
+  font: inherit; padding: 0.35rem 0.6rem; border: 1px solid var(--grille); border-radius: 4px;
+}
+.formulaire button, .deconnexion { background: var(--fond-doux); cursor: pointer; justify-self: start; }
+.formulaire-reglages .champ { display: grid; gap: 0.25rem; padding: 0.5rem 0; border-bottom: 1px solid var(--grille); }
+.formulaire-reglages .saisie { display: flex; gap: 0.5rem; align-items: center; }
+.formulaire-reglages input[type='number'] { width: 10rem; }
+.message-erreur { color: var(--alerte-texte); font-weight: 600; margin: 0.2rem 0; }
+.message-ok { color: var(--ok-texte); font-weight: 600; margin: 0.2rem 0; }
