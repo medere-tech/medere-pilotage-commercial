@@ -15,8 +15,9 @@
  *    - Flunter : appels du tableau de bord comparés aux appels Flunter de HubSpot
  *      (propriétaire = hubspot_id, sortants, jour de Paris), écart expliqué appel
  *      par appel (rapprochement à la seconde, statut Flunter) ;
- *    - Aircall : comparé à la table Airtable « Appels commerciaux » (référence de
- *      recette, ADR-001) dès que la clé Aircall existe ; sinon « non configurée (Q12) ».
+ *    - Aircall : comparé dans les deux sens à la table Airtable « Appels commerciaux »
+ *      (référence de recette, ADR-001), par call_uuid et par commercial, durées comprises ;
+ *      sans clé, « non configurée (Q12) ».
  * 4. Paires fusionnées par C3, par commercial, sur 30 jours.
  * N'affiche que des pseudonymes (com1, com2…), des heures, des statuts et des comptes :
  * jamais un nom, un email ni un numéro.
@@ -233,42 +234,83 @@ for (const [id, s] of semaine) {
 }
 
 if (aircallConfiguree) {
-  // Référence de recette (ADR-001) : la table Airtable « Appels commerciaux », alimentée par Aircall ;
-  // rapprochement par call_uuid (= sid de l'API Aircall). Écrite sur la documentation : à éprouver dès la clé (Q12).
+  // Référence de recette (ADR-001) : la table Airtable « Appels commerciaux », alimentée par Aircall,
+  // rapprochée par call_uuid (= sid de l'API Aircall). Comparaison dans LES DEUX SENS, par commercial :
+  // la valeur du select « Commercial » (un email) est comparée EN MÉMOIRE, normalisée comme
+  // normaliser_email, à l'email de la table Commerciaux ; aucun email n'est affiché.
+  // Durée comparée : conversation = ended_at − answered_at, à la seconde.
   const T = AIRTABLE.tables.appelsCommerciaux;
-  console.log(`\nAIRCALL : tableau de bord / table Airtable « ${T.nom} », par call_uuid`);
+  const norm = (e: unknown) => (typeof e === 'string' ? e.trim().toLowerCase() || null : null);
+  const { rows: equipeAircall } = await base.query<{ commercial_record_id: string; email: string; n: number }>(
+    `select a.commercial_record_id, c.email, count(*)::int as n
+       from unnest($1::date[]) j(jour)
+       cross join lateral public.appels_sortants(j.jour::timestamp at time zone 'Europe/Paris', (j.jour + 1)::timestamp at time zone 'Europe/Paris') a
+       join airtable_commerciaux c on c.record_id = a.commercial_record_id
+      where a.source = 'aircall' and c.perimetre = 'equipe' and c.email is not null
+      group by 1, 2 order by 3 desc, 1 limit 3`,
+    [JOURS],
+  );
+  console.log(`\nAIRCALL : tableau de bord / table Airtable « ${T.nom} », par call_uuid, ${equipeAircall.length} commerciaux × ${JOURS.length} jours`);
+  const duree = (a: string | null | undefined, e: string | null | undefined) =>
+    a && e ? Math.max(0, Math.round((Date.parse(e) - Date.parse(a)) / 1000)) : 0;
   for (const jour of JOURS) {
     const url = new URL(`https://api.airtable.com/v0/${AIRTABLE.base.id}/${T.id}`);
     url.searchParams.set('returnFieldsByFieldId', 'true');
-    url.searchParams.append('fields[]', T.champs.callUuid.id);
+    for (const c of [T.champs.callUuid, T.champs.startedAt, T.champs.answeredAt, T.champs.endedAt, T.champs.commercial]) url.searchParams.append('fields[]', c.id);
     url.searchParams.set('filterByFormula', `DATETIME_FORMAT(SET_TIMEZONE({${T.champs.startedAt.id}}, 'Europe/Paris'), 'YYYY-MM-DD') = '${jour}'`);
-    const reference = new Set<string>();
+    const reference: { uuid: string; email: string | null; debut: string; duree: number }[] = [];
     let offset: string | undefined;
     do {
       if (offset) url.searchParams.set('offset', offset);
       const reponse = await fetch(url, { headers: { authorization: `Bearer ${jetonAirtable}` } });
       if (!reponse.ok) throw new Error(`recette, Airtable « ${T.nom} » ${jour} : réponse ${reponse.status}`);
       const page = (await reponse.json()) as { records: { fields: Record<string, string> }[]; offset?: string };
-      for (const r of page.records) if (r.fields[T.champs.callUuid.id]) reference.add(r.fields[T.champs.callUuid.id]!);
+      for (const r of page.records) {
+        const f = r.fields;
+        if (!f[T.champs.callUuid.id]) continue;
+        reference.push({
+          uuid: f[T.champs.callUuid.id]!,
+          email: norm(f[T.champs.commercial.id]),
+          debut: f[T.champs.startedAt.id]!,
+          duree: duree(f[T.champs.answeredAt.id], f[T.champs.endedAt.id]),
+        });
+      }
       offset = page.offset;
       await new Promise((r) => setTimeout(r, 250));
     } while (offset);
-    for (const { commercial_record_id: id } of choisis) {
-      const { rows } = await base.query<{ call_uuid: string | null; debut: Date }>(
-        `select c.call_uuid, c.started_at as debut
+    const parUuid = new Map(reference.map((r) => [r.uuid, r]));
+    for (const { commercial_record_id: id, email } of equipeAircall) {
+      const { rows } = await base.query<{ call_uuid: string | null; debut: Date; duree: string }>(
+        `select c.call_uuid, c.started_at as debut, a.duree_conversation::text as duree
            from public.appels_sortants(($1::date)::timestamp at time zone 'Europe/Paris', ($1::date + 1)::timestamp at time zone 'Europe/Paris') a
            join aircall_calls c on c.call_id = a.id_source
           where a.source = 'aircall' and a.commercial_record_id = $2`,
         [jour, id],
       );
-      const absents = rows.filter((r) => !r.call_uuid || !reference.has(r.call_uuid));
-      console.log(`${pseudo.get(id)} ${jour} : tableau ${rows.length} ; dont absents de la table de référence ${absents.length}`);
-      for (const a of absents) {
+      const miens = reference.filter((r) => r.email === norm(email));
+      const tableauUuids = new Set(rows.map((r) => r.call_uuid));
+      const communs = rows.filter((r) => r.call_uuid && parUuid.has(r.call_uuid));
+      const ecartsDuree = communs.filter((r) => Math.abs(Math.round(Number(r.duree)) - parUuid.get(r.call_uuid!)!.duree) > 1);
+      const seulsTableau = rows.filter((r) => !r.call_uuid || !parUuid.has(r.call_uuid));
+      const seulsReference = miens.filter((r) => !tableauUuids.has(r.uuid));
+      const autreCommercial = communs.filter((r) => parUuid.get(r.call_uuid!)!.email !== norm(email)).length;
+      console.log(
+        `${pseudo.get(id)} ${jour} : tableau ${rows.length} ; référence ${miens.length} ; communs ${communs.length} (dont ${autreCommercial} attribués à un autre commercial dans la référence) ; durées différentes de plus d'1 s : ${ecartsDuree.length}`,
+      );
+      for (const a of seulsTableau) {
         ecartsInexpliques++;
-        console.log(`   absent de la référence : ${heure(a.debut.getTime())} — À EXPLIQUER`);
+        console.log(`   tableau seulement : ${heure(a.debut.getTime())} — À EXPLIQUER`);
+      }
+      for (const r of seulsReference) {
+        ecartsInexpliques++;
+        console.log(`   référence seulement : ${heure(Date.parse(r.debut))}, conversation ${r.duree} s — À EXPLIQUER`);
+      }
+      for (const a of ecartsDuree) {
+        ecartsInexpliques++;
+        console.log(`   durée : tableau ${Math.round(Number(a.duree))} s, référence ${parUuid.get(a.call_uuid!)!.duree} s à ${heure(a.debut.getTime())} — À EXPLIQUER`);
       }
     }
-    console.log(`   table de référence, tous commerciaux, ${jour} : ${reference.size} appels (entrants compris si la table les contient)`);
+    console.log(`   table de référence, tous commerciaux, ${jour} : ${reference.length} appels`);
   }
 } else {
   console.log('\nAIRCALL : non configurée (Q12) — comparaison à la table « Appels commerciaux » impossible sans clé API Aircall.');
@@ -339,12 +381,12 @@ if (aircallConfiguree) {
 const { rows: paires } = await base.query<{ commercial_record_id: string; paires_aircall_flunter: number; fusions_meme_source: number }>(
   `select commercial_record_id, paires_aircall_flunter, fusions_meme_source from public.paires_fusionnees(now() - interval '30 days', now())`,
 );
-console.log(`\nC3, 30 derniers jours (Aircall : historique HubSpot faute de clé) : paires Aircall + Flunter fusionnées par commercial`);
+console.log(`\nC3, 30 derniers jours (Aircall : ${aircallConfiguree ? 'API Aircall' : 'historique HubSpot faute de clé'}) : paires Aircall + Flunter fusionnées par commercial`);
 for (const p of paires) console.log(`${pseudo.get(p.commercial_record_id) ?? 'inconnu'} : ${p.paires_aircall_flunter} paires Aircall+Flunter ; ${p.fusions_meme_source} fusions dans une même source`);
 const { rows: totalPaires } = await base.query<{ n: number }>(`select coalesce(sum(paires_aircall_flunter), 0)::int n from public.paires_fusionnees(now() - interval '30 days', now())`);
 console.log(`total : ${totalPaires[0]!.n} paires`);
 
-console.log(`\nécarts HubSpot inexpliqués : ${ecartsInexpliques}`);
+console.log(`\nécarts inexpliqués (Flunter face à HubSpot, Aircall face à la table de référence) : ${ecartsInexpliques}`);
 console.log(`(table Airtable de référence Aircall : ${AIRTABLE.tables.appelsCommerciaux.nom})`);
 if (ecartsInexpliques > 0) process.exitCode = 1;
 await base.close();

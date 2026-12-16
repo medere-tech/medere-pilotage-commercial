@@ -129,8 +129,9 @@ const SELECTION: Selection = {
   },
   appelsCommerciaux: {
     // Référence de recette du lot 3, pas une source (ADR-001). Le select
-    // « Commercial » n'est pas repris : ses options sont des emails, qui n'ont
-    // pas leur place dans le code ; le lot 3 décidera comment le lire.
+    // « Commercial » est repris SANS ses options (ce sont des emails, qui n'ont pas
+    // leur place dans le code) : la recette compare sa valeur, en mémoire, à l'email
+    // de la table Commerciaux, et n'affiche jamais ni l'une ni l'autre.
     nom: 'Appels commerciaux',
     champs: {
       callUuid: 'call_uuid',
@@ -140,6 +141,7 @@ const SELECTION: Selection = {
       tag: 'Tag',
       inCallDuration: 'in_call_duration',
       isAnswered: 'is_answered',
+      commercial: 'Commercial',
     },
   },
 };

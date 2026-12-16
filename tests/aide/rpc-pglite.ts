@@ -9,7 +9,6 @@ export const FONCTIONS_ECRANS = [
   'anomalies_commerciaux',
   'activite_jour',
   'devis_jour',
-  'anomalies_appels',
   'comparaison_ca',
   'ca_mois',
   'synthese_mois',

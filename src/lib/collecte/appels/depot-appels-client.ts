@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import type { AnomalieAppels, DepotAppels, SourceAppels } from './depot-appels.ts';
+import type { DepotAppels, SourceAppels } from './depot-appels.ts';
 
 /** Taille des lots d'upsert : une reprise de 7 jours Flunter (~3 500 appels au plus relevés) tient en quelques requêtes. */
 const TAILLE_LOT = 500;
@@ -59,10 +59,17 @@ export function creerDepotAppelsDepuisClient(client: SupabaseClient): DepotAppel
     async enregistrerHubspotAircall(appels) {
       await upsert('hubspot_aircall_calls', 'hubspot_call_id', appels);
     },
-    async anomalies() {
-      const { data, error } = await client.rpc('anomalies_appels');
-      if (error) throw new Error(`anomalies_appels : ${error.message}`);
-      return (data ?? []) as AnomalieAppels[];
+    async utilisateursRattachables(utilisateurs) {
+      if (utilisateurs.length === 0) return new Set<string>();
+      const { data, error } = await client.rpc('utilisateurs_rattachables', { p_utilisateurs: utilisateurs });
+      if (error) throw new Error(`utilisateurs_rattachables (${utilisateurs.length} utilisateurs) : ${error.message}`);
+      return new Set(((data ?? []) as { cle: string }[]).map((l) => l.cle));
+    },
+    async proprietairesRattachables(proprietaires) {
+      if (proprietaires.length === 0) return new Set<string>();
+      const { data, error } = await client.rpc('proprietaires_rattachables', { p_proprietaires: proprietaires });
+      if (error) throw new Error(`proprietaires_rattachables (${proprietaires.length} propriétaires) : ${error.message}`);
+      return new Set((data ?? []) as string[]);
     },
   };
 }

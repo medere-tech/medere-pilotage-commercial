@@ -1,10 +1,9 @@
-import { ActiviteNonRattachee, AnomaliesAppels, TableauActivite, TableauDevis } from '@/app/_composants/activite';
+import { TableauActivite, TableauDevis } from '@/app/_composants/activite';
 import { AnomaliesCommerciaux, EtatSources } from '@/app/_composants/etat';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
 import { TableauBloc, TableauHorsEquipe } from '@/app/_composants/tableaux';
 import {
   jourDemande,
-  type AnomalieAppels,
   type AnomalieCommercial,
   type EtatSource,
   type LigneActivite,
@@ -38,9 +37,8 @@ export default async function EcranJour({ searchParams }: { searchParams: Promis
 
   let activite: { jour: string; seuilDecrocheSecondes: string; lignes: LigneActivite[] } | null = null;
   let devis: { jour: string; lignes: LigneDevisJour[] } | null = null;
-  let anomaliesAppels: AnomalieAppels[] = [];
   try {
-    [activite, devis, anomaliesAppels] = await Promise.all([lecteur.activiteJour(demande), lecteur.devisJour(demande), lecteur.anomaliesAppels()]);
+    [activite, devis] = await Promise.all([lecteur.activiteJour(demande), lecteur.devisJour(demande)]);
   } catch (erreur) {
     console.error(`écran du jour, activité : ${(erreur as Error).message}`);
   }
@@ -79,16 +77,15 @@ export default async function EcranJour({ searchParams }: { searchParams: Promis
           <>
             <p className="sous-titre">
               Appels sortants Aircall et Flunter, heure de Paris, doublons retirés (même commercial, même numéro, même minute). Décroché : plus de{' '}
-              {activite.seuilDecrocheSecondes} secondes de conversation (réglage modifiable au lot 7).
+              {activite.seuilDecrocheSecondes} secondes de conversation (réglage modifiable au lot 7). Seuls comptent les appels des
+              utilisateurs Aircall et Flunter rattachés à un commercial actif de la table Commerciaux (C25).
             </p>
             <p className="alerte" role="note">
               Durée Flunter non confirmée (Q2) : la durée d’un appel Flunter est prise telle que Flunter la donne ; on ne sait pas encore si elle
               inclut la sonnerie. Décrochés et durées Flunter sont à lire avec cette réserve.
             </p>
-            <AnomaliesAppels anomalies={anomaliesAppels} />
             <TableauActivite id="titre-activite-equipe" titre="Équipe (hors « CA seulement »)" lignes={activite.lignes} bloc="equipe" libelleTotal="Total équipe" />
             <TableauActivite id="titre-activite-freelances" titre="Freelances" lignes={activite.lignes} bloc="freelances" libelleTotal="Total freelances" />
-            <ActiviteNonRattachee lignes={activite.lignes} />
           </>
         )}
         <h2 id="devis">Devis du jour</h2>

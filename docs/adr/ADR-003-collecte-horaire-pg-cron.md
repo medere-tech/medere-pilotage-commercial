@@ -41,6 +41,13 @@ Les projets Médéré sont sur Vercel Hobby, où les cron jobs sont limités à 
   message qui nomme la source et l'exécution en cours. Une exécution restée « en cours » plus de
   15 minutes (fonction coupée par Vercel) est close en échec avant toute nouvelle ouverture, pour
   ne pas bloquer la source à vie.
+- **Reprise manuelle (amendement du 16/12/2026, correctif 6 bis)** : une exécution déclare son type,
+  « horaire » (route) ou « reprise » (script lancé à la main). Les 15 minutes se comptent depuis le
+  **dernier signe de vie** (début, ou dernier battement de cœur), plus depuis le début : une reprise
+  bat au moins chaque minute tant qu'elle lit. Pendant une reprise vivante, la collecte horaire de
+  la même source s'inscrit « reportée » avec son motif et ne la clôt pas. Défaut corrigé : la
+  reprise Aircall du 16/12/2026 avait été close en échec 15 minutes après son début alors qu'elle
+  écrivait encore.
 - **État « non configurée » (amendement du 10/12/2026)** : une source dont la clé manque inscrit
   une exécution `non_configuree` avec un message qui nomme la variable absente (jamais sa
   valeur). Ce n'est pas une collecte réussie : l'écran affiche « non configurée » au lieu d'une

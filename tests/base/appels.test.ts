@@ -105,13 +105,13 @@ describe('appels_sortants : sources, rapprochement et appels sortants seulement'
     expect((await sortants()).map((s) => [s.source, s.commercial_record_id])).toEqual([['flunter', 'recCOMMERCIALA01']]);
   });
 
-  it('ne rattache jamais au hasard : utilisateur inconnu, ancien commercial ou email partagé par deux actifs → sans commercial', async () => {
+  it('C25 : utilisateur inconnu, ancien commercial ou email partagé par deux actifs → appel ignoré (jamais rattaché au hasard, jamais compté)', async () => {
     await base.query(`update airtable_commerciaux set email = 'commercial.a.adresse-factice' where record_id = 'recCOMMERCIALB01'`);
     await appelFlunter(base, { utilisateur: 'fu-X', debut: '2026-12-08T09:00:00Z', duree: 40 });
     await appelFlunter(base, { utilisateur: 'fu-Z', debut: '2026-12-08T09:01:00Z', duree: 40 });
     await appelFlunter(base, { utilisateur: 'fu-A', debut: '2026-12-08T09:02:00Z', duree: 40 });
     await appelFlunter(base, { utilisateur: 'fu-inconnu-de-la-table', debut: '2026-12-08T09:03:00Z', duree: 40 });
-    expect((await sortants()).map((s) => s.commercial_record_id)).toEqual([null, null, null, null]);
+    expect(await sortants()).toEqual([]);
   });
 
   it('exclut les appels entrants (C10), Flunter comme Aircall', async () => {
@@ -128,7 +128,7 @@ describe('appels_sortants : sources, rapprochement et appels sortants seulement'
     expect([s!.commercial_record_id, s!.cle_rattachement]).toEqual(['recCOMMERCIALB01', '601']);
   });
 
-  it('Aircall : ne rattache jamais au hasard — utilisateur sans email, inconnu, ancien commercial, absent de la table des utilisateurs, ou email partagé par deux actifs', async () => {
+  it('C25, Aircall : utilisateur sans email, inconnu, ancien commercial, absent de la table des utilisateurs, appel sans utilisateur, ou email partagé par deux actifs → appel ignoré', async () => {
     await utilisateurAircall(base, '602', null);
     await utilisateurAircall(base, '603', 'inconnu.adresse-factice');
     await appelAircall(base, { utilisateur: '602', debut: '2026-12-08T09:00:00Z', numero: 'h-1' });
@@ -136,17 +136,17 @@ describe('appels_sortants : sources, rapprochement et appels sortants seulement'
     await appelAircall(base, { utilisateur: '509', debut: '2026-12-08T09:02:00Z', numero: 'h-3' }); // ancien commercial
     await appelAircall(base, { utilisateur: '777', debut: '2026-12-08T09:03:00Z', numero: 'h-4' }); // jamais vu
     await appelAircall(base, { utilisateur: null, debut: '2026-12-08T09:04:00Z', numero: 'h-5' });
-    expect((await sortants()).map((s) => s.commercial_record_id)).toEqual([null, null, null, null, null]);
+    expect(await sortants()).toEqual([]);
     await base.query("update airtable_commerciaux set email = 'commercial.a.adresse-factice' where record_id = 'recCOMMERCIALB01'");
     await appelAircall(base, { utilisateur: '501', debut: '2026-12-08T09:05:00Z', numero: 'h-6' });
-    expect((await sortants()).at(-1)!.commercial_record_id).toBeNull();
+    expect(await sortants()).toEqual([]);
   });
 
   it('Aircall : un changement d’email dans la table Commerciaux s’applique sans recollecte', async () => {
     await appelAircall(base, { utilisateur: '501', debut: '2026-12-08T09:00:00Z' });
     expect((await sortants())[0]!.commercial_record_id).toBe('recCOMMERCIALA01');
     await base.query("update airtable_commerciaux set email = 'autre.adresse-factice' where record_id = 'recCOMMERCIALA01'");
-    expect((await sortants())[0]!.commercial_record_id).toBeNull();
+    expect(await sortants()).toEqual([]);
   });
 
   it('Aircall : durée de conversation = fin − décroché, 0 sans décroché', async () => {
@@ -156,7 +156,6 @@ describe('appels_sortants : sources, rapprochement et appels sortants seulement'
     expect((await sortants()).map((s) => [s.commercial_record_id, s.duree_conversation])).toEqual([
       ['recCOMMERCIALA01', '45.000'],
       ['recCOMMERCIALA01', '0.000'],
-      [null, '10.000'],
     ]);
   });
 
@@ -219,10 +218,12 @@ describe('dédoublonnage C3 : même commercial, même numéro haché, même minu
     expect(lignes.find((s) => s.id_source === second)?.doublon_de).toBe(premier);
   });
 
-  it('ne fusionne pas deux appels sans commercial', async () => {
-    await appelFlunter(base, { utilisateur: 'fu-X', debut: '2026-12-08T09:00:05Z', duree: 0, numero: 'h-1' });
-    await appelFlunter(base, { utilisateur: 'fu-X', debut: '2026-12-08T09:00:35Z', duree: 0, numero: 'h-1' });
-    expect((await sortants()).map((s) => s.doublon_de)).toEqual([null, null]);
+  it('C25 : historique HubSpot d’un propriétaire sans commercial actif (ou sans propriétaire) : ignoré, jamais fusionné', async () => {
+    await appelHubspotAircall(base, { proprietaire: '9000009', debut: '2026-12-08T09:00:05Z', dureeMs: 1000, numero: 'h-1' }); // ancien commercial
+    await appelHubspotAircall(base, { proprietaire: '8888888', debut: '2026-12-08T09:00:15Z', dureeMs: 1000, numero: 'h-1' });
+    await appelHubspotAircall(base, { proprietaire: null, debut: '2026-12-08T09:00:25Z', dureeMs: 1000, numero: 'h-1' });
+    await appelHubspotAircall(base, { proprietaire: '9000001', debut: '2026-12-08T09:00:35Z', dureeMs: 1000, numero: 'h-1' });
+    expect((await sortants()).map((s) => [s.commercial_record_id, s.doublon_de])).toEqual([['recCOMMERCIALA01', null]]);
   });
 
   it('compte les paires fusionnées par commercial (rapport du lot 3)', async () => {
@@ -308,7 +309,7 @@ describe('activite_jour : indicateurs de l’écran quotidien', () => {
     const lignes = await activite();
     expect(lignes.some((l) => l.commercial_record_id === 'recCOMMERCIALC01')).toBe(false);
     expect(ligne(lignes, 'equipe')?.nb_appels).toBe(1);
-    expect(ligne(lignes, 'non_rattache')?.nb_appels).toBe(0);
+    expect(lignes.some((l) => l.bloc === 'non_rattache')).toBe(false);
   });
 
   it('freelances dans leur bloc (C8), hors total de l’équipe', async () => {
@@ -319,13 +320,14 @@ describe('activite_jour : indicateurs de l’écran quotidien', () => {
     expect(ligne(lignes, 'equipe')?.nb_appels).toBe(0);
   });
 
-  it('non rattachés (utilisateur inconnu, hors dashboard, périmètre vide) : comptés à part, jamais dans l’équipe', async () => {
+  it('C25 : aucun bloc « non rattaché » ; utilisateur inconnu ignoré ; hors dashboard et périmètre vide jamais affichés ni dans l’équipe', async () => {
     await base.exec(`update airtable_commerciaux set perimetre = null where record_id = 'recCOMMERCIALB01'`);
     await appelFlunter(base, { utilisateur: 'fu-X', debut: '2026-12-08T09:00:00Z', duree: 40 });
     await appelFlunter(base, { utilisateur: 'fu-H', debut: '2026-12-08T09:01:00Z', duree: 40 });
     await appelFlunter(base, { utilisateur: 'fu-B', debut: '2026-12-08T09:02:00Z', duree: 40 });
     const lignes = await activite();
-    expect(ligne(lignes, 'non_rattache')?.nb_appels).toBe(3);
+    expect(lignes.some((l) => l.bloc === 'non_rattache')).toBe(false);
+    expect([...new Set(lignes.map((l) => l.bloc))]).toEqual(['equipe', 'freelances']);
     expect(ligne(lignes, 'equipe')?.nb_appels).toBe(0);
     expect(lignes.some((l) => l.commercial_record_id === 'recCOMMERCIALB01')).toBe(false);
   });
@@ -415,20 +417,10 @@ describe('devis_jour : devis envoyés et signés du jour', () => {
   });
 });
 
-describe('anomalies_appels : appels sans commercial, comptés et signalés', () => {
-  it('liste chaque clé de rattachement inconnue avec son nombre d’appels sur 30 jours', async () => {
-    await appelFlunter(base, { utilisateur: 'fu-X', debut: '2026-12-08T09:00:00Z', duree: 40 });
-    await appelFlunter(base, { utilisateur: 'fu-X', debut: '2026-12-08T09:10:00Z', duree: 40 });
-    await appelFlunter(base, { utilisateur: 'fu-X', debut: '2026-10-01T09:10:00Z', duree: 40 }); // hors 30 jours
-    await appelAircall(base, { utilisateur: '999', debut: '2026-12-08T09:20:00Z', conversation: 10 });
-    await appelFlunter(base, { utilisateur: 'fu-A', debut: '2026-12-08T09:30:00Z', duree: 40 });
-    const { rows } = await base.query<{ source: string; cle_rattachement: string; nb_appels: number }>(
-      `select source, cle_rattachement, nb_appels from anomalies_appels('2026-12-10T12:00:00Z') order by source`,
-    );
-    expect(rows).toEqual([
-      { source: 'aircall', cle_rattachement: '999', nb_appels: 1 },
-      { source: 'flunter', cle_rattachement: 'fu-X', nb_appels: 2 },
-    ]);
+describe('C25 : plus aucun signalement d’appels sans commercial', () => {
+  it('la fonction anomalies_appels n’existe plus', async () => {
+    const { rows } = await base.query<{ f: string | null }>(`select to_regprocedure('public.anomalies_appels(timestamptz)')::text as f`);
+    expect(rows[0]!.f).toBeNull();
   });
 });
 

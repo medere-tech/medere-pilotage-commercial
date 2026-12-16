@@ -38,9 +38,18 @@ describe('module de configuration des IDs Airtable', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('donne ses options à chaque champ select', () => {
+  // Seule exception : le select « Commercial » de la référence de recette « Appels commerciaux »,
+  // dont les options sont des emails (jamais dans le code) ; seul scripts/recette-appels.ts le lit,
+  // en comparant sa valeur en mémoire à l'email de la table Commerciaux (correctif 6 bis).
+  const SELECTS_SANS_OPTIONS = new Set(['Appels commerciaux.Commercial']);
+
+  it('donne ses options à chaque champ select (sauf le select d’emails de la référence de recette)', () => {
     for (const table of Object.values(CONFIG.tables)) {
       for (const champ of Object.values(table.champs)) {
+        if (SELECTS_SANS_OPTIONS.has(`${table.nom}.${champ.nom}`)) {
+          expect(champ.options, champ.nom).toBeUndefined();
+          continue;
+        }
         if (champ.type === 'singleSelect') expect(Object.keys(champ.options ?? {}).length, champ.nom).toBeGreaterThan(0);
       }
     }

@@ -1,4 +1,4 @@
-import type { AnomalieAppels, LigneActivite, LigneDevisJour } from '@/lib/ca/lecteur';
+import type { LigneActivite, LigneDevisJour } from '@/lib/ca/lecteur';
 import { formaterDuree, formaterEuros } from '@/lib/format/affichage';
 
 /*
@@ -70,18 +70,6 @@ export function TableauActivite(props: { id: string; titre: string; lignes: Lign
   );
 }
 
-/** Appels sans commercial ce jour-là : visibles, jamais rattachés au hasard. */
-export function ActiviteNonRattachee({ lignes }: { lignes: LigneActivite[] }) {
-  const l = lignes.find((x) => x.bloc === 'non_rattache' && x.ligne === 'total');
-  if (!l || l.nbAppels === 0) return null;
-  return (
-    <p className="alerte" role="status">
-      {l.nbAppels} appel{l.nbAppels > 1 ? 's' : ''} sortant{l.nbAppels > 1 ? 's' : ''} sans commercial ce jour-là (utilisateur Flunter ou Aircall non rapproché, ou
-      personne hors dashboard) : comptés à part, dans aucun total ci-dessus.
-    </p>
-  );
-}
-
 /** Devis du jour, par les blocs du CA ; la ligne de total vient de la base. */
 export function TableauDevis(props: { id: string; titre: string; lignes: LigneDevisJour[]; bloc: 'equipe' | 'freelances'; libelleTotal: string }) {
   const { id, titre, lignes, bloc, libelleTotal } = props;
@@ -130,29 +118,6 @@ export function TableauDevis(props: { id: string; titre: string; lignes: LigneDe
           </tfoot>
         )}
       </table>
-    </div>
-  );
-}
-
-const SOURCES_APPELS: Record<string, string> = {
-  flunter: 'Flunter (utilisateur dont l’email n’est pas celui d’un commercial actif)',
-  aircall: 'Aircall (utilisateur dont l’email n’est pas celui d’un commercial actif)',
-  aircall_hubspot: 'Historique Aircall de HubSpot (propriétaire absent du champ hubspot_id)',
-};
-
-/** Appels sortants sans commercial sur 30 jours, par clé technique : à corriger dans Airtable, table Commerciaux. */
-export function AnomaliesAppels({ anomalies }: { anomalies: AnomalieAppels[] }) {
-  if (anomalies.length === 0) return null;
-  return (
-    <div className="alerte" role="status">
-      <p>Appels sortants sans commercial sur les 30 derniers jours, à rapprocher dans Airtable, table Commerciaux :</p>
-      <ul>
-        {anomalies.map((a) => (
-          <li key={`${a.source}-${a.cleRattachement}`}>
-            {SOURCES_APPELS[a.source] ?? a.source}, identifiant {a.cleRattachement} : {a.nbAppels} appel{a.nbAppels > 1 ? 's' : ''}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

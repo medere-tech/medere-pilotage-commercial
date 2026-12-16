@@ -165,17 +165,19 @@ describe('collecte Flunter', () => {
     expect(await compte('flunter_calls')).toBe(40);
   });
 
-  it('un utilisateur Flunter sans commercial (email inconnu) est compté et signalé, jamais rattaché au hasard, sans son adresse', async () => {
+  it('C25 : appels d’un utilisateur Flunter sans commercial actif (email inconnu) ni stockés ni signalés ; son adresse non plus', async () => {
     const api = new FlunterFactice();
     api.definir([
       ...appelsDuMatin(2),
       appelFlunterFactice({ uuid: 'flu-inconnu-1', debut: '2026-12-10T07:30:00+00:00', utilisateur: { uuid: 'flu-user-x', email: 'inconnu.adresse-factice' } }),
       appelFlunterFactice({ uuid: 'flu-inconnu-2', debut: '2026-12-10T07:31:00+00:00', utilisateur: { uuid: 'flu-user-x', email: 'inconnu.adresse-factice' } }),
     ]);
-    await flunter(api, MATIN);
-    const avertissement = (await executions()).at(-1)!.avertissement!;
-    expect(avertissement).toBe('flunter : 1 utilisateur sans correspondance dans la table Commerciaux, 2 appels sortants non rattachés sur 30 jours');
-    expect(avertissement).not.toMatch(/adresse-factice/i);
+    expect(await flunter(api, MATIN)).toMatchObject({ statut: 'succes', lignes: 2, avertissement: null });
+    expect((await executions()).at(-1)!.avertissement).toBeNull();
+    const { rows: appels } = await base.query<{ uuid: string }>('select uuid from flunter_calls order by uuid');
+    expect(appels.map((r) => r.uuid)).toEqual(['flu-0', 'flu-1']);
+    const { rows: utilisateurs } = await base.query<{ uuid: string }>('select uuid from flunter_utilisateurs');
+    expect(utilisateurs).toEqual([{ uuid: 'flu-user-a' }]);
   });
 
   it('verrou : une exécution Flunter déjà en cours fait refuser la seconde, sans aucune requête à la source', async () => {
@@ -259,12 +261,128 @@ describe('collecte Aircall', () => {
     expect(api.requetes.length).toBeGreaterThanOrEqual(183);
   });
 
-  it('un utilisateur Aircall sans commercial (email inconnu) est compté et signalé, jamais rattaché au hasard, sans son adresse', async () => {
+  it('C25 : appels d’un utilisateur Aircall sans commercial actif, ou sans utilisateur, ni stockés ni signalés', async () => {
     const api = new AircallFactice();
-    api.definir([appelAircallFactice({ id: 1, debut: T('2026-12-10T07:00:00Z'), utilisateur: 999, email: 'inconnu.adresse-factice' })]);
+    api.definir([
+      appelAircallFactice({ id: 1, debut: T('2026-12-10T07:00:00Z'), utilisateur: 999, email: 'inconnu.adresse-factice' }),
+      appelAircallFactice({ id: 2, debut: T('2026-12-10T07:01:00Z'), utilisateur: null }),
+      appelAircallFactice({ id: 3, debut: T('2026-12-10T07:02:00Z'), utilisateur: 509, email: 'ancien.z.adresse-factice' }),
+      appelAircallFactice({ id: 4, debut: T('2026-12-10T07:03:00Z') }),
+    ]);
+    expect(await aircall(api, MATIN)).toMatchObject({ statut: 'succes', lignes: 1, avertissement: null });
+    const { rows: appels } = await base.query<{ call_id: string }>('select call_id from aircall_calls');
+    expect(appels).toEqual([{ call_id: '4' }]);
+    const { rows: utilisateurs } = await base.query<{ aircall_user_id: string }>('select aircall_user_id from aircall_utilisateurs');
+    expect(utilisateurs).toEqual([{ aircall_user_id: '501' }]);
+  });
+
+  it('C25 : une personne ajoutée ensuite à la table Commerciaux : ses appels arrivent à la collecte suivante', async () => {
+    const api = new AircallFactice();
+    api.definir([appelAircallFactice({ id: 7, debut: T('2026-12-10T08:30:00Z'), utilisateur: 777, email: 'nouvelle.n.adresse-factice' })]);
     await aircall(api, MATIN);
-    const avertissement = (await executions()).at(-1)!.avertissement;
-    expect(avertissement).toBe('aircall : 1 utilisateur sans correspondance dans la table Commerciaux, 1 appels sortants non rattachés sur 30 jours');
-    expect(avertissement).not.toMatch(/adresse-factice/i);
+    expect(await compte('aircall_calls')).toBe(0);
+    await base.exec(`insert into airtable_commerciaux (record_id, hubspot_name, statut, perimetre, email) values ('recNOUVELLEN0001', 'Nouvelle N', 'actif', 'equipe', 'nouvelle.n.adresse-factice')`);
+    await aircall(api, MATIN_PLUS_1H);
+    expect(await compte('aircall_calls')).toBe(1);
+  });
+});
+
+describe('reprise manuelle : type déclaré, battement de cœur, collecte horaire reportée (correctif 6 bis)', () => {
+  const T = (iso: string) => Date.parse(iso) / 1000;
+
+  it('reprise de 40 minutes simulées : bat tant qu’elle lit ; la collecte horaire lancée pendant est reportée (motif, aucune requête) ; la reprise réussit', async () => {
+    const api = new AircallFactice();
+    api.definir([appelAircallFactice({ id: 1, debut: T('2026-12-10T07:00:00Z') })]);
+    let instant = Date.parse('2026-12-10T09:44:00Z');
+    const horloge = () => new Date(instant);
+    let horaire: Awaited<ReturnType<typeof executerCollecteAircall>> | null = null;
+    const apiHoraire = new AircallFactice();
+    let requetes = 0;
+    const fetchReprise = async (url: URL, init?: RequestInit) => {
+      instant += 60_000; // une minute par requête : 40 requêtes = 40 minutes
+      requetes += 1;
+      if (requetes === 20) {
+        const horlogeHoraire = () => new Date(instant);
+        horaire = await executerCollecteAircall({
+          depotCollectes: creerDepotCollectesPglite(base, horlogeHoraire),
+          creerDepot: () => creerDepotAppelsPglite(base, horlogeHoraire),
+          env: ENV_AIRCALL,
+          fetch: apiHoraire.fetch,
+          attendre: async () => {},
+          maintenant: horlogeHoraire,
+        });
+      }
+      return api.fetch(url, init);
+    };
+    const resultat = await executerCollecteAircall({
+      depotCollectes: creerDepotCollectesPglite(base, horloge),
+      creerDepot: () => creerDepotAppelsPglite(base, horloge),
+      env: ENV_AIRCALL,
+      fetch: fetchReprise,
+      attendre: async () => {},
+      maintenant: horloge,
+      repriseJours: 40,
+    });
+    expect(requetes).toBeGreaterThanOrEqual(40);
+    expect(resultat).toMatchObject({ statut: 'succes', mode: 'complete', lignes: 1 });
+    expect(horaire).toMatchObject({ statut: 'reportee' });
+    expect((horaire as unknown as { message: string }).message).toMatch(/^collecte horaire reportée : reprise manuelle en cours \(exécution \d+, dernier signe de vie à \d\d:\d\d, heure de Paris\)$/);
+    expect(apiHoraire.requetes).toEqual([]);
+    const { rows } = await base.query<{ type_execution: string; status: string; dernier_battement: Date | null }>(
+      'select type_execution, status, dernier_battement from collect_runs order by id',
+    );
+    expect(rows.map((r) => [r.type_execution, r.status])).toEqual([['reprise', 'succes'], ['horaire', 'reportee']]);
+    expect(rows[0]!.dernier_battement!.getTime()).toBeGreaterThan(Date.parse('2026-12-10T10:20:00Z'));
+  });
+
+  it('collecte horaire : type « horaire », aucun battement, même lente (le délai de 15 min reste son garde-fou)', async () => {
+    const api = new AircallFactice();
+    api.definir([appelAircallFactice({ id: 1, debut: T('2026-12-10T07:00:00Z') })]);
+    let instant = Date.parse('2026-12-10T09:00:00Z');
+    const horloge = () => new Date(instant);
+    const resultat = await executerCollecteAircall({
+      depotCollectes: creerDepotCollectesPglite(base, horloge),
+      creerDepot: () => creerDepotAppelsPglite(base, horloge),
+      env: ENV_AIRCALL,
+      fetch: async (url: URL, init?: RequestInit) => {
+        instant += 3 * 60_000; // trois minutes par requête : plusieurs fois BATTEMENT_MS
+        return api.fetch(url, init);
+      },
+      attendre: async () => {},
+      maintenant: horloge,
+    });
+    expect(resultat).toMatchObject({ statut: 'succes' });
+    expect(instant - Date.parse('2026-12-10T09:00:00Z')).toBeGreaterThan(60_000);
+    const { rows } = await base.query<{ type_execution: string; dernier_battement: Date | null }>('select type_execution, dernier_battement from collect_runs');
+    expect(rows).toEqual([{ type_execution: 'horaire', dernier_battement: null }]);
+  });
+
+  it('reprise close entre-temps (sans signe de vie) : le battement suivant échoue, la reprise s’arrête en erreur, sans écrire', async () => {
+    const api = new AircallFactice();
+    api.definir([appelAircallFactice({ id: 1, debut: T('2026-12-10T07:00:00Z') })]);
+    let instant = Date.parse('2026-12-10T09:44:00Z');
+    const horloge = () => new Date(instant);
+    let requetes = 0;
+    const fetchFige = async (url: URL, init?: RequestInit) => {
+      requetes += 1;
+      if (requetes === 2) {
+        // La reprise est restée muette 16 minutes : une collecte horaire la déclare bloquée.
+        await base.query(`select liberer_collectes_bloquees('aircall', $1::timestamptz)`, [new Date(instant + 16 * 60_000).toISOString()]);
+        instant += 17 * 60_000;
+      }
+      return api.fetch(url, init);
+    };
+    await expect(
+      executerCollecteAircall({
+        depotCollectes: creerDepotCollectesPglite(base, horloge),
+        creerDepot: () => creerDepotAppelsPglite(base, horloge),
+        env: ENV_AIRCALL,
+        fetch: fetchFige,
+        attendre: async () => {},
+        maintenant: horloge,
+        repriseJours: 3,
+      }),
+    ).rejects.toThrow(/battement refusé/);
+    expect(await compte('aircall_calls')).toBe(0);
   });
 });

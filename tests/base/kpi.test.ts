@@ -330,8 +330,14 @@ async function nonAppeles(maintenant = MAINTENANT): Promise<Ligne[]> {
 describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
   beforeEach(async () => {
     await reglerRegleReinscription(base, 'ok', 2025);
+    // C25 : seuls les appels d'un utilisateur rattaché à un commercial actif comptent.
+    // Utilisateurs factices de « Commercial A » (email et hubspot_id inventés).
+    await base.exec(`
+      update airtable_commerciaux set email = 'commercial.a.adresse-factice', hubspot_id = '9000001' where record_id = 'recCOMMERCIALA01';
+      insert into aircall_utilisateurs (aircall_user_id, email) values ('ac-a', 'commercial.a.adresse-factice');
+      insert into flunter_utilisateurs (uuid, email) values ('fl-u', 'commercial.a.adresse-factice');`);
     // Couverture de départ : Aircall et Flunter en base depuis 200 jours.
-    await appelAircall(base, { utilisateur: null, debut: ilYa(200), numero: 'h-autre-1' });
+    await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(200), numero: 'h-autre-1' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: ilYa(200), duree: 10, numero: 'h-autre-2' });
   });
 
@@ -346,10 +352,10 @@ describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
     await client(base, { id: 'recCLIENTKPI0008', total2025: '0.00', proprietaire: 'Commercial B', telephone: 'h-8' }); // pas client 2025
     await client(base, { id: 'recCLIENTKPI0009', total2025: '100.00', proprietaire: 'Inconnu Total', telephone: 'h-9' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: ilYa(10), duree: 40, numero: 'h-1' });
-    await appelAircall(base, { utilisateur: '501', debut: ilYa(70), numero: 'h-2' });
+    await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(70), numero: 'h-2' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: ilYa(3), duree: 40, numero: 'h-4', entrant: true });
-    await appelAircall(base, { utilisateur: null, debut: ilYa(2), numero: 'h-7', direction: 'inbound' });
-    await appelAircall(base, { utilisateur: null, debut: ilYa(1), numero: 'h-8' });
+    await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(2), numero: 'h-7', direction: 'inbound' });
+    await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(1), numero: 'h-8' });
 
     const lignes = await nonAppeles();
     expect(lignes[0]).toMatchObject({ disponible: true, seuil_jours: 60, depuis: '2026-10-16', couverture_complete: true });
@@ -367,7 +373,7 @@ describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
     // 15/10 22:30 UTC = 16/10 00:30 à Paris (UTC + 2 avant le 25/10) : 60 jours avant le 15/12.
     await appelFlunter(base, { utilisateur: 'fl-u', debut: ilYa(61, '22:30:00'), duree: 40, numero: 'h-10' });
     // 14/10 22:30 UTC = 15/10 00:30 à Paris : 61 jours.
-    await appelAircall(base, { utilisateur: null, debut: ilYa(62, '22:30:00'), numero: 'h-11' });
+    await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(62, '22:30:00'), numero: 'h-11' });
     expect(ligneDe(await nonAppeles(), `commercial:${A}`)).toMatchObject({ nb_appeles: 1, nb_non_appeles: 1 });
     await base.query(`update reglages set valeur = 61 where cle = 'seuil_clients_non_appeles_jours'`);
     expect(ligneDe(await nonAppeles(), `commercial:${A}`)).toMatchObject({ nb_appeles: 2, nb_non_appeles: 0 });
@@ -375,11 +381,11 @@ describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
 
   it('historique Aircall repris de HubSpot : compté avant le premier appel de l’API Aircall, ignoré après (une seule lecture par appel)', async () => {
     await base.exec('delete from aircall_calls;');
-    await appelAircall(base, { utilisateur: null, debut: ilYa(30), numero: 'h-autre-1' });
+    await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(30), numero: 'h-autre-1' });
     await client(base, { id: 'recCLIENTKPI0012', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-12' });
     await client(base, { id: 'recCLIENTKPI0013', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-13' });
-    await appelHubspotAircall(base, { proprietaire: null, debut: ilYa(40), dureeMs: 40_000, numero: 'h-12' });
-    await appelHubspotAircall(base, { proprietaire: null, debut: ilYa(20), dureeMs: 40_000, numero: 'h-13' });
+    await appelHubspotAircall(base, { proprietaire: '9000001', debut: ilYa(40), dureeMs: 40_000, numero: 'h-12' });
+    await appelHubspotAircall(base, { proprietaire: '9000001', debut: ilYa(20), dureeMs: 40_000, numero: 'h-13' });
     const lignes = await nonAppeles();
     expect(ligneDe(lignes, `commercial:${A}`)).toMatchObject({ nb_appeles: 1, nb_jamais_appeles: 1 });
     expect(lignes[0]).toMatchObject({ aircall_depuis: '2026-11-05' });
@@ -387,14 +393,14 @@ describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
 
   it('couverture incomplète : la période de N jours commence avant le plus ancien appel d’une source ; « jamais appelés » non fiables', async () => {
     await base.exec('delete from aircall_calls; delete from flunter_calls;');
-    await appelAircall(base, { utilisateur: null, debut: ilYa(20), numero: 'h-x' });
+    await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(20), numero: 'h-x' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: ilYa(200), duree: 10, numero: 'h-y' });
     const incomplete = await nonAppeles();
     expect(incomplete[0]).toMatchObject({
       couverture_complete: false, aircall_depuis: '2026-11-25', flunter_depuis: '2026-05-29', couverture_depuis: '2026-11-25', source_limitante: 'aircall',
     });
 
-    await appelAircall(base, { utilisateur: null, debut: ilYa(100), numero: 'h-x' });
+    await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(100), numero: 'h-x' });
     expect((await nonAppeles())[0]).toMatchObject({ couverture_complete: true, aircall_depuis: '2026-09-06', couverture_depuis: '2026-09-06', source_limitante: 'aircall' });
   });
 

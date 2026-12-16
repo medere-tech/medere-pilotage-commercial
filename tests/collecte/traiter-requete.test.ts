@@ -136,6 +136,18 @@ describe('traiterRequeteCollecte : exécuteur par source (lot 2)', () => {
     });
   });
 
+  it('rend telle quelle (200) une collecte « reportée » pendant une reprise manuelle : ni panne ni conflit (correctif 6 bis)', async () => {
+    const message = 'collecte horaire reportée : reprise manuelle en cours (exécution 469, dernier signe de vie à 10:59, heure de Paris)';
+    const reponse = await traiterRequeteCollecte({
+      authorization: AUTORISE,
+      source: 'aircall',
+      cronSecret: SECRET,
+      creerDepot: () => new DepotMemoire(),
+      executeurs: { aircall: async () => ({ statut: 'reportee' as const, executionId: 471, message }) },
+    });
+    expect(reponse).toEqual({ status: 200, body: { source: 'aircall', statut: 'reportee', executionId: 471, message } });
+  });
+
   it('n’appelle aucun exécuteur pour un appel refusé', async () => {
     const airtable = vi.fn();
     const reponse = await traiterRequeteCollecte({ authorization: 'Bearer faux', source: 'airtable', cronSecret: SECRET, creerDepot: () => new DepotMemoire(), executeurs: { airtable } });

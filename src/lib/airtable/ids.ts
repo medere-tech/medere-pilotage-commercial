@@ -387,6 +387,11 @@ export const AIRTABLE = {
           "id": "fldq29EGgCStwdX8M",
           "nom": "is_answered",
           "type": "formula"
+        },
+        "commercial": {
+          "id": "fldr6jA8PocXS8AFE",
+          "nom": "Commercial",
+          "type": "singleSelect"
         }
       }
     }

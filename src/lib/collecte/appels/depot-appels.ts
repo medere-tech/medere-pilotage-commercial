@@ -5,7 +5,8 @@ import type { LigneHubspotAircall } from './hubspot-aircall';
 /** Sources d'appels collectées chaque heure (lot 3). */
 export type SourceAppels = 'flunter' | 'aircall';
 
-export type AnomalieAppels = { source: string; cle_rattachement: string; nb_appels: number };
+/** Utilisateur Aircall ou Flunter lu par la collecte : clé technique et email (jamais affiché). */
+export type UtilisateurAppels = { cle: string; email: string | null };
 
 /**
  * Lectures et écritures de la collecte des appels dans la base du projet (seule
@@ -27,6 +28,11 @@ export interface DepotAppels {
   basculeAircall(): Promise<Date | null>;
   /** Upsert de l'historique Aircall repris de HubSpot (D2), par identifiant d'appel HubSpot. */
   enregistrerHubspotAircall(appels: readonly LigneHubspotAircall[]): Promise<void>;
-  /** Appels sortants sans commercial sur 30 jours (fonction SQL `anomalies_appels`). */
-  anomalies(): Promise<AnomalieAppels[]>;
+  /**
+   * C25 : clés des seuls utilisateurs rattachés à un commercial actif (fonction SQL
+   * `utilisateurs_rattachables`, ADR-005). Les autres ne sont jamais stockés.
+   */
+  utilisateursRattachables(utilisateurs: readonly UtilisateurAppels[]): Promise<Set<string>>;
+  /** C25, historique HubSpot : propriétaires rattachés à un commercial actif (fonction SQL `proprietaires_rattachables`). */
+  proprietairesRattachables(proprietaires: readonly string[]): Promise<Set<string>>;
 }

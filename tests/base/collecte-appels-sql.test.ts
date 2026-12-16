@@ -94,14 +94,14 @@ describe('verrou : deux collectes de la même source ne tournent jamais en même
     await expect(ouvrir('flunter', '2026-12-08T11:00:00Z')).resolves.toBeGreaterThan(id);
   });
 
-  it('une exécution restée « en cours » plus de 15 minutes (route coupée) est close en échec, puis la nouvelle démarre', async () => {
+  it('une exécution sans signe de vie depuis plus de 15 minutes (route coupée) est close en échec, puis la nouvelle démarre', async () => {
     const bloquee = await ouvrir('flunter', '2026-12-08T10:00:00Z');
     await expect(ouvrir('flunter', '2026-12-08T10:15:00Z')).rejects.toThrow(/déjà en cours/);
     const nouvelle = await ouvrir('flunter', '2026-12-08T10:15:01Z');
     expect(nouvelle).toBeGreaterThan(bloquee);
     expect(await execution(bloquee)).toMatchObject({
       status: 'echec',
-      error_message: 'exécution abandonnée : toujours en cours 15 minutes après son début (route interrompue avant sa clôture)',
+      error_message: 'exécution abandonnée : aucun signe de vie (début ou battement) depuis plus de 15 minutes, interrompue avant sa clôture',
     });
   });
 
