@@ -67,7 +67,12 @@ describe('lecteur de la vue détaillée (lot 6)', () => {
 
   it('clients non appelés : couverture par source en jours, et comptes', async () => {
     await reglerRegleReinscription(base, 'ok', 2025);
-    await appelAircall(base, { utilisateur: null, debut: '2026-11-25T10:00:00Z', numero: 'h-x' });
+    // C25 : seuls les appels d'utilisateurs rattachés à un commercial actif comptent, y compris pour la couverture.
+    await base.exec(`
+      update airtable_commerciaux set email = 'commercial.a.adresse-factice' where record_id = '${A}';
+      insert into aircall_utilisateurs (aircall_user_id, email) values ('ac-a', 'commercial.a.adresse-factice');
+      insert into flunter_utilisateurs (uuid, email) values ('fl-u', 'commercial.a.adresse-factice');`);
+    await appelAircall(base, { utilisateur: 'ac-a', debut: '2026-11-25T10:00:00Z', numero: 'h-x' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: '2026-06-11T10:00:00Z', duree: 10, numero: 'h-y' });
     await client(base, { id: 'recCLIENTKPI0001', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-1' });
     const r = await lecteur().clientsNonAppeles(new Date('2026-12-15T10:00:00Z'));

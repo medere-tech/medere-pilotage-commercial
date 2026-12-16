@@ -24,6 +24,12 @@ d'aucune de ces données en clair : il compte des appels, des durées et des con
   `callDuration`, `createdAt` (UTC) et l'utilisateur (`uuid` ; email pour le rattachement,
   table `flunter_utilisateurs`) sont gardés.
 - Les tables brutes ne gardent que les champs nécessaires aux indicateurs, listés dans la migration.
+- **Minimisation des appels (C25, décision de Déthié du 16/12/2026)** : seuls sont stockés les
+  appels d'un utilisateur Aircall ou Flunter rattaché à un commercial **actif** de la table
+  Commerciaux (email, ADR-005), et l'historique Aircall de HubSpot d'un propriétaire rattaché par
+  `hubspot_id`. Les appels des autres utilisateurs (standard, support, anciens commerciaux, lignes
+  partagées) et les appels sans utilisateur ne sont ni stockés, ni comptés, ni signalés ; leur
+  email non plus. Ceux déjà en base ont été supprimés par la migration du correctif 6 bis.
 - Données de CA : montant, date, commercial, format, spécialité. Pas le nom du client.
 
 ## Conséquences
@@ -35,5 +41,10 @@ d'aucune de ces données en clair : il compte des appels, des durées et des con
   `docs/mise-en-service.md` (« Rotation de PHONE_HASH_SECRET »). Les anciens hachages sont effacés
   avant la relecture plutôt que mélangés aux nouveaux (fail-closed : un contact unique manquant
   plutôt qu'un même contact compté deux fois).
+- Une personne ajoutée plus tard à la table Commerciaux n'a pas d'historique d'appels en base : ses
+  appels arrivent à la collecte suivante, son historique se recharge par la reprise manuelle
+  (`docs/mise-en-service.md`, « Reprises manuelles »). Une personne qui quitte l'équipe (statut
+  « Plus actif ») garde ses appels déjà stockés, exclus de tous les indicateurs ; leur suppression
+  n'est pas automatique (durée de conservation ci-dessous).
 - La durée de conservation des données collectées est **à fixer** (point RGPD signalé, comme sur le
   projet des questionnaires).

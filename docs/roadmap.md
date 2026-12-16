@@ -189,6 +189,13 @@ Les trois réglages sont en base et affichés ; leur modification dans l'interfa
   08/12/2026, mais la règle de calcul n'est pas écrite (Q30). Aucun calcul sur Flunter seul.
 - **Part du CA issue du Direct DPC attribué** : en attente de Laura (Q29, deux lectures possibles).
 
+**Correctif 6 bis (préparé le 16/12/2026)** : appels d'un utilisateur sans commercial actif ignorés
+partout, plus stockés et supprimés de la base (C25, ADR-006) ; plus de bloc « non rattaché » ni
+d'avertissement pour les appels ; verrou des collectes par signe de vie : une reprise manuelle
+déclare son type et bat, la collecte horaire lancée pendant elle est « reportée » au lieu de la clore
+(défaut de l'exécution 469, ADR-003 amendée) ; recette Aircall du lot 3 dans les deux sens, durées
+comprises.
+
 ## Lot 7 — Accès restreint (ADR-004)
 
 **But** : que plus personne d'autre que les personnes autorisées ne voie le dashboard. Repris du lot 1

@@ -143,7 +143,7 @@ export type EtatSource = {
 
 /** Une ligne d'activite_jour (migration du lot 3) : chaque valeur vient de la base, telle quelle. */
 export type LigneActivite = {
-  bloc: 'equipe' | 'freelances' | 'non_rattache';
+  bloc: 'equipe' | 'freelances';
   ligne: 'commercial' | 'total';
   commercialRecordId: string | null;
   nom: string | null;
@@ -168,8 +168,6 @@ export type LigneDevisJour = {
   devisSignes: number;
   montantSignes: string;
 };
-
-export type AnomalieAppels = { source: string; cleRattachement: string; nbAppels: number };
 
 export type AnomalieCommercial = { nom: string | null; motif: string };
 
@@ -480,12 +478,6 @@ export function creerLecteurTableauDeBord(rpc: AppelRpc) {
           }),
         ),
       };
-    },
-
-    /** Appels sortants sans commercial sur 30 jours (fonction SQL anomalies_appels) ; null : maintenant, heure de la base. */
-    async anomaliesAppels(maintenant: Date | null = null): Promise<AnomalieAppels[]> {
-      const lignes = await appeler('anomalies_appels', maintenant ? { p_maintenant: maintenant.toISOString() } : {});
-      return lignes.map((l) => ({ source: String(l.source), cleRattachement: String(l.cle_rattachement), nbAppels: Number(l.nb_appels) }));
     },
 
     async anomalies(): Promise<AnomalieCommercial[]> {

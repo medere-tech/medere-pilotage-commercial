@@ -14,7 +14,11 @@
  * en mode « complete » sur --jours jours ; écrit dans la base Supabase du projet, et
  * seulement là. Lecture seule sur la source. Idempotente (upsert par identifiant de
  * la source). Le verrou de collecte empêche de la lancer pendant une collecte horaire
- * de la même source. N'affiche que des comptes, jamais un nom ni un numéro.
+ * de la même source. Type « reprise » (correctif 6 bis) : elle bat tant qu'elle lit, et
+ * la collecte horaire lancée pendant elle est « reportée », sans la clore. Ne stocke que
+ * les appels des utilisateurs rattachés à un commercial actif (C25) : à relancer après
+ * l'ajout d'une personne à la table Commerciaux pour charger son historique.
+ * N'affiche que des comptes, jamais un nom ni un numéro.
  */
 import { createClient } from '@supabase/supabase-js';
 
@@ -49,7 +53,7 @@ const resultat = await executer({
   env: process.env,
   repriseJours: jours,
 });
-if (resultat.statut === 'non_configuree') {
+if (resultat.statut !== 'succes') {
   console.log(resultat.message);
   process.exitCode = 1;
 } else {

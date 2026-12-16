@@ -154,7 +154,7 @@ function message(erreur: unknown): string {
 /** La reprise, journalisée dans `collect_runs` sous la source « hubspot », mode « complete ». */
 export async function executerRepriseHubspotAircall(entree: {
   depotCollectes: DepotCollectes;
-  depot: Pick<DepotAppels, 'basculeAircall' | 'enregistrerHubspotAircall'>;
+  depot: Pick<DepotAppels, 'basculeAircall' | 'enregistrerHubspotAircall' | 'proprietairesRattachables'>;
   jeton: string;
   secretHachage: string;
   depuis: Date;
@@ -177,7 +177,12 @@ export async function executerRepriseHubspotAircall(entree: {
   try {
     const hacher = creerHacheurNumeros(entree.secretHachage);
     etape = 'lecture des appels';
-    const lignes = await lireAppelsHubspotAircall({ jeton: entree.jeton, depuis: entree.depuis, avant: bascule, hacher, fetch: entree.fetch, attendre: entree.attendre });
+    const lues = await lireAppelsHubspotAircall({ jeton: entree.jeton, depuis: entree.depuis, avant: bascule, hacher, fetch: entree.fetch, attendre: entree.attendre });
+    // C25 : seuls les appels d'un propriétaire rattaché à un commercial actif sont stockés.
+    etape = 'tri des propriétaires rattachés (C25)';
+    const proprietaires = [...new Set(lues.map((l) => l.hubspot_owner_id).filter((p): p is string => p !== null))];
+    const rattaches = await entree.depot.proprietairesRattachables(proprietaires);
+    const lignes = lues.filter((l) => l.hubspot_owner_id !== null && rattaches.has(l.hubspot_owner_id));
     etape = 'enregistrement des appels';
     await entree.depot.enregistrerHubspotAircall(lignes);
     etape = 'clôture';

@@ -380,6 +380,20 @@ Chaque reprise écrit dans la base Supabase du projet seulement, lit sa source e
 journalisée dans `collect_runs` et peut être relancée sans créer de doublon. Le verrou refuse une
 reprise pendant une collecte horaire de la même source : relancer après la minute 0.
 
+Une reprise se déclare « reprise » et envoie un signe de vie au moins chaque minute tant qu'elle
+lit (correctif 6 bis). Pendant ce temps, la collecte horaire de la même source ne la clôt pas :
+elle s'inscrit « reportée » au journal, avec le motif « collecte horaire reportée : reprise
+manuelle en cours (exécution N, dernier signe de vie à HH:MM, heure de Paris) », et reprend à
+l'heure suivante. Une reprise **sans signe de vie depuis plus de 15 minutes** (poste éteint,
+réseau coupé) est close en échec par la collecte horaire suivante ; il suffit de la relancer.
+
+**Nouvelle personne dans la table Commerciaux (C25).** Seuls les appels des utilisateurs Aircall et
+Flunter rattachés à un commercial actif sont stockés. Quand une personne est ajoutée (ou que son
+email est corrigé) dans la table Commerciaux, ses appels arrivent à la collecte horaire suivante,
+mais son historique n'est pas en base. Pour le charger, après la collecte Airtable qui a lu la
+nouvelle ligne (minute 0 de l'heure suivante), relancer les deux reprises ci-dessous : elles ne
+créent aucun doublon pour les autres.
+
 Historique Flunter (accessible par l'API depuis le 11/06/2026 ; augmenter `--jours` avec le temps) :
 
 ```powershell

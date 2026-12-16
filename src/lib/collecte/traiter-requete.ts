@@ -13,6 +13,8 @@ export type Executeur = (
 ) => Promise<
   | { statut: 'succes'; executionId: number; mode: ModeCollecte; lignes: number; avertissement: string | null }
   | { statut: 'non_configuree'; executionId: number; message: string }
+  /** Collecte horaire lancée pendant une reprise manuelle vivante (correctif 6 bis) : motif au journal. */
+  | { statut: 'reportee'; executionId: number; message: string }
 >;
 
 function message(erreur: unknown): string {

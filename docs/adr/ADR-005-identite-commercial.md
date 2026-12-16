@@ -23,9 +23,8 @@ aux lignes réellement utilisées.
   - Flunter (amendement du 10/12/2026 : lu par son API, ADR-001) → email de l'utilisateur Flunter
     de l'appel, comparé **sans tenir compte de la casse** ni des espaces en trop à l'email de la
     ligne Commerciaux, lu dans Airtable à l'exécution. Aucune adresse dans le dépôt. Un utilisateur
-    Flunter sans correspondance n'est jamais rattaché au hasard : ses appels sont comptés « non
-    rattachés » et l'anomalie (nombre d'utilisateurs, nombre d'appels sur 30 jours) est affichée à
-    l'écran et inscrite dans l'avertissement de la collecte.
+    Flunter sans correspondance n'est jamais rattaché au hasard : ses appels sont ignorés
+    (amendement du 16/12/2026, C25 : ni stockés, ni comptés, ni signalés ; ADR-006).
   - Aircall (amendement du 10/12/2026, Q16 close, décision de Déthié) → email de l'utilisateur
     Aircall de l'appel, **exactement comme Flunter** : comparé sans tenir compte de la casse ni des
     espaces en trop à l'email de la ligne Commerciaux, lu dans Airtable à l'exécution. L'API Aircall
@@ -33,8 +32,9 @@ aux lignes réellement utilisées.
     documentation officielle, objet Call ; l'exemple de « List all Calls » contient `email`) ;
     `user` peut être nul (appel entrant manqué). **Aucun champ Airtable à créer** : le champ
     « aircall_user_id » prévu au lot 0 est abandonné. Un utilisateur Aircall sans correspondance
-    est compté et signalé, jamais rattaché au hasard. L'identifiant Aircall de l'utilisateur ne
-    sert que de clé technique (table `aircall_utilisateurs`, anomalies affichées sans email).
+    n'est jamais rattaché au hasard : ses appels, et les appels sans utilisateur, sont ignorés (C25).
+    L'identifiant Aircall de l'utilisateur ne sert que de clé technique (table `aircall_utilisateurs`,
+    qui ne garde que les utilisateurs rattachés).
   - Historique Aircall repris de HubSpot (reprise unique) → `hubspot_owner_id` de l'appel, comparé
     au « hubspot_id » de la ligne Commerciaux.
 - Le périmètre de chaque personne (Équipe, Équipe — CA seulement, Freelance, Hors dashboard) est un

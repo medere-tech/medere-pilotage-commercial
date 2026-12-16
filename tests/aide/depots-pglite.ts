@@ -4,9 +4,10 @@ import type { DepotAirtable, TableBrute } from '../../src/lib/collecte/airtable/
 import type { RegleLiensClients } from '../../src/lib/collecte/airtable/regle-liens-clients.ts';
 import type { RegleReinscription } from '../../src/lib/collecte/airtable/regle-reinscription.ts';
 import type { LigneAircall, UtilisateurAircall } from '../../src/lib/collecte/appels/aircall.ts';
-import type { AnomalieAppels, DepotAppels, SourceAppels } from '../../src/lib/collecte/appels/depot-appels.ts';
+import type { DepotAppels, SourceAppels } from '../../src/lib/collecte/appels/depot-appels.ts';
 import type { LigneFlunter, UtilisateurFlunter } from '../../src/lib/collecte/appels/flunter.ts';
-import type { DepotCollectes, IssueCollecte, ModeCollecte } from '../../src/lib/collecte/depot.ts';
+import type { DepotCollectes, IssueCollecte, ModeCollecte, TypeExecution } from '../../src/lib/collecte/depot.ts';
+import { lireOuverture } from '../../src/lib/collecte/depot-collectes-client.ts';
 import type { SourceJournal } from '../../src/lib/collecte/sources.ts';
 
 /*
@@ -29,6 +30,18 @@ export function creerDepotCollectesPglite(base: PGlite, maintenant: () => Date):
         maintenant().toISOString(),
       ]);
       return rows[0]!.id;
+    },
+    async ouvrirOuReporter(source: SourceJournal, mode: ModeCollecte, type: TypeExecution) {
+      const { rows } = await base.query('select execution_id, reportee, motif from ouvrir_ou_reporter_collecte($1, $2, $3, $4::timestamptz)', [
+        source,
+        mode,
+        type,
+        maintenant().toISOString(),
+      ]);
+      return lireOuverture(rows, source);
+    },
+    async battre(id: number) {
+      await base.query('select battre_collecte($1, $2::timestamptz)', [id, maintenant().toISOString()]);
     },
     async terminerExecution(id: number, issue: IssueCollecte) {
       await base.query('select terminer_collecte($1, $2, $3, $4, $5, $6::timestamptz)', [
@@ -159,9 +172,13 @@ export function creerDepotAppelsPglite(base: PGlite, maintenant: () => Date): De
     async enregistrerHubspotAircall(appels) {
       await upsert(base, 'hubspot_aircall_calls', 'hubspot_call_id', ['hubspot_call_id', 'hubspot_owner_id', 'source_detail', 'direction', 'started_at', 'duree_ms', 'numero_hache'], appels);
     },
-    async anomalies() {
-      const { rows } = await base.query<AnomalieAppels>('select source, cle_rattachement, nb_appels from anomalies_appels($1::timestamptz)', [maintenant().toISOString()]);
-      return rows;
+    async utilisateursRattachables(utilisateurs) {
+      const { rows } = await base.query<{ cle: string }>('select cle from utilisateurs_rattachables($1::jsonb)', [JSON.stringify(utilisateurs)]);
+      return new Set(rows.map((r) => r.cle));
+    },
+    async proprietairesRattachables(proprietaires) {
+      const { rows } = await base.query<{ p: string }>('select p from proprietaires_rattachables($1::text[]) p', [proprietaires]);
+      return new Set(rows.map((r) => r.p));
     },
   };
 }

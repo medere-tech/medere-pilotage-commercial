@@ -1,10 +1,10 @@
 import { creerHacheurNumeros } from '../../appels/hachage.ts';
 import { lireConfigAircall, lireConfigFlunter, type VariablesAbsentes } from '../../env/serveur.ts';
 import { decalerJour, jourParis } from '../../temps/paris.ts';
-import type { DepotCollectes, ModeCollecte } from '../depot.ts';
-import { convertirAppelsAircall, lireAppelsAircall } from './aircall.ts';
-import type { AnomalieAppels, DepotAppels, SourceAppels } from './depot-appels.ts';
-import { convertirAppelsFlunter, lireAppelsFlunter } from './flunter.ts';
+import type { DepotCollectes, ModeCollecte, TypeExecution } from '../depot.ts';
+import { convertirAppelsAircall, lireAppelsAircall, type LigneAircall, type UtilisateurAircall } from './aircall.ts';
+import type { DepotAppels, SourceAppels, UtilisateurAppels } from './depot-appels.ts';
+import { convertirAppelsFlunter, lireAppelsFlunter, type LigneFlunter, type UtilisateurFlunter } from './flunter.ts';
 
 /*
  * Collecte des appels Flunter et Aircall (ADR-001, ADR-003), sur le modèle de la
@@ -16,13 +16,21 @@ import { convertirAppelsFlunter, lireAppelsFlunter } from './flunter.ts';
  *    fenêtre de relecture (RELECTURE_MS) qui rattrape les appels encore en cours
  *    ou mis à jour après coup ;
  *  - upsert par identifiant de la source (idempotent) ; RIEN n'est jamais supprimé ;
- *  - contrôle de volume avant l'écriture, anomalies de rattachement après :
- *    l'un et l'autre deviennent l'avertissement de l'exécution, affiché à l'écran ;
+ *  - C25 : seuls les appels d'un utilisateur rattaché à un commercial actif (fonction
+ *    SQL utilisateurs_rattachables) sont stockés ; les autres, et les appels sans
+ *    utilisateur, sont ignorés sans avertissement (ADR-006, minimisation) ;
+ *  - contrôle de volume avant l'écriture, sur les appels gardés : il devient
+ *    l'avertissement de l'exécution, affiché à l'écran ;
  *  - toute erreur termine l'exécution en échec, avec la source, le mode, l'étape
  *    et l'identifiant technique ; les données précédentes restent intactes.
- * Le verrou (une seule exécution en cours par source) est tenu par la base
- * (index unique de `collect_runs`) : `ouvrirExecution` échoue s'il est pris.
+ * Le verrou (une seule exécution en cours par source) est tenu par la base (index
+ * unique de `collect_runs`). Correctif 6 bis : l'exécution déclare son type ; une
+ * reprise manuelle bat (BATTEMENT_MS) tant qu'elle lit, et la collecte horaire lancée
+ * pendant une reprise vivante est « reportée » (motif au journal), sans conflit.
  */
+
+/** Intervalle minimal entre deux battements d'une reprise (très en dessous des 15 minutes du verrou). */
+export const BATTEMENT_MS = 60_000;
 
 /** Jours relus par la reprise complète de la nuit (corrections tardives de la source). */
 export const JOURS_REPRISE = 7;
@@ -52,7 +60,9 @@ type Fetch = (url: URL, init?: RequestInit) => Promise<Response>;
 
 export type ResultatCollecte =
   | { statut: 'succes'; executionId: number; mode: ModeCollecte; lignes: number; avertissement: string | null }
-  | { statut: 'non_configuree'; executionId: number; message: string };
+  | { statut: 'non_configuree'; executionId: number; message: string }
+  /** Collecte horaire lancée pendant une reprise manuelle vivante : rien lu, motif au journal. */
+  | { statut: 'reportee'; executionId: number; message: string };
 
 type EntreeCollecte = {
   depotCollectes: DepotCollectes;
@@ -69,8 +79,16 @@ type EntreeCollecte = {
   repriseJours?: number;
 };
 
-/** Ce qu'une source lit dans [debut, fin) et la fonction qui l'enregistre. */
-type Lecture = { rendus: number; dansFenetre: number; enregistrer: (depot: DepotAppels) => Promise<void> };
+/** Ce qu'une source a lu dans [debut, fin), déjà converti, avant le tri C25. */
+type Lecture<U, A> = {
+  utilisateurs: U[];
+  appels: A[];
+  cleUtilisateur: (u: U) => UtilisateurAppels;
+  /** Clé de l'utilisateur d'un appel ; null : appel sans utilisateur (ignoré, C25). */
+  cleAppel: (a: A) => string | null;
+  dansFenetre: (a: A) => boolean;
+  enregistrer: (depot: DepotAppels, utilisateurs: U[], appels: A[]) => Promise<void>;
+};
 
 function message(erreur: unknown): string {
   return erreur instanceof Error ? erreur.message : String(erreur);
@@ -98,20 +116,14 @@ export function fenetreCollecte(
   return { debut: new Date(debutDerniereReussite.getTime() - RELECTURE_MS[source]), fin: maintenant };
 }
 
-function resumerAnomalies(source: SourceAppels, anomalies: readonly AnomalieAppels[]): string | null {
-  const miennes = anomalies.filter((a) => a.source === source);
-  if (miennes.length === 0) return null;
-  const appels = miennes.reduce((n, a) => n + a.nb_appels, 0);
-  return `${source} : ${miennes.length} utilisateur${miennes.length > 1 ? 's' : ''} sans correspondance dans la table Commerciaux, ${appels} appels sortants non rattachés sur 30 jours`;
-}
-
-async function executerCollecteAppels<C extends { secretHachage: string }>(
+async function executerCollecteAppels<C extends { secretHachage: string }, U, A>(
   source: SourceAppels,
   entree: EntreeCollecte,
   config: C | VariablesAbsentes,
-  lire: (config: C, hacher: (numero: unknown) => string | null, fenetre: { debut: Date; fin: Date }) => Promise<Lecture>,
+  lire: (config: C, hacher: (numero: unknown) => string | null, fenetre: { debut: Date; fin: Date }, fetch: Fetch) => Promise<Lecture<U, A>>,
 ): Promise<ResultatCollecte> {
-  const maintenant = (entree.maintenant ?? (() => new Date()))();
+  const horloge = entree.maintenant ?? (() => new Date());
+  const maintenant = horloge();
 
   if ('absentes' in config) {
     const texte = messageNonConfiguree(source, config.absentes);
@@ -138,12 +150,30 @@ async function executerCollecteAppels<C extends { secretHachage: string }>(
     throw new Error(`collecte ${source} : choix du mode impossible : ${message(erreur)}`, { cause: erreur });
   }
 
+  const type: TypeExecution = entree.repriseJours !== undefined ? 'reprise' : 'horaire';
   let executionId: number;
   try {
-    executionId = await entree.depotCollectes.ouvrirExecution(source, mode);
+    const ouverture = await entree.depotCollectes.ouvrirOuReporter(source, mode, type);
+    if (ouverture.statut === 'reportee') return { statut: 'reportee', executionId: ouverture.id, message: ouverture.motif };
+    executionId = ouverture.id;
   } catch (erreur) {
     throw new Error(`collecte ${source} : ouverture de l’exécution impossible : ${message(erreur)}`, { cause: erreur });
   }
+
+  // Battement de cœur d'une reprise : au plus un par BATTEMENT_MS, à chaque requête à la
+  // source et avant chaque écriture ; une reprise muette (requête bloquée) n'en émet aucun.
+  let dernierSigne = maintenant.getTime();
+  const battre = async () => {
+    if (type !== 'reprise') return;
+    const instant = horloge().getTime();
+    if (instant - dernierSigne < BATTEMENT_MS) return;
+    await entree.depotCollectes.battre(executionId);
+    dernierSigne = instant;
+  };
+  const fetchSource: Fetch = async (url, init) => {
+    await battre();
+    return (entree.fetch ?? fetch)(url, init);
+  };
 
   let etape = 'préparation du hachage';
   try {
@@ -159,21 +189,27 @@ async function executerCollecteAppels<C extends { secretHachage: string }>(
     );
 
     etape = 'lecture des appels';
-    const lecture = await lire(config, hacher, fenetre);
+    const lecture = await lire(config, hacher, fenetre, fetchSource);
+
+    etape = 'tri des utilisateurs rattachés (C25)';
+    await battre();
+    const rattaches = await depot.utilisateursRattachables(lecture.utilisateurs.map(lecture.cleUtilisateur));
+    const utilisateurs = lecture.utilisateurs.filter((u) => rattaches.has(lecture.cleUtilisateur(u).cle));
+    const appels = lecture.appels.filter((a) => {
+      const cle = lecture.cleAppel(a);
+      return cle !== null && rattaches.has(cle);
+    });
 
     etape = 'contrôle de volume';
-    const volume = await depot.controleVolume(source, fenetre.debut, fenetre.fin, lecture.dansFenetre);
+    const avertissement = await depot.controleVolume(source, fenetre.debut, fenetre.fin, appels.filter(lecture.dansFenetre).length);
 
     etape = 'enregistrement des appels';
-    await lecture.enregistrer(depot);
-
-    etape = 'contrôle du rattachement';
-    const rattachement = resumerAnomalies(source, await depot.anomalies());
-    const avertissement = [volume, rattachement].filter((a): a is string => a !== null).join(' ; ') || null;
+    await battre();
+    await lecture.enregistrer(depot, utilisateurs, appels);
 
     etape = 'clôture';
-    await entree.depotCollectes.terminerExecution(executionId, { statut: 'succes', lignes: lecture.rendus, avertissement });
-    return { statut: 'succes', executionId, mode, lignes: lecture.rendus, avertissement };
+    await entree.depotCollectes.terminerExecution(executionId, { statut: 'succes', lignes: appels.length, avertissement });
+    return { statut: 'succes', executionId, mode, lignes: appels.length, avertissement };
   } catch (erreur) {
     const texte = `collecte ${source} (${mode}), exécution ${executionId}, ${etape} : ${message(erreur)}`;
     if (etape !== 'clôture') {
@@ -198,40 +234,48 @@ const dans = (instant: string, fenetre: { debut: Date; fin: Date }) => {
  * est enregistré (upsert), le contrôle de volume ne compte que la fenêtre exacte.
  */
 export function executerCollecteFlunter(entree: EntreeCollecte): Promise<ResultatCollecte> {
-  return executerCollecteAppels('flunter', entree, lireConfigFlunter(entree.env), async (config, hacher, fenetre) => {
+  return executerCollecteAppels('flunter', entree, lireConfigFlunter(entree.env), async (config, hacher, fenetre, fetchSource) => {
     const brutes = await lireAppelsFlunter({
       cle: config.cle,
       du: decalerJour(jourParis(fenetre.debut), -1),
       au: decalerJour(jourParis(fenetre.fin), 1),
-      fetch: entree.fetch,
+      fetch: fetchSource,
       attendre: entree.attendre,
     });
     const { appels, utilisateurs } = convertirAppelsFlunter(brutes, hacher);
-    return {
-      rendus: appels.length,
-      dansFenetre: appels.filter((a) => !a.est_entrant && dans(a.debut, fenetre)).length,
-      enregistrer: (depot) => depot.enregistrerFlunter(utilisateurs, appels),
+    const lecture: Lecture<UtilisateurFlunter, LigneFlunter> = {
+      utilisateurs,
+      appels,
+      cleUtilisateur: (u) => ({ cle: u.uuid, email: u.email }),
+      cleAppel: (a) => a.flunter_user_uuid,
+      dansFenetre: (a) => !a.est_entrant && dans(a.debut, fenetre),
+      enregistrer: (depot, u, a) => depot.enregistrerFlunter(u, a),
     };
+    return lecture;
   });
 }
 
 /** Collecte Aircall : `from` / `to` exacts (UNIX), sortants seulement. */
 export function executerCollecteAircall(entree: EntreeCollecte): Promise<ResultatCollecte> {
-  return executerCollecteAppels('aircall', entree, lireConfigAircall(entree.env), async (config, hacher, fenetre) => {
+  return executerCollecteAppels('aircall', entree, lireConfigAircall(entree.env), async (config, hacher, fenetre, fetchSource) => {
     const brutes = await lireAppelsAircall({
       id: config.id,
       jeton: config.jeton,
       de: fenetre.debut,
       a: fenetre.fin,
-      fetch: entree.fetch,
+      fetch: fetchSource,
       attendre: entree.attendre,
       maintenant: entree.maintenant,
     });
     const { appels, utilisateurs } = convertirAppelsAircall(brutes, hacher);
-    return {
-      rendus: appels.length,
-      dansFenetre: appels.filter((a) => dans(a.started_at, fenetre)).length,
-      enregistrer: (depot) => depot.enregistrerAircall(utilisateurs, appels),
+    const lecture: Lecture<UtilisateurAircall, LigneAircall> = {
+      utilisateurs,
+      appels,
+      cleUtilisateur: (u) => ({ cle: u.aircall_user_id, email: u.email }),
+      cleAppel: (a) => a.aircall_user_id,
+      dansFenetre: (a) => dans(a.started_at, fenetre),
+      enregistrer: (depot, u, a) => depot.enregistrerAircall(u, a),
     };
+    return lecture;
   });
 }

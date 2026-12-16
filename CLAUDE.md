@@ -76,7 +76,8 @@ Déthié, le réglage est au mauvais endroit.
   compte de la casse à l'email de la table Commerciaux lu à l'exécution (ADR-005).
 - **Flunter**, par son API publique (`GET /v1/calls` **seulement**, ADR-001 amendée le 10/12/2026) :
   les appels Flunter, rattachés de la même façon par l'email de l'utilisateur. Un utilisateur
-  Aircall ou Flunter sans correspondance est compté et signalé, jamais rattaché au hasard.
+  Aircall ou Flunter sans correspondance n'est jamais rattaché au hasard : ses appels sont
+  ignorés, ni stockés ni comptés (C25, 16/12/2026).
 - **HubSpot**, par une app privée, en lecture : **uniquement** la reprise unique de l'historique
   Aircall antérieur à l'API Aircall (décision D2, propriétaire rapproché par `hubspot_id`), et la
   recette Flunter. Plus aucune collecte horaire.

@@ -99,6 +99,20 @@ describe('reprise de l’historique Aircall depuis HubSpot (D2)', () => {
     for (const [de, a] of tranches) expect(a! - de!).toBeLessThanOrEqual(86_400_000);
   });
 
+  it('C25 : appels d’un propriétaire sans commercial actif (ancien, inconnu, absent) ni stockés ni comptés', async () => {
+    await appelAircall(base, { utilisateur: '501', debut: '2026-06-10T08:00:00Z', conversation: 30 });
+    const api = new HubspotFactice();
+    api.appels = [
+      appelHubspotFactice({ id: 'hs-a', debut: '2026-06-03T08:00:00Z' }),
+      appelHubspotFactice({ id: 'hs-ancien', debut: '2026-06-03T09:00:00Z', proprietaire: '9000009' }),
+      appelHubspotFactice({ id: 'hs-inconnu', debut: '2026-06-03T10:00:00Z', proprietaire: '8888888' }),
+      appelHubspotFactice({ id: 'hs-sans', debut: '2026-06-03T11:00:00Z', proprietaire: null }),
+    ];
+    expect(await reprendre(api)).toMatchObject({ statut: 'succes', lignes: 1 });
+    const { rows } = await base.query<{ id: string }>('select hubspot_call_id as id from hubspot_aircall_calls');
+    expect(rows).toEqual([{ id: 'hs-a' }]);
+  });
+
   it('est idempotente : relancée, elle ne crée aucun doublon', async () => {
     await appelAircall(base, { utilisateur: '501', debut: '2026-06-10T08:00:00Z', conversation: 30 });
     const api = new HubspotFactice();

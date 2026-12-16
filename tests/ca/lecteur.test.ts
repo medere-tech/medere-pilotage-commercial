@@ -164,14 +164,6 @@ describe('lecteur de l’activité téléphonique (lot 3)', () => {
     });
   });
 
-  it('anomalies d’appels : source, clé technique de rattachement et nombre d’appels, jamais un nom ni un email', async () => {
-    await utilisateurFlunter(base, 'flu-user-x', 'inconnu.adresse-factice');
-    await appelFlunter(base, { utilisateur: 'flu-user-x', debut: '2026-12-10T08:00:00Z', duree: 5 });
-    await appelFlunter(base, { utilisateur: 'flu-user-x', debut: '2026-10-01T08:00:00Z', duree: 5 }); // hors des 30 jours
-    const anomalies = await lecteur().anomaliesAppels(new Date('2026-12-10T12:00:00Z'));
-    expect(anomalies).toEqual([{ source: 'flunter', cleRattachement: 'flu-user-x', nbAppels: 1 }]);
-    expect(JSON.stringify(anomalies)).not.toMatch(/adresse-factice/i);
-  });
 });
 
 describe('lecteur des comparaisons, de la vue mois, de l’historique et des moyennes (lot 4)', () => {
