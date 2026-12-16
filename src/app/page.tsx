@@ -1,3 +1,4 @@
+import { exigerAcces } from '@/lib/acces/garde';
 import { TableauActivite, TableauDevis } from '@/app/_composants/activite';
 import { AnomaliesCommerciaux, EtatSources } from '@/app/_composants/etat';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
@@ -23,6 +24,8 @@ export const dynamic = 'force-dynamic';
  * Chaque bloc a son propre état : une source en panne n'efface pas les autres.
  */
 export default async function EcranJour({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
+  await exigerAcces();
   const lecteur = creerLecteurSupabase();
   const demande = jourDemande((await searchParams).jour);
 

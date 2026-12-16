@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import { deconnexionAction } from '@/app/connexion/actions';
+
 const ECRANS = [
   { cle: 'jour', chemin: '/', libelle: 'Jour' },
   { cle: 'semaine', chemin: '/semaine', libelle: 'Semaine' },
@@ -8,9 +10,10 @@ const ECRANS = [
   { cle: 'devis-clients', chemin: '/devis-clients', libelle: 'Devis et clients' },
   { cle: 'kpi', chemin: '/kpi', libelle: 'Vue détaillée' },
   { cle: 'alertes', chemin: '/alertes', libelle: 'Alertes' },
+  { cle: 'reglages', chemin: '/reglages', libelle: 'Réglages' },
 ] as const;
 
-/** En-tête commun : nom de l'outil et accès aux écrans. */
+/** En-tête commun : nom de l'outil, accès aux écrans et déconnexion (lot 7). */
 export function EnTete({ actif }: { actif: (typeof ECRANS)[number]['cle'] }) {
   return (
     <header className="entete">
@@ -26,6 +29,11 @@ export function EnTete({ actif }: { actif: (typeof ECRANS)[number]['cle'] }) {
           ))}
         </ul>
       </nav>
+      <form action={deconnexionAction}>
+        <button type="submit" className="deconnexion">
+          Se déconnecter
+        </button>
+      </form>
     </header>
   );
 }

@@ -1,3 +1,4 @@
+import { exigerAcces } from '@/lib/acces/garde';
 import { SansProjection, TableauComparaison } from '@/app/_composants/comparaisons';
 import { Courbe } from '@/app/_composants/courbe';
 import { AnomaliesCommerciaux, EtatSources } from '@/app/_composants/etat';
@@ -74,6 +75,8 @@ function TableauMois(props: { id: string; titre: string; lignes: LigneMois[]; bl
  * (C15), CA de l'équipe par jour ouvré. Aucun calcul : tout vient des fonctions SQL.
  */
 export default async function VueMois({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
+  await exigerAcces();
   const lecteur = creerLecteurSupabase();
   const demande = jourDemande((await searchParams).jour);
 

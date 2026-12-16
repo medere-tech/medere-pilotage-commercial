@@ -1,3 +1,4 @@
+import { exigerAcces } from '@/lib/acces/garde';
 import { EnTete } from '@/app/_composants/navigation';
 import type { ExecutionAlertes, LigneJournal, ReglageAlerte } from '@/lib/alertes/lecteur-pilotage';
 import { creerLecteurPilotageSupabase } from '@/lib/alertes/lecteur-pilotage-supabase';
@@ -37,6 +38,8 @@ function texteAlerte(l: LigneJournal): string {
 
 /** Page Alertes : journal des alertes et des briefs, exécutions du moteur, réglages, état de Slack. Affichage seul. */
 export default async function Alertes() {
+  // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
+  await exigerAcces();
   const lecteur = creerLecteurPilotageSupabase();
   const slack = lireConfigSlack(process.env);
 

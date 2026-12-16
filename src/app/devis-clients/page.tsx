@@ -1,3 +1,4 @@
+import { exigerAcces } from '@/lib/acces/garde';
 import { EnTete } from '@/app/_composants/navigation';
 import type { ClientAReinscrire, DevisEnAttente, LigneDevisEnAttente, LigneSignature, PeriodeSignature, SyntheseClients } from '@/lib/alertes/lecteur-pilotage';
 import { creerLecteurPilotageSupabase } from '@/lib/alertes/lecteur-pilotage-supabase';
@@ -163,6 +164,8 @@ function Clients({ synthese, liste }: { synthese: SyntheseClients; liste: Client
 
 /** Vue détaillée du lot 5 : devis en attente, taux de signature (C16), clients à réinscrire (C17). Affichage seul. */
 export default async function DevisClients() {
+  // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
+  await exigerAcces();
   const lecteur = creerLecteurPilotageSupabase();
 
   let devis: LigneDevisEnAttente[] | null = null;
