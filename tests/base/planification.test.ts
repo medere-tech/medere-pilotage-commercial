@@ -73,7 +73,8 @@ describe('migration de planification', () => {
       await autre.exec(migrationPlanificationFlunter());
       await autre.exec(migrationPlanificationFlunter());
       const { rows } = await autre.query<{ jobname: string }>(`select jobname from cron.job order by jobname`);
-      expect(rows.map((r) => r.jobname)).toEqual(['alertes', 'collecte-aircall', 'collecte-airtable', 'collecte-flunter']);
+      // Lot 7 bis : relevé des réponses et rattrapage (tests/base/journal-declenchements.test.ts).
+      expect(rows.map((r) => r.jobname)).toEqual(['alertes', 'collecte-aircall', 'collecte-airtable', 'collecte-flunter', 'rattrapage-collectes', 'releve-declenchements']);
     } finally {
       await autre.close();
     }
