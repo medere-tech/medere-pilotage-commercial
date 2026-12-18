@@ -627,3 +627,78 @@ Chaque modification entre au journal `reglages_journal` (qui, quand, réglage, a
 valeur), affiché sous le formulaire ; le journal refuse toute modification ou suppression. Une
 modification faite à la main dans l'éditeur SQL est journalisée aussi, avec l'auteur « SQL : » suivi
 du rôle.
+
+## 9. Journal des déclenchements (lot 7 bis)
+
+Depuis le lot 7 bis (ADR-003 amendée le 18/12/2026), chaque appel de la route par `pg_cron`
+laisse une ligne dans la table `declenchements`, gardée sans limite de durée (les réponses de
+`pg_net` ne le sont que 6 h). Trois tâches s'ajoutent ou changent :
+
+| Tâche | Horaire | Rôle |
+|---|---|---|
+| `collecte-airtable`, `collecte-aircall`, `collecte-flunter`, `alertes` | inchangé | déclenchement journalisé, type « horaire » |
+| `releve-declenchements` | toutes les 10 minutes | copie la réponse (code HTTP, délai dépassé, erreur, 500 caractères de réponse) ; « sans_reponse » 10 minutes après le délai de 300 s |
+| `rattrapage-collectes` | minute 30 | relance une fois une source sans aucune ligne `collect_runs` depuis le début de l'heure (type « rattrapage ») |
+
+La table ne contient ni adresse ni en-tête : jamais de secret. Elle n'est lisible que dans l'éditeur
+SQL du tableau de bord Supabase (rôle `postgres`).
+
+### 9.1 Lire le journal (une requête)
+
+Les 24 dernières heures, heure de Paris, du plus récent au plus ancien :
+
+```sql
+select to_char(d.declenche_le at time zone 'Europe/Paris', 'DD/MM HH24:MI') as declenche_paris,
+       d.cible, d.type, d.statut, d.code_http, d.delai_depasse, d.message_erreur,
+       left(d.extrait_reponse, 120) as extrait
+  from public.declenchements d
+ where d.declenche_le > now() - interval '24 hours'
+ order by d.id desc;
+```
+
+Lecture : `recu` + `200` : la route a répondu ; `recu` + autre code (401, 500, page de connexion
+Vercel…) : la route a refusé ou échoué, l'extrait dit pourquoi ; `recu` + `delai_depasse` : pas de
+réponse en 300 s ; `recu` + `message_erreur` sans code : échec réseau de `pg_net` ; `sans_reponse` :
+`pg_net` n'a rien écrit du tout ; `en_attente` : moins de 15 minutes, normal.
+
+### 9.2 Recette (heures anormales seulement)
+
+Une ligne par heure et par source **anormale** depuis le premier déclenchement journalisé : réponse
+horaire autre que `recu 200`, aucune ligne `collect_runs` avant la minute 30, rattrapage lancé, ou
+aucune ligne dans toute l'heure. Une heure saine n'apparaît pas ; résultat vide = tout va bien.
+
+```sql
+with debut as (
+  select date_trunc('hour', min(declenche_le)) as t0 from public.declenchements where type = 'horaire'
+), heures as (
+  select h from debut, generate_series(debut.t0, date_trunc('hour', now()) - interval '1 hour', interval '1 hour') as h
+), grille as (
+  select h, c.cible,
+         (select d.statut || coalesce(' ' || d.code_http, '') || case when d.delai_depasse then ' (délai dépassé)' else '' end
+            from public.declenchements d where d.cible = c.cible and d.type = 'horaire' and d.heure = h order by d.id limit 1) as horaire,
+         exists (select 1 from public.collect_runs r where r.source = c.cible and r.started_at >= h and r.started_at < h + interval '30 minutes') as ligne_avant_30,
+         (select d.statut || coalesce(' ' || d.code_http, '')
+            from public.declenchements d where d.cible = c.cible and d.type = 'rattrapage' and d.heure = h) as rattrapage,
+         exists (select 1 from public.collect_runs r where r.source = c.cible and r.started_at >= h and r.started_at < h + interval '1 hour') as ligne_dans_l_heure
+    from heures, (values ('airtable'), ('aircall'), ('flunter')) as c(cible)
+)
+select to_char(h at time zone 'Europe/Paris', 'DD/MM HH24"h"') as heure_paris, cible, horaire, ligne_avant_30, rattrapage, ligne_dans_l_heure
+  from grille
+ where horaire is distinct from 'recu 200' or not ligne_avant_30 or rattrapage is not null or not ligne_dans_l_heure
+ order by h, cible;
+```
+
+Attendu : pour chaque ligne, `rattrapage` renseigné quand `ligne_avant_30` est faux, et
+`ligne_dans_l_heure` vrai. L'heure en cours n'est pas comptée.
+
+### 9.3 Suspendre (maintenance)
+
+Suspendre aussi le rattrapage, sinon il relance à la minute 30 la collecte suspendue :
+
+```sql
+select cron.alter_job(jobid, active := false) from cron.job where jobname like 'collecte-%' or jobname = 'rattrapage-collectes';
+```
+
+```sql
+select cron.alter_job(jobid, active := true) from cron.job where jobname like 'collecte-%' or jobname = 'rattrapage-collectes';
+```

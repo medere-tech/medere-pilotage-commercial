@@ -14,6 +14,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 5 | KPI de priorité 1 et alertes Slack | **En cours (11/12/2026)** — partie Airtable livrée ; conversion appel → vente et alertes d'activité en attente |
 | 6 | KPI de priorité 2 et 3 | À faire |
 | 7 | Accès restreint (ADR-004, amendée le 16/12/2026) et écran des réglages | **En cours (16/12/2026)** — capture de production à faire par Déthié |
+| 7 bis | Fiabilité des déclenchements pg_cron (ADR-003 amendée le 18/12/2026) | **En cours (18/12/2026)** — recette en production à faire par Déthié |
 
 ---
 
@@ -213,6 +214,29 @@ sécurité usuels et `noindex`.
 **Terminé quand** : un test prouve qu'une adresse `medere.fr` hors liste et une adresse de la liste
 d'un autre domaine sont refusées, page et action comprises, et la production refuse un compte hors
 liste (capture faite par Déthié après le déploiement, `docs/mise-en-service.md`, §8.6).
+
+---
+
+## Lot 7 bis — Fiabilité des déclenchements pg_cron (ADR-003)
+
+**But** : qu'une collecte horaire déclenchée par `pg_cron` sans jamais atteindre la route ne passe
+plus inaperçue ni sans suite. Constat du 18/12/2026 : du 15/12 au 17/12, 37 collectes horaires sans
+aucune ligne dans `collect_runs` (Airtable 16, Flunter 11, Aircall 10), toutes « succeeded » côté
+`pg_cron` ; aucune sur la tâche « alertes » ; cause non prouvée (réponses pg_net gardées 6 h,
+journaux Vercel 1 h).
+
+**Contenu** (migration SQL seule, aucun code applicatif) : journal persistant `declenchements`
+(une ligne par appel de `declencher_collecte` et `declencher_alertes`, réponse relevée, aucun
+secret, RLS sans politique, sans purge) ; relevé des réponses toutes les 10 minutes, « sans
+réponse » 10 minutes après le délai de 300 s ; rattrapage à la minute 30, une fois par source et
+par heure, pour une source sans aucune ligne `collect_runs` depuis le début de l'heure ; mode de
+la collecte gardé par `reprise_complete_due` (rattrapage de 3 h 30 complet) ; pas de rattrapage
+des alertes.
+
+**Terminé quand** : les tests PGlite du journal, du relevé et du rattrapage passent, chacun cassé
+une fois ; en production, la requête de recette de `docs/mise-en-service.md`, §9, montre sur au
+moins une nuit chaque déclenchement relevé, et chaque heure sans ligne avant la minute 30 rattrapée
+et suivie d'une ligne dans `collect_runs`.
 
 ---
 

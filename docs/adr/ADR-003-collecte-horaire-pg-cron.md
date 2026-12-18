@@ -1,6 +1,6 @@
 # ADR-003 — Collecte horaire déclenchée par pg_cron
 
-- Statut : accepté (03/12/2026) — à confirmer au lot 0 (durée maximale d'une fonction Vercel) ; amendé le 08/12/2026 (planification en migration versionnée, secrets lus dans Vault) ; amendé le 10/12/2026 au lot 3 (tâche Flunter, verrou, état « non configurée »)
+- Statut : accepté (03/12/2026) — à confirmer au lot 0 (durée maximale d'une fonction Vercel) ; amendé le 08/12/2026 (planification en migration versionnée, secrets lus dans Vault) ; amendé le 10/12/2026 au lot 3 (tâche Flunter, verrou, état « non configurée ») ; amendé le 18/12/2026 au lot 7 bis (journal des déclenchements, relevé des réponses, rattrapage à la demi-heure)
 
 ## Contexte
 
@@ -63,6 +63,31 @@ Les projets Médéré sont sur Vercel Hobby, où les cron jobs sont limités à 
   à l'heure suivante, dans la fenêtre de sa règle seulement (brief de 9:00 à 12:00 exclue,
   mercredi de 20:00 à minuit exclu ; cadrage, C20). Un envoi n'est jamais rattrapé au-delà du délai d'expiration
   en base (24 h), ni pour ce qui a été évalué sans Slack configuré (cadrage, C19).
+- **Journal des déclenchements et rattrapage (amendement du 18/12/2026, lot 7 bis)**. Constat en
+  production (lecture seule, 18/12/2026) : du 15/12 au 17/12, 37 collectes horaires (Airtable 16,
+  Flunter 11, Aircall 10) n'ont laissé aucune ligne dans `collect_runs` alors que
+  `cron.job_run_details` les dit « succeeded » ; aucune du 12 au 14/12 ; aucune sur la tâche
+  « alertes » (minute 10) ; aucune à 3 h. La cause n'est **pas prouvée** : `net._http_response`
+  n'est gardé que 6 h (`pg_net.ttl`, pg_net 0.20.4) et les journaux Vercel Hobby 1 h. Décision :
+  - chaque appel de `declencher_collecte` et `declencher_alertes` écrit une ligne dans la table
+    `declenchements` (cible, type « horaire » ou « rattrapage », identifiant de la requête pg_net,
+    heure, délai), **dans la même transaction** que `net.http_post` : pas de requête sans trace.
+    Signatures et retours inchangés. Ni adresse, ni en-têtes (ceux de la file pg_net portent le
+    secret) : aucun secret dans la table. RLS active, aucune politique, aucun droit pour les rôles
+    d'API ; pas de purge (une centaine de lignes par jour) ;
+  - la tâche `releve-declenchements` (toutes les 10 minutes) copie depuis `net._http_response` le
+    code HTTP, le délai dépassé, le message d'erreur et 500 caractères au plus de la réponse
+    (statut « recu ») ; une requête sans réponse 10 minutes après son délai de 300 s passe
+    « sans_reponse ». `net._http_response` n'a pas de clé primaire (relevé du 18/12/2026) : une
+    seule réponse par requête, la première ;
+  - la tâche `rattrapage-collectes` (minute 30) relance **une fois** chaque source qui n'a aucune
+    ligne `collect_runs` depuis le début de l'heure (toute ligne compte : succès, en cours,
+    reportée, échec, non configurée). Index unique : jamais deux rattrapages d'une source dans la
+    même heure. Les alertes ne sont pas rattrapées : la tâche suivante s'en charge (amendement du
+    lot 5). Le rattrapage ne transmet pas de mode : la route le choisit par `reprise_complete_due`
+    (complète tant qu'aucune complète n'a réussi depuis 3 h de Paris), si bien qu'un rattrapage à
+    3 h 30 d'une collecte de 3 h manquée est complet, et celui de l'heure précédente incrémental.
+  - Lecture du journal : `docs/mise-en-service.md`, §9.
 - **Fenêtre de relecture des appels (lot 3)** : 1 heure avant le début de la dernière réussite,
   au-dessus de l'appel le plus long mesuré (`docs/donnees.md`, « Fenêtre de relecture »).
 
@@ -84,3 +109,10 @@ Les projets Médéré sont sur Vercel Hobby, où les cron jobs sont limités à 
   la requête de vérification de `docs/mise-en-service.md`, §3, montre dans la vraie base que les
   trois tâches existent, ont tourné et ont reçu une réponse 200 ; l'écran d'accueil signale ensuite
   toute source en retard.
+- Lot 7 bis : la doublure de pg_net gagne `net._http_response` (mêmes colonnes que la vraie table,
+  relevées le 18/12/2026). Ne sont **pas** prouvés en local : que le worker de pg_net écrive bien
+  la réponse sous l'identifiant rendu par `net.http_post` (documentation de pg_net, à vérifier par
+  la recette du §9 de `docs/mise-en-service.md`), ni l'heure exacte que porte sa colonne `created`
+  (le 18/12/2026, trois requêtes distinctes y portaient la même heure à la milliseconde : c'est
+  l'heure de prise en charge, pas celle de la réponse, **à confirmer**) ; le délai « sans réponse »
+  se compte donc depuis l'heure de déclenchement du journal, jamais depuis `created`.

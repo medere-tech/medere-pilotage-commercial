@@ -69,6 +69,13 @@ const DOUBLURES_EXTENSIONS = `
     insert into net.requetes_envoyees (url, body, headers, timeout_milliseconds)
     values (url, body, headers, timeout_milliseconds) returning id;
   $$;
+  -- Lot 7 bis : réponses de pg_net. Mêmes colonnes que la vraie table (relevées le
+  -- 18/12/2026 dans information_schema, pg_net 0.20.4) ; l'identifiant est celui de la
+  -- requête. Le test y pose lui-même la réponse que le worker aurait écrite.
+  create table net._http_response (
+    id bigint, status_code int, content_type text, headers jsonb, content text,
+    timed_out boolean, error_msg text, created timestamptz not null default now()
+  );
 
   create schema vault;
   create table vault.decrypted_secrets (name text primary key, decrypted_secret text not null);
