@@ -14,6 +14,8 @@ const REGLES: Record<string, string> = {
   baisse_n1: 'Baisse face à N-1',
   devis_non_signe: 'Devis non signé',
   jours_sans_vente: 'Jours sans vente',
+  premier_appel_tardif: 'Premier appel tardif',
+  activite_en_baisse: 'Activité du jour en baisse',
 };
 const STATUTS: Record<string, string> = {
   a_envoyer: 'à envoyer',
@@ -28,6 +30,11 @@ const STATUTS: Record<string, string> = {
 };
 
 function texteAlerte(l: LigneJournal): string {
+  // Lot 8 bis : une alerte d'appels non déclenchée dit pourquoi (absent, sans appel, moins de jours que le minimum).
+  if (!l.declenchee && typeof l.valeurs.motif === 'string') {
+    const qui = typeof l.valeurs.nom === 'string' ? `${l.valeurs.nom} : ` : '';
+    return `Non déclenchée. ${qui}${l.valeurs.motif}.`;
+  }
   if (!l.declenchee) return 'Évaluée, seuil non franchi.';
   try {
     return formaterMessage({ id: l.id, regle: l.regle as never, cle: l.cle, commercial_record_id: l.commercialRecordId, valeurs: l.valeurs });
@@ -57,7 +64,10 @@ export default async function Alertes() {
       <EnTete actif="alertes" />
       <main id="contenu">
         <h1>Alertes</h1>
-        <p className="sous-titre">Évaluées chaque heure sur les données Airtable, heure de Paris. Aucune alerte ni brief si la collecte Airtable est en retard.</p>
+        <p className="sous-titre">
+          Évaluées chaque heure, heure de Paris. Aucune alerte ni brief si la collecte Airtable est en retard ; aucune alerte d’appels (premier appel tardif,
+          activité en baisse) si la collecte Aircall ou Flunter est en retard.
+        </p>
         {'absentes' in slack ? (
           <div className="alerte" role="status">
             <p>Envoi Slack non configuré : {slack.absentes.join(' et ')} absente(s). Les alertes restent visibles ici.</p>
@@ -100,7 +110,7 @@ export default async function Alertes() {
         </ul>
 
         <h2>Réglages</h2>
-        <p className="note">Modifiables par Laura dans l’interface au lot « Accès restreint » ; en attendant, en base (table reglages).</p>
+        <p className="note">Modifiables dans la page Réglages ; chaque modification y est journalisée.</p>
         <ul>
           {reglages.map((r) => (
             <li key={r.cle}>

@@ -145,7 +145,15 @@ export function TableauMoyennes(props: { id: string; titre: string; lignes: Moye
           )}
           {personnes.map((l) => (
             <tr key={l.commercialRecordId}>
-              <th scope="row">{l.nom}</th>
+              <th scope="row">
+                {l.nom}
+                {l.joursAbsence > 0 && (
+                  <small className="note">
+                    {' '}
+                    (absent {l.joursAbsence} jour{l.joursAbsence > 1 ? 's' : ''}, exclu{l.joursAbsence > 1 ? 's' : ''} des moyennes)
+                  </small>
+                )}
+              </th>
               <td className="nombre">{l.appelsParJour === null ? tiret : formaterDecimale(l.appelsParJour)}</td>
               <td className="nombre">{l.dureeParJourSecondes === null ? tiret : formaterDuree(l.dureeParJourSecondes)}</td>
               <td className="nombre">

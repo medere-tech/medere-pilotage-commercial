@@ -39,6 +39,12 @@ export const FONCTIONS_ECRANS = [
   'liste_reglages',
   'journal_reglages',
   'modifier_reglages',
+  // Lot 8 bis (src/lib/absences/depot-absences.ts)
+  'commerciaux_absences',
+  'liste_absences',
+  'ajouter_absence',
+  'modifier_absence',
+  'supprimer_absence',
 ] as const;
 
 const NOM_PARAMETRE = /^p_[a-z_]+$/;

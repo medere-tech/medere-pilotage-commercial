@@ -16,6 +16,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 7 | Accès restreint (ADR-004, amendée le 16/12/2026) et écran des réglages | **En cours (16/12/2026)** — capture de production à faire par Déthié |
 | 7 bis | Fiabilité des déclenchements pg_cron (ADR-003 amendée le 18/12/2026) | **En cours (18/12/2026)** — recette en production à faire par Déthié |
 | 8 | Année glissante des clients (C17, C23 amendées) et conversion appel décroché → vente (C26) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
+| 8 bis | Absences des commerciaux (C27) et alertes d'activité : premier appel tardif, activité en baisse (C18 amendée) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 
 ---
 
@@ -263,6 +264,32 @@ chacun cassé une fois ; la recette locale (`npm run recette:lot8`) donne 0 éca
 clients 2025 face au rollup et sur les taux de la semaine du 07/12/2026 et de novembre 2026, et
 10 conversions sont vérifiées une par une dans Airtable ; après la migration en production, Déthié
 constate la section à l'écran.
+
+---
+
+## Lot 8 bis — Absences des commerciaux et alertes d'activité
+
+**But** : livrer les deux alertes d'activité restées en attente au lot 5 (premier appel après 11 h,
+activité du jour en baisse de 30 %), sans fausses alertes les jours de congé. Décision de Déthié du
+21/12/2026 : les absences, annoncées aujourd'hui en texte libre dans Slack, se saisissent dans le
+dashboard.
+
+**Contenu** : (A) C27 : saisie des absences dans la page Réglages (commercial actif hors « Hors
+dashboard », du, au, dates incluses), ajout, modification et suppression dans le journal immuable
+du lot 7, refus d'une fin avant le début ou d'un chevauchement, à l'écran et en base ; un jour
+d'absence : ni alerte d'appels ni « sans appel », « En congé » avec la date de retour dans le
+brief, jour exclu des moyennes de la vue semaine et de la série de l'alerte « jours sans vente »
+(qui porte sur un commercial). (B) et (C) C18 amendée : premier appel tardif et activité en baisse
+sur le dernier jour ouvré, bloc Équipe, groupés dans le brief, une ligne par règle, jour et
+commercial ; heure limite, seuil et minimum de jours en réglage ; fonction d'appels de l'écran
+quotidien seule source ; blocage si la collecte Aircall ou Flunter est en retard.
+
+**Terminé quand** : les tests PGlite (seuils pile, heure d'été, férié, fenêtre de 28 jours,
+minimum de jours, absence, retard de collecte, chevauchement, journal) passent, chacun cassé une
+fois ; la recette locale (`npm run recette:lot8bis`) donne 0 écart sur les jours ouvrés du 07/12 au
+18/12/2026 face à un recalcul indépendant, 3 cas sont vérifiés dans les appels bruts, et une
+absence fictive supprime l'alerte et recalcule les moyennes ; après la migration en production,
+Déthié saisit une absence de test, la voit au journal puis la supprime.
 
 ---
 

@@ -150,3 +150,77 @@ describe('messages Slack', () => {
     );
   });
 });
+
+describe('lot 8 bis : alertes d’appels et absences dans le brief (C18 amendée, C27)', () => {
+  const BASE = {
+    jour: '2026-12-15',
+    dernier_jour_ouvre: '2026-12-14',
+    ca_dernier_jour_ouvre: 0,
+    semaine: { ca_equipe: 0, objectif: 13000, reste_a_faire: 13000, projection: 0 },
+    comparaison_semaine_precedente: { disponible: false, motif: 'aucun_jour_ecoule' },
+    devis_en_attente: { nb_devis: 0, montant: 0 },
+  };
+  const brief = (valeurs: Record<string, unknown>) =>
+    formaterMessage({ id: 9, regle: 'brief_matin', cle: '2026-12-15', commercial_record_id: null, valeurs: { ...BASE, ...valeurs } }).split('\n');
+
+  it('premier appel tardif : heure réelle à la seconde, heure limite et jour évalué', () => {
+    expect(ligneAlerte('premier_appel_tardif', { nom: 'Commercial B', jour: '2026-12-14', heure_premier_appel: '11:00:01', heure_limite: '11:00', nb_appels: 3 })).toBe(
+      'Commercial B : premier appel à 11:00:01 le lundi 14/12 (après 11:00).',
+    );
+  });
+
+  it('activité en baisse : appels du jour, moyenne à une décimale venue de la base, jours retenus et seuil', () => {
+    expect(
+      ligneAlerte('activite_en_baisse', { nom: 'Commercial A', jour: '2026-12-14', nb_appels: 7, moyenne_appels: 11.4, jours_retenus: 5, seuil_pct: 30 }),
+    ).toBe('Commercial A : 7 appel(s) passé(s) le lundi 14/12 contre 11,4 en moyenne sur 5 jour(s) retenu(s) des 28 jours précédents (seuil : baisse de 30 %).');
+  });
+
+  it('brief : en congé avec le jour de retour, sans appel ce jour-là, puis les alertes du jour', () => {
+    const lignes = brief({
+      activite: {
+        evaluee: true,
+        jour: '2026-12-14',
+        sans_appel: [{ commercial_record_id: 'recCOMMERCIALB01', nom: 'Commercial B' }, { commercial_record_id: 'recCOMMERCIALD01', nom: 'Commercial D' }],
+        en_conge: [{ commercial_record_id: 'recCOMMERCIALA01', nom: 'Commercial A', retour: '2026-12-21' }],
+      },
+      alertes: [{ regle: 'premier_appel_tardif', devis_record_id: null, valeurs: { nom: 'Commercial E', jour: '2026-12-14', heure_premier_appel: '11:20:00', heure_limite: '11:00' } }],
+    });
+    expect(lignes.slice(6)).toEqual([
+      'Activité du lundi 14/12 :',
+      'En congé : Commercial A, retour le lundi 21/12',
+      'Sans appel ce jour-là : Commercial B, Commercial D',
+      'Alertes du jour :',
+      '• Commercial E : premier appel à 11:20:00 le lundi 14/12 (après 11:00).',
+    ]);
+  });
+
+  it('brief : personne en congé ni sans appel : la section le dit', () => {
+    expect(brief({ activite: { evaluee: true, jour: '2026-12-14', sans_appel: [], en_conge: [] }, alertes: [] }).slice(6, 9)).toEqual([
+      'Activité du lundi 14/12 :',
+      'En congé : personne',
+      'Sans appel ce jour-là : personne',
+    ]);
+  });
+
+  it('brief : alertes d’appels non évaluées (collecte en retard) : le motif est écrit, le congé reste affiché', () => {
+    const lignes = brief({
+      activite: {
+        evaluee: false,
+        jour: '2026-12-14',
+        motif: 'collecte Flunter en retard (dernière réussite : 15/12/2026 06:10 ; seuil : 2 h)',
+        sans_appel: [],
+        en_conge: [{ commercial_record_id: 'recCOMMERCIALA01', nom: 'Commercial A', retour: '2026-12-21' }],
+      },
+      alertes: [],
+    });
+    expect(lignes.slice(6, 9)).toEqual([
+      'Activité du lundi 14/12 :',
+      'En congé : Commercial A, retour le lundi 21/12',
+      'Alertes d’appels non évaluées : collecte Flunter en retard (dernière réussite : 15/12/2026 06:10 ; seuil : 2 h)',
+    ]);
+  });
+
+  it('brief inscrit avant le lot 8 bis (sans « activite ») : pas de section, texte inchangé', () => {
+    expect(brief({ alertes: [] }).join('\n')).not.toMatch(/Activité du|En congé|Sans appel/);
+  });
+});
