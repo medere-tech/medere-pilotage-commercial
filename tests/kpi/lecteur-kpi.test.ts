@@ -51,7 +51,7 @@ describe('lecteur de la vue détaillée (lot 6)', () => {
   });
 
   it('nouveaux et existants : en attente avec le motif tant que les liens ne sont pas vérifiés', async () => {
-    await reglerRegleReinscription(base, 'ok', 2025);
+    await reglerRegleReinscription(base, 'ok');
     expect(await lecteur().clientsParType('mois', '2026-11-15', '2026-12-15')).toEqual({ disponible: false, motif: 'liens transaction → client jamais vérifiés par la collecte' });
     await regleLiensClients(base, 'ok');
     expect(await lecteur().clientsParType('mois', '2026-11-15', '2026-12-15')).toMatchObject({ disponible: true, lignes: [] });
@@ -66,7 +66,7 @@ describe('lecteur de la vue détaillée (lot 6)', () => {
   });
 
   it('clients non appelés : couverture par source en jours, et comptes', async () => {
-    await reglerRegleReinscription(base, 'ok', 2025);
+    await reglerRegleReinscription(base, 'ok');
     // C25 : seuls les appels d'utilisateurs rattachés à un commercial actif comptent, y compris pour la couverture.
     await base.exec(`
       update airtable_commerciaux set email = 'commercial.a.adresse-factice' where record_id = '${A}';
@@ -74,13 +74,40 @@ describe('lecteur de la vue détaillée (lot 6)', () => {
       insert into flunter_utilisateurs (uuid, email) values ('fl-u', 'commercial.a.adresse-factice');`);
     await appelAircall(base, { utilisateur: 'ac-a', debut: '2026-11-25T10:00:00Z', numero: 'h-x' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: '2026-06-11T10:00:00Z', duree: 10, numero: 'h-y' });
-    await client(base, { id: 'recCLIENTKPI0001', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-1' });
+    await client(base, { id: 'recCLIENTKPI0001', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-1' });
     const r = await lecteur().clientsNonAppeles(new Date('2026-12-15T10:00:00Z'));
     expect(r).toMatchObject({
-      disponible: true, seuilJours: 60, depuis: '2026-10-16', aircallDepuis: '2026-11-25', flunterDepuis: '2026-06-11', couvertureComplete: false,
+      disponible: true, anneeReference: 2025, seuilJours: 60, depuis: '2026-10-16', aircallDepuis: '2026-11-25', flunterDepuis: '2026-06-11', couvertureComplete: false,
       couvertureDepuis: '2026-11-25', sourceLimitante: 'aircall',
     });
     expect(r.disponible && r.lignes.find((l) => l.commercialRecordId === A)).toMatchObject({ nbClients: 1, nbJamaisAppeles: 1 });
+    // Lot 8 : l'année de référence suit la date du jour à Paris (libellé « Clients <N-1> »).
+    expect(await lecteur().clientsNonAppeles(new Date('2026-12-31T23:00:00Z'))).toMatchObject({ disponible: true, anneeReference: 2026 });
+  });
+
+  it('lot 8, conversion (C26) : taux et part à une décimale, jours mûrs ; indisponible avec le motif ; aucun calcul', async () => {
+    await reglerRegleReinscription(base, 'ok');
+    await regleLiensClients(base, 'ok');
+    await base.exec(`
+      update airtable_commerciaux set email = 'commercial.a.adresse-factice' where record_id = '${A}';
+      insert into flunter_utilisateurs (uuid, email) values ('fl-u', 'commercial.a.adresse-factice');`);
+    await appelFlunter(base, { utilisateur: 'fl-u', debut: '2026-12-07T09:00:00Z', duree: 90, numero: 'h-1' });
+    await appelFlunter(base, { utilisateur: 'fl-u', debut: '2026-12-07T09:10:00Z', duree: 90, numero: 'h-2' });
+    await appelFlunter(base, { utilisateur: 'fl-u', debut: '2026-12-07T09:20:00Z', duree: 90, numero: 'h-3' });
+    await client(base, { id: 'recCLIENTKPI0001', proprietaire: 'Commercial A', telephone: 'h-1' });
+    await client(base, { id: 'recCLIENTKPI0002', proprietaire: 'Commercial A', telephone: 'h-2' });
+    await base.exec(`insert into airtable_inscriptions (record_id, date_inscription, frais, client_record_id, desinscrite) values ('recINSKPI0000001', '2026-12-08', 100, 'recCLIENTKPI0001', false)`);
+    await transaction(base, { date_ca: '2026-12-08', montant: '100.00', deal_closer: 'Commercial A', inscription: 'recINSKPI0000001' });
+
+    const r = await lecteur().conversion('semaine', '2026-12-07', new Date('2026-12-21T10:00:00Z'));
+    expect(r).toMatchObject({ disponible: true, periode: { debut: '2026-12-07', fin: '2026-12-13', joursMurs: 7, dernierJourMur: '2026-12-13' } });
+    expect(r.disponible && r.lignes.find((l) => l.commercialRecordId === A)).toMatchObject({
+      nbContacts: 3, nbConvertis: 1, nbSansClient: 1, nbNumeroPartage: 0, tauxPct: '33.3', partSansClientPct: '33.3',
+    });
+    await regleLiensClients(base, 'en_attente', 'motif factice');
+    expect(await lecteur().conversion('mois', '2026-12-07', new Date('2026-12-21T10:00:00Z'))).toMatchObject({
+      disponible: false, motif: expect.stringContaining('motif factice'), periode: { debut: '2026-12-01', fin: '2026-12-31' },
+    });
   });
 
   it('réglages du lot 6 : valeurs à deux décimales, unité, libellé', async () => {

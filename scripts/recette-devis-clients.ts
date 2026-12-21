@@ -41,7 +41,8 @@ const collecte = await executerCollecteAirtable({
   lireJeton: () => jeton,
 });
 console.log(`collecte ${collecte.mode} : ${collecte.lignes} lignes en ${((Date.now() - debut) / 1000).toFixed(1)} s ; avertissement : ${collecte.avertissement ?? 'aucun'}`);
-const { rows: regle } = await base.query<{ etat: string; annee_reference: number | null; motif: string | null }>('select etat, annee_reference, motif from regle_reinscription');
+// Lot 8 : la règle ne porte plus d'année (N vient de la date du jour à Paris, en SQL).
+const { rows: regle } = await base.query<{ etat: string; motif: string | null }>('select etat, motif from regle_reinscription');
 console.log(`règle C17 lue dans le schéma : ${JSON.stringify(regle[0] ?? null)}`);
 // Un seul instant pour la collecte comparée et le calcul indépendant de l'ancienneté.
 const maintenant = new Date();

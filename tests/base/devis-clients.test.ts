@@ -16,7 +16,8 @@ import {
  * Lot 5 : KPI de priorité 1 sur les devis et les clients, définis une fois en SQL.
  *   - devis en attente (statut Envoyé) : nombre, montant, ancienneté ;
  *   - C16 : taux de signature par cohorte de création et délai moyen ;
- *   - C17 : clients 2025 pas encore réinscrits.
+ *   - C17 (amendée au lot 8) : clients de N-1 pas encore réinscrits en N, N = année
+ *     de la date du jour à Paris ; « client de N-1 » recalculé depuis les inscriptions.
  * Horloge simulée ; données inventées. Commerciaux : A, B (Équipe), C (Équipe - CA
  * seulement), F (Freelance), H (Hors dashboard), V (sans périmètre).
  */
@@ -175,65 +176,117 @@ describe('C16 : taux de signature par cohorte de création et délai moyen', () 
 
 type LigneClients = {
   disponible: boolean; motif: string | null; annee_reference: number | null; bloc: string | null; ligne: string | null;
-  commercial_record_id: string | null; nb_clients: number; nb_reinscrits: number; nb_a_reinscrire: number;
+  commercial_record_id: string | null; nb_clients: number; nb_reinscrits: number; nb_a_reinscrire: number; montant_reference: string | null;
 };
 
-async function clients(): Promise<LigneClients[]> {
+async function clients(aujourdhui = '2026-12-11'): Promise<LigneClients[]> {
   const { rows } = await base.query<LigneClients>(
-    `select disponible, motif, annee_reference, bloc, ligne, commercial_record_id, nb_clients, nb_reinscrits, nb_a_reinscrire
-       from clients_a_reinscrire()`,
+    `select disponible, motif, annee_reference, bloc, ligne, commercial_record_id, nb_clients, nb_reinscrits, nb_a_reinscrire, montant_reference::text
+       from clients_a_reinscrire($1::date)`,
+    [aujourdhui],
   );
   return rows;
 }
 
-describe('C17 : clients 2025 pas encore réinscrits en 2026', () => {
+async function liste(aujourdhui = '2026-12-11'): Promise<{ client_record_id: string; montant_reference: string }[]> {
+  const { rows } = await base.query<{ client_record_id: string; montant_reference: string }>(
+    'select client_record_id, montant_reference::text from clients_a_reinscrire_liste($1::date) order by client_record_id',
+    [aujourdhui],
+  );
+  return rows;
+}
+
+describe('C17 : clients de N-1 pas encore réinscrits en N', () => {
   beforeEach(async () => {
-    await reglerRegleReinscription(base, 'ok', 2025);
+    await reglerRegleReinscription(base, 'ok');
   });
 
   it('réinscrit = au moins une inscription de l’année suivante non désinscrite ; commercial par « Propriétaire du contact »', async () => {
     await insererClients(base, [
-      { record_id: 'recCLIENT0000001', total_inscriptions_2025: '300.00', proprietaire_contact: '  commercial   a ' }, // réinscrit
-      { record_id: 'recCLIENT0000002', total_inscriptions_2025: '300.00', proprietaire_contact: 'Commercial A' }, // réinscription désinscrite
-      { record_id: 'recCLIENT0000003', total_inscriptions_2025: '300.00', proprietaire_contact: 'Commercial A' }, // inscription 2025 seulement
-      { record_id: 'recCLIENT0000004', total_inscriptions_2025: '0.00', proprietaire_contact: 'Commercial A' }, // pas client 2025
-      { record_id: 'recCLIENT0000005', total_inscriptions_2025: '150.00', proprietaire_contact: 'Inconnu Z' }, // non rattaché
-      { record_id: 'recCLIENT0000006', total_inscriptions_2025: '150.00', proprietaire_contact: 'Freelance F' },
-      { record_id: 'recCLIENT0000007', total_inscriptions_2025: '150.00', proprietaire_contact: 'Hors H' }, // hors dashboard : non rattaché
+      { record_id: 'recCLIENT0000001', montant_n1: '300.00', proprietaire_contact: '  commercial   a ' }, // réinscrit
+      { record_id: 'recCLIENT0000002', montant_n1: '300.00', proprietaire_contact: 'Commercial A' }, // réinscription désinscrite
+      { record_id: 'recCLIENT0000003', montant_n1: '300.00', proprietaire_contact: 'Commercial A' }, // inscription 2025 seulement
+      { record_id: 'recCLIENT0000004', montant_n1: '0.00', proprietaire_contact: 'Commercial A' }, // pas client 2025
+      { record_id: 'recCLIENT0000005', montant_n1: '150.00', proprietaire_contact: 'Inconnu Z' }, // non rattaché
+      { record_id: 'recCLIENT0000006', montant_n1: '150.00', proprietaire_contact: 'Freelance F' },
+      { record_id: 'recCLIENT0000007', montant_n1: '150.00', proprietaire_contact: 'Hors H' }, // hors dashboard : non rattaché
     ]);
     await insererInscriptions(base, [
       { record_id: 'recINSCR00000001', date_inscription: '2026-01-02', client_record_id: 'recCLIENT0000001', desinscrite: false },
       { record_id: 'recINSCR00000002', date_inscription: '2026-03-02', client_record_id: 'recCLIENT0000002', desinscrite: true },
-      { record_id: 'recINSCR00000003', date_inscription: '2025-12-31', client_record_id: 'recCLIENT0000003', desinscrite: false },
+      { record_id: 'recINSCR00000003', date_inscription: '2025-12-31', client_record_id: 'recCLIENT0000003', desinscrite: false, frais: '0.00' },
       { record_id: 'recINSCR00000004', date_inscription: '2027-01-01', client_record_id: 'recCLIENT0000003', desinscrite: false },
     ]);
     const lignes = await clients();
     expect(lignes.every((l) => l.disponible && l.annee_reference === 2025)).toBe(true);
-    expect(ligne(lignes as never, A)).toMatchObject({ nb_clients: 3, nb_reinscrits: 1, nb_a_reinscrire: 2 });
+    expect(ligne(lignes as never, A)).toMatchObject({ nb_clients: 3, nb_reinscrits: 1, nb_a_reinscrire: 2, montant_reference: '600.00' });
     expect(ligne(lignes as never, F)).toMatchObject({ nb_clients: 1, nb_a_reinscrire: 1 });
     expect(ligne(lignes as never, 'non_rattache:total')).toMatchObject({ nb_clients: 2, nb_a_reinscrire: 2 });
     expect(ligne(lignes as never, 'total:total')).toMatchObject({ nb_clients: 6, nb_reinscrits: 1, nb_a_reinscrire: 5 });
 
-    const { rows } = await base.query<{ client_record_id: string; commercial_record_id: string | null }>(
-      'select client_record_id, commercial_record_id from clients_a_reinscrire_liste() order by client_record_id',
-    );
-    expect(rows.map((r) => r.client_record_id)).toEqual(['recCLIENT0000002', 'recCLIENT0000003', 'recCLIENT0000005', 'recCLIENT0000006', 'recCLIENT0000007']);
+    expect((await liste()).map((r) => r.client_record_id)).toEqual(['recCLIENT0000002', 'recCLIENT0000003', 'recCLIENT0000005', 'recCLIENT0000006', 'recCLIENT0000007']);
+  });
+
+  it('lot 8 : client de N-1 = somme des « Frais » des inscriptions datées de N-1 strictement positive, comme le rollup (désinscrites comprises, aucune condition sur le montant)', async () => {
+    await insererClients(base, [
+      { record_id: 'recCLIENT0000001', montant_n1: null, proprietaire_contact: 'Commercial A' },
+      { record_id: 'recCLIENT0000002', montant_n1: null, proprietaire_contact: 'Commercial A' },
+      { record_id: 'recCLIENT0000003', montant_n1: null, proprietaire_contact: 'Commercial A' },
+      { record_id: 'recCLIENT0000004', montant_n1: null, proprietaire_contact: 'Commercial A' },
+    ]);
+    await insererInscriptions(base, [
+      // Client 1 : deux inscriptions de 2025 (bornes du 1er janvier et du 31 décembre), l'une désinscrite : 120 + 30.
+      { record_id: 'recINSCR00000011', date_inscription: '2025-01-01', client_record_id: 'recCLIENT0000001', desinscrite: false, frais: '120.00' },
+      { record_id: 'recINSCR00000012', date_inscription: '2025-12-31', client_record_id: 'recCLIENT0000001', desinscrite: true, frais: '30.00' },
+      // Client 2 : seulement 0 € en 2025 : pas client de N-1.
+      { record_id: 'recINSCR00000021', date_inscription: '2025-05-05', client_record_id: 'recCLIENT0000002', desinscrite: false, frais: '0.00' },
+      // Client 3 : inscriptions hors de 2025 (31/12/2024, 01/01/2026) : pas client de N-1.
+      { record_id: 'recINSCR00000031', date_inscription: '2024-12-31', client_record_id: 'recCLIENT0000003', desinscrite: false, frais: '90.00' },
+      { record_id: 'recINSCR00000032', date_inscription: '2026-01-01', client_record_id: 'recCLIENT0000003', desinscrite: false, frais: '90.00' },
+      // Client 4 : 0,01 € suffit (strictement positif).
+      { record_id: 'recINSCR00000041', date_inscription: '2025-07-01', client_record_id: 'recCLIENT0000004', desinscrite: false, frais: '0.01' },
+      // Inscription 2025 sans client (lien vide ou multiple) : comptée pour personne.
+      { record_id: 'recINSCR00000051', date_inscription: '2025-07-01', client_record_id: null, desinscrite: false, frais: '500.00' },
+    ]);
+    expect(await liste()).toEqual([
+      { client_record_id: 'recCLIENT0000001', montant_reference: '150.00' },
+      { client_record_id: 'recCLIENT0000004', montant_reference: '0.01' },
+    ]);
+  });
+
+  it('lot 8 : l’année vient de la date du jour à Paris ; au 01/01/2027, clients 2026 face à 2027 (aucune année en dur)', async () => {
+    await insererClients(base, [
+      { record_id: 'recCLIENT0000001', montant_n1: '100.00', proprietaire_contact: 'Commercial A' }, // client 2025, réinscrit en 2026
+      { record_id: 'recCLIENT0000002', montant_n1: null, proprietaire_contact: 'Commercial A' }, // client 2026 seulement
+    ]);
+    await insererInscriptions(base, [
+      { record_id: 'recINSCR00000001', date_inscription: '2026-02-02', client_record_id: 'recCLIENT0000001', desinscrite: false, frais: '80.00' },
+      { record_id: 'recINSCR00000002', date_inscription: '2026-12-31', client_record_id: 'recCLIENT0000002', desinscrite: false, frais: '40.00' },
+      { record_id: 'recINSCR00000003', date_inscription: '2027-01-01', client_record_id: 'recCLIENT0000002', desinscrite: false, frais: '40.00' },
+    ]);
+    const decembre = await clients('2026-12-31');
+    expect(decembre[0]).toMatchObject({ annee_reference: 2025 });
+    expect(ligne(decembre as never, A)).toMatchObject({ nb_clients: 1, nb_reinscrits: 1, nb_a_reinscrire: 0, montant_reference: '0.00' });
+
+    const janvier = await clients('2027-01-01');
+    expect(janvier.every((l) => l.annee_reference === 2026)).toBe(true);
+    expect(ligne(janvier as never, A)).toMatchObject({ nb_clients: 2, nb_reinscrits: 1, nb_a_reinscrire: 1, montant_reference: '80.00' });
+    expect(await liste('2027-01-01')).toEqual([{ client_record_id: 'recCLIENT0000001', montant_reference: '80.00' }]);
   });
 
   it('un nom de propriétaire partagé par deux actifs n’est rattaché à aucun (jamais au hasard)', async () => {
     await base.query(`insert into airtable_commerciaux (record_id, hubspot_name, statut, perimetre) values ('recCOMMERCIALA02', 'COMMERCIAL A', 'actif', 'equipe')`);
-    await insererClients(base, [{ record_id: 'recCLIENT0000001', total_inscriptions_2025: '1.00', proprietaire_contact: 'Commercial A' }]);
+    await insererClients(base, [{ record_id: 'recCLIENT0000001', montant_n1: '1.00', proprietaire_contact: 'Commercial A' }]);
     expect(ligne((await clients()) as never, 'non_rattache:total')).toMatchObject({ nb_clients: 1 });
   });
 
   it('règle en attente (lien ou filtre du rollup non vérifié) : aucune liste, motif rendu', async () => {
-    await reglerRegleReinscription(base, 'en_attente', null, 'lien inscription ↔ désinscription absent du schéma');
-    await insererClients(base, [{ record_id: 'recCLIENT0000001', total_inscriptions_2025: '1.00', proprietaire_contact: 'Commercial A' }]);
+    await reglerRegleReinscription(base, 'en_attente', 'lien inscription ↔ désinscription absent du schéma');
+    await insererClients(base, [{ record_id: 'recCLIENT0000001', montant_n1: '1.00', proprietaire_contact: 'Commercial A' }]);
     const lignes = await clients();
     expect(lignes).toHaveLength(1);
     expect(lignes[0]).toMatchObject({ disponible: false, motif: 'lien inscription ↔ désinscription absent du schéma', nb_clients: 0 });
-    const { rows } = await base.query('select * from clients_a_reinscrire_liste()');
-    expect(rows).toHaveLength(0);
+    expect(await liste()).toHaveLength(0);
   });
 
   it('règle jamais lue : non disponible (fail-closed)', async () => {

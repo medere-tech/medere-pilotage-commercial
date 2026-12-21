@@ -44,17 +44,27 @@ export async function transaction(base: PGlite, t: TransactionKpi): Promise<stri
   return id;
 }
 
-export async function inscription(base: PGlite, id: string, client: string | null, date = '2026-11-02'): Promise<void> {
-  await base.query('insert into airtable_inscriptions (record_id, date_inscription, client_record_id, desinscrite) values ($1, $2, $3, false)', [id, date, client]);
+export async function inscription(base: PGlite, id: string, client: string | null, date = '2026-11-02', frais = '100.00'): Promise<void> {
+  await base.query('insert into airtable_inscriptions (record_id, date_inscription, client_record_id, desinscrite, frais) values ($1, $2, $3, false, $4)', [
+    id,
+    date,
+    client,
+    frais,
+  ]);
 }
 
 export async function desinscription(base: PGlite, id: string, inscriptionId: string | null): Promise<void> {
   await base.query('insert into airtable_desinscriptions (record_id, inscription_record_id) values ($1, $2)', [id, inscriptionId]);
 }
 
+/**
+ * Lot 8 : `montantN1` (s'il est donné) pose une inscription datée de N-1 (15/06/2025 par
+ * défaut), liée au client, avec ce montant en « Frais » : ce que pose la vraie collecte.
+ */
 export type ClientKpi = {
   id: string;
-  total2025?: string | null;
+  montantN1?: string | null;
+  dateN1?: string;
   proprietaire?: string | null;
   type?: string | null;
   telephone?: string | null;
@@ -63,10 +73,11 @@ export type ClientKpi = {
 
 export async function client(base: PGlite, c: ClientKpi): Promise<void> {
   await base.query(
-    `insert into airtable_clients (record_id, total_inscriptions_2025, proprietaire_contact, type_client_2026, telephone_hache, dernier_appel_aircall)
-     values ($1, $2, $3, $4, $5, $6)`,
-    [c.id, c.total2025 ?? null, c.proprietaire ?? null, c.type ?? null, c.telephone ?? null, c.aircallAirtable ?? null],
+    `insert into airtable_clients (record_id, proprietaire_contact, type_client_2026, telephone_hache, dernier_appel_aircall)
+     values ($1, $2, $3, $4, $5)`,
+    [c.id, c.proprietaire ?? null, c.type ?? null, c.telephone ?? null, c.aircallAirtable ?? null],
   );
+  if (c.montantN1 !== undefined && c.montantN1 !== null) await inscription(base, `recN1${c.id.slice(3)}`, c.id, c.dateN1 ?? '2025-06-15', c.montantN1);
 }
 
 export async function regleLiensClients(base: PGlite, etat: 'ok' | 'en_attente', motif: string | null = null): Promise<void> {

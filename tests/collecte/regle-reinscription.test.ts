@@ -7,10 +7,12 @@ import { lireRegleReinscription } from '@/lib/collecte/airtable/regle-reinscript
 import { schemaDepuisConfig, schemaModifie } from '../aide/schema-airtable';
 
 /*
- * Lot 5, règle C17 : la date d'une inscription est le champ du FILTRE du rollup
- * « 2025 - Total inscriptions » de Clients, lu dans le schéma à l'exécution, jamais
- * recopié ; le lien inscription ↔ désinscription doit être un lien Airtable vérifié.
- * Sinon la règle est « en attente », avec un motif, et aucune liste n'est rendue.
+ * Lot 5, règle C17, amendée au lot 8 : la date d'une inscription est le champ du FILTRE
+ * du rollup « Total inscriptions » de Clients, et le montant est son champ AGRÉGÉ ; les
+ * deux sont lus dans le schéma à l'exécution, jamais recopiés. L'année ne vient plus des
+ * bornes du filtre mais de la date du jour à Paris (SQL) : le filtre doit seulement
+ * avoir la forme d'une année civile. Le lien inscription ↔ désinscription doit être un
+ * lien Airtable vérifié. Sinon la règle est « en attente », avec un motif.
  */
 
 const CL = AIRTABLE.tables.clients.champs;
@@ -18,8 +20,33 @@ const I = AIRTABLE.tables.inscriptions;
 const DS = AIRTABLE.tables.desinscriptions;
 
 describe('lireRegleReinscription', () => {
-  it('schéma conforme : champ de date du filtre et année de référence', () => {
-    expect(lireRegleReinscription(schemaDepuisConfig())).toEqual({ etat: 'ok', champDateId: I.champs.dateEmail.id, anneeReference: 2025 });
+  it('schéma conforme : champ de date du filtre et champ agrégé, sans année', () => {
+    expect(lireRegleReinscription(schemaDepuisConfig())).toEqual({ etat: 'ok', champDateId: I.champs.dateEmail.id, champMontantId: I.champs.frais.id });
+  });
+
+  it('lot 8 : l’année des bornes du filtre n’est pas reprise (un filtre sur une autre année civile reste conforme)', () => {
+    const schema = schemaModifie(CL.totalInscriptions2025.id, (o) => {
+      const f = o.filters as { operands: { operands: { exactDate: string }[] }[] };
+      f.operands[0]!.operands[1]!.exactDate = '2031-01-01T00:00:00.000Z';
+      f.operands[1]!.operands[1]!.exactDate = '2031-12-31T00:00:00.000Z';
+      return o;
+    });
+    expect(lireRegleReinscription(schema)).toEqual({ etat: 'ok', champDateId: I.champs.dateEmail.id, champMontantId: I.champs.frais.id });
+  });
+
+  it('lot 8 : rollup qui n’agrège pas « Frais », ou une condition de plus dans le filtre : en attente (définition changée)', () => {
+    const autreChamp = schemaModifie(CL.totalInscriptions2025.id, (o) => ({ ...o, fieldIdInLinkedTable: I.champs.dateEmail.id }));
+    expect(lireRegleReinscription(autreChamp)).toMatchObject({ etat: 'en_attente', motif: expect.stringMatching(/Frais/) });
+    const conditionMontant = schemaModifie(CL.totalInscriptions2025.id, (o) => {
+      (o.filters as { operands: unknown[] }).operands.push({ operator: '>', operands: [I.champs.frais.id, 0] });
+      return o;
+    });
+    expect(lireRegleReinscription(conditionMontant)).toMatchObject({ etat: 'en_attente', motif: expect.stringMatching(/forme inattendue/) });
+  });
+
+  it('lot 8 : aucun motif n’écrit d’année en dur, le rollup est nommé par le module d’IDs', () => {
+    const r = lireRegleReinscription(schemaModifie(CL.totalInscriptions2025.id, (o) => ({ ...o, filters: undefined })));
+    expect(r).toMatchObject({ etat: 'en_attente', motif: expect.stringContaining(`« ${CL.totalInscriptions2025.nom} »`) });
   });
 
   it('suit le champ du filtre s’il change dans Airtable (jamais recopié)', () => {

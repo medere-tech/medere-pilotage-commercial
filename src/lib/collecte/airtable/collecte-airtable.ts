@@ -80,15 +80,23 @@ export function hacheurClientsDepuisEnv(env: Record<string, string | undefined>)
   return env.PHONE_HASH_SECRET?.trim() ? creerHacheurNumeros(env.PHONE_HASH_SECRET) : null;
 }
 
+/** Année N (C17 amendée, lot 8) : l'année civile de la date du jour à Paris. */
+export function anneeEnCours(maintenant: Date): number {
+  return Number(jourParis(maintenant).slice(0, 4));
+}
+
 /**
- * Inscriptions lues : celles de l'année qui suit l'année de référence (C17, sur le champ de
+ * Inscriptions lues (lot 8) : celles des années N-1 et N (C17 amendée, sur le champ de
  * date du filtre du rollup), et celles liées à une transaction ou à une désinscription
- * (lot 6 : rattachement transaction → client). Vérifiée sur la vraie API le 15/12/2026 :
- * 8 178 inscriptions sur 28 271, exactement le compte attendu.
+ * (lot 6 : rattachement transaction → client). La forme à une année a été vérifiée sur la
+ * vraie API le 15/12/2026 ; la forme à deux années par la recette du lot 8.
  */
-export function formuleInscriptions(champDateId: string, annee: number): string {
+export function formuleInscriptions(champDateId: string, anneeN: number): string {
   const I = AIRTABLE.tables.inscriptions.champs;
-  return `OR(YEAR({${champDateId}}) = ${annee}, LEN(ARRAYJOIN({${I.transactions.id}})) > 0, LEN(ARRAYJOIN({${I.desinscriptions.id}})) > 0)`;
+  return (
+    `OR(YEAR({${champDateId}}) = ${anneeN - 1}, YEAR({${champDateId}}) = ${anneeN}, ` +
+    `LEN(ARRAYJOIN({${I.transactions.id}})) > 0, LEN(ARRAYJOIN({${I.desinscriptions.id}})) > 0)`
+  );
 }
 
 /**
@@ -103,12 +111,12 @@ export function formuleInscriptions(champDateId: string, annee: number): string 
  *  - Toute erreur termine l'exécution en échec avec son contexte, et rien n'est
  *    supprimé ; les lignes déjà enregistrées sont des données exactes de la source.
  *  - Lot 5 (C17) : la règle de réinscription est relue dans le schéma ; si elle est
- *    vérifiée, Clients (rollup > 0) et Inscriptions (année suivante) sont lus en entier,
+ *    vérifiée, Clients et Inscriptions (années N-1 et N, lot 8) sont lus en entier,
  *    enregistrés et rapprochés ; sinon rien n'est lu, la règle passe « en attente »
  *    avec son motif, et le CA est collecté comme avant. Une lecture vide n'efface rien.
  *  - Lot 6 : format, spécialité et liens d'origine des transactions (liens lus seulement
  *    s'ils sont vérifiés dans le schéma, règle regle_liens_clients) ; tous les clients
- *    (type, dernier appel Aircall Airtable, numéro haché des clients 2025) ; les
+ *    (type, dernier appel Aircall Airtable, numéro haché de tous les clients, lot 8) ; les
  *    désinscriptions ; les inscriptions liées à une transaction ou une désinscription.
  */
 export async function executerCollecteAirtable(entree: {
@@ -177,7 +185,7 @@ export async function executerCollecteAirtable(entree: {
     let desinscriptions: LigneDesinscription[] = [];
     if (regle.etat === 'ok') {
       // Lot 6 : TOUS les clients (type de client pour le CA par type) ; le numéro n'est
-      // demandé que si on peut le hacher, et n'est haché que pour les clients 2025 (C23).
+      // demandé que si on peut le hacher, et il est haché pour tous (lot 8, C23 et C26).
       etape = 'lecture des clients';
       clients = (
         await lireEnregistrements({
@@ -192,14 +200,15 @@ export async function executerCollecteAirtable(entree: {
       ).map((e) => convertir.desinscription(e));
       etape = 'lecture des inscriptions';
       const champDate = { id: regle.champDateId, nom: 'date du filtre du rollup', type: 'date' };
+      const champMontant = { id: regle.champMontantId, nom: 'champ agrégé du rollup', type: 'currency' };
       inscriptions = (
         await lireEnregistrements({
           ...lecture,
           table: AIRTABLE.tables.inscriptions,
-          champs: [champDate, ...CHAMPS_LUS.inscriptions],
-          formule: formuleInscriptions(regle.champDateId, regle.anneeReference + 1),
+          champs: [champDate, champMontant, ...CHAMPS_LUS.inscriptions],
+          formule: formuleInscriptions(regle.champDateId, anneeEnCours(maintenant)),
         })
-      ).map((e) => convertir.inscription(e, regle.champDateId));
+      ).map((e) => convertir.inscription(e, regle.champDateId, regle.champMontantId));
     }
 
     etape = 'enregistrement des commerciaux';
@@ -234,7 +243,11 @@ export async function executerCollecteAirtable(entree: {
         etape = `enregistrement des ${libelle}`;
         await depot.enregistrer(table, lignesTable);
         etape = `rapprochement des ${libelle}`;
-        await depot.rapprocher(table, lignesTable.map((l) => l.record_id));
+        const ids = lignesTable.map((l) => l.record_id);
+        // Lot 8 : les inscriptions ne sont rapprochées que dans la fenêtre lue (N-1 et après) ;
+        // celles de l'année qui en sort au 1er janvier restent en base, hors de tout calcul.
+        if (table === 'airtable_inscriptions') await depot.rapprocherInscriptions(ids, anneeEnCours(maintenant) - 1);
+        else await depot.rapprocher(table, ids);
       }
     } else {
       avertissementsRegle.push(`règle C17 en attente : ${regle.motif}`);

@@ -67,8 +67,8 @@ const COLONNES: Record<TableBrute, string[]> = {
     'inscription_record_id', 'desinscription_record_id',
   ],
   airtable_devis: ['record_id', 'statut', 'cree_le', 'date_signature', 'montant_final', 'commercial_record_id'],
-  airtable_clients: ['record_id', 'total_inscriptions_2025', 'proprietaire_contact', 'type_client_2026', 'dernier_appel_aircall', 'telephone_hache'],
-  airtable_inscriptions: ['record_id', 'date_inscription', 'client_record_id', 'desinscrite'],
+  airtable_clients: ['record_id', 'proprietaire_contact', 'type_client_2026', 'dernier_appel_aircall', 'telephone_hache'],
+  airtable_inscriptions: ['record_id', 'date_inscription', 'frais', 'client_record_id', 'desinscrite'],
   airtable_desinscriptions: ['record_id', 'inscription_record_id'],
 };
 
@@ -103,11 +103,19 @@ export function creerDepotAirtablePglite(base: PGlite, maintenant: () => Date): 
       const { rows } = await base.query<{ n: number }>('select rapprocher_ids($1, $2::text[]) as n', [table, [...ids]]);
       return rows[0]!.n;
     },
+    async rapprocherInscriptions(ids: readonly string[], anneeMin: number) {
+      try {
+        const { rows } = await base.query<{ n: number }>('select rapprocher_inscriptions($1::text[], $2) as n', [[...ids], anneeMin]);
+        return rows[0]!.n;
+      } catch (erreur) {
+        throw new Error(`rapprocher_inscriptions (années ≥ ${anneeMin}) : ${(erreur as Error).message}`, { cause: erreur });
+      }
+    },
     async enregistrerRegleReinscription(regle: RegleReinscription, lueLe: Date) {
       await base.query(
-        `insert into regle_reinscription (id, etat, motif, annee_reference, lue_le) values (1, $1, $2, $3, $4)
-         on conflict (id) do update set etat = excluded.etat, motif = excluded.motif, annee_reference = excluded.annee_reference, lue_le = excluded.lue_le`,
-        regle.etat === 'ok' ? ['ok', null, regle.anneeReference, lueLe.toISOString()] : ['en_attente', regle.motif, null, lueLe.toISOString()],
+        `insert into regle_reinscription (id, etat, motif, lue_le) values (1, $1, $2, $3)
+         on conflict (id) do update set etat = excluded.etat, motif = excluded.motif, lue_le = excluded.lue_le`,
+        regle.etat === 'ok' ? ['ok', null, lueLe.toISOString()] : ['en_attente', regle.motif, lueLe.toISOString()],
       );
     },
     async enregistrerRegleLiensClients(regle: RegleLiensClients, lueLe: Date) {
