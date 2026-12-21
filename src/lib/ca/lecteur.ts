@@ -128,6 +128,10 @@ export type MoyenneActivite = {
   joursAvecAppel: number;
   appelsHorsJoursOuvres: number;
   dureeHorsJoursOuvresSecondes: number;
+  /** Lot 8 bis (C27) : jours ouvrés terminés de la semaine moins les jours d'absence (diviseur des moyennes). */
+  joursRetenus: number;
+  /** Jours d'absence exclus des moyennes (jours ouvrés terminés seulement). */
+  joursAbsence: number;
 };
 
 export type EtatSource = {
@@ -414,6 +418,8 @@ export function creerLecteurTableauDeBord(rpc: AppelRpc) {
             joursAvecAppel: Number(l.jours_avec_appel),
             appelsHorsJoursOuvres: Number(l.appels_hors_jours_ouvres),
             dureeHorsJoursOuvresSecondes: Number(l.duree_hors_jours_ouvres_secondes),
+            joursRetenus: Number(l.jours_retenus),
+            joursAbsence: Number(l.jours_absence),
           }),
         ),
       };

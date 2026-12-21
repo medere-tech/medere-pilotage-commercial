@@ -702,3 +702,41 @@ select cron.alter_job(jobid, active := false) from cron.job where jobname like '
 ```sql
 select cron.alter_job(jobid, active := true) from cron.job where jobname like 'collecte-%' or jobname = 'rattrapage-collectes';
 ```
+
+## 10. Absences et alertes d'activité (lot 8 bis)
+
+### 10.1 Saisir une absence
+
+Page **Réglages**, section « Absences des commerciaux » : choisir le commercial (actifs hors « Hors
+dashboard »), la date de début et la date de fin, **incluses**, en jours entiers, puis « Ajouter
+l'absence ». Une absence d'un seul jour a le même jour en début et en fin. Les dates d'une absence se
+modifient sur sa ligne ; pour changer de commercial, supprimer puis ajouter. Refusé, à l'écran comme en
+base : fin avant le début, chevauchement avec une autre absence du même commercial. Chaque ajout,
+modification ou suppression entre au journal des réglages (« Absence : <nom> », avant, après, qui,
+quand). Une saisie faite à la main dans l'éditeur SQL est journalisée aussi, auteur « SQL : » suivi du
+rôle.
+
+Effets : voir la règle C27 du cadrage (pas d'alerte d'appels ce jour-là, « En congé » dans le brief,
+jour exclu des moyennes de la semaine et de la série « jours sans vente » de l'alerte).
+
+### 10.2 Nouveaux réglages
+
+Dans la page Réglages, journalisés comme les autres :
+
+- **heure limite du premier appel** (11:00) : premier appel sortant du dernier jour ouvré strictement
+  après cette heure de Paris → alerte « premier appel tardif » ;
+- **seuil de baisse d'activité** (30 %) : appels passés du dernier jour ouvré inférieurs ou égaux à la
+  moyenne × (1 − seuil) → alerte « activité en baisse » ;
+- **minimum de jours pour la moyenne d'activité** (5 jours ouvrés) : en dessous, l'alerte « activité
+  en baisse » n'est pas évaluée et le journal dit pourquoi.
+
+Les deux alertes partent avec le brief du matin (bloc « Activité du … » puis « Alertes du jour »),
+jamais en message séparé. Si la collecte Aircall ou Flunter est en retard, elles ne sont pas évaluées
+et le brief le dit ; le brief du CA part quand même.
+
+### 10.3 Recette
+
+Locale, avant la migration en production : `npm run recette:lot8bis` (lecture seule sur Airtable,
+Aircall et Flunter ; écritures dans une base locale jetable seulement), attendu « écarts au total :
+0 ». Après la migration : saisir une absence de test, la voir dans la liste et au journal, la
+supprimer, puis vérifier la ligne de suppression au journal.

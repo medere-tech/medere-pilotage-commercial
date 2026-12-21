@@ -1,4 +1,6 @@
 import { EnTete } from '@/app/_composants/navigation';
+import type { Absence, CommercialAbsence } from '@/lib/absences/depot-absences';
+import { creerDepotAbsencesSupabase } from '@/lib/absences/depot-absences-supabase';
 import { exigerAcces } from '@/lib/acces/garde';
 import { afficherValeurReglage } from '@/lib/reglages/affichage';
 import type { LigneJournalReglage } from '@/lib/reglages/depot-reglages';
@@ -6,9 +8,17 @@ import { creerDepotReglagesSupabase } from '@/lib/reglages/depot-reglages-supaba
 import type { Reglage } from '@/lib/reglages/validation';
 import { formaterDateHeureParis } from '@/lib/temps/paris';
 
+import { Absences } from './absences';
 import { FormulaireReglages } from './formulaire';
 
 export const dynamic = 'force-dynamic';
+
+/** Absence du journal : « du JJ/MM/AAAA au JJ/MM/AAAA » ; tiret quand il n'y a rien (ajout, suppression). */
+function periode(a: LigneJournalReglage['absenceAvant']): string {
+  return a ? `du ${a.du.split('-').reverse().join('/')} au ${a.au.split('-').reverse().join('/')}` : '—';
+}
+const avant = (l: LigneJournalReglage) => (l.objet === 'absence' ? periode(l.absenceAvant) : afficherValeurReglage(l.ancienneValeur ?? '', l.unite));
+const apres = (l: LigneJournalReglage) => (l.objet === 'absence' ? periode(l.absenceApres) : afficherValeurReglage(l.nouvelleValeur ?? '', l.unite));
 
 const TAILLE_JOURNAL = 50;
 
@@ -23,6 +33,15 @@ export default async function Reglages() {
     [reglages, journal] = await Promise.all([depot.lire(), depot.journal(TAILLE_JOURNAL)]);
   } catch (erreur) {
     console.error(`page réglages : ${(erreur as Error).message}`);
+  }
+  // Lot 8 bis (C27) : absences des commerciaux, lues à part pour qu'un échec n'empêche pas les réglages.
+  const depotAbsences = creerDepotAbsencesSupabase();
+  let absences: { commerciaux: CommercialAbsence[]; liste: Absence[] } | null = null;
+  try {
+    const [commerciaux, liste] = await Promise.all([depotAbsences.commerciaux(), depotAbsences.lister()]);
+    absences = { commerciaux, liste };
+  } catch (erreur) {
+    console.error(`page réglages, absences : ${(erreur as Error).message}`);
   }
 
   return (
@@ -42,6 +61,20 @@ export default async function Reglages() {
           <FormulaireReglages reglages={reglages} />
         )}
 
+        <h2>Absences des commerciaux</h2>
+        <p className="note">
+          Jours entiers, dates incluses. Un jour d’absence : pas d’alerte d’appels ni de ligne « sans appel » ce jour-là (le brief affiche « En congé »),
+          jour exclu des moyennes d’activité de la semaine et de la série « jours sans vente » de l’alerte. Le CA, les appels du jour, la conversion et
+          les objectifs ne changent pas.
+        </p>
+        {absences === null ? (
+          <div className="alerte" role="alert">
+            <p>Absences illisibles : la base n’a pas répondu. Rien ne peut être saisi pour l’instant.</p>
+          </div>
+        ) : (
+          <Absences commerciaux={absences.commerciaux} absences={absences.liste} />
+        )}
+
         <h2>Journal des modifications</h2>
         {journal === null ? (
           <p className="note">Journal illisible : la base n’a pas répondu.</p>
@@ -55,7 +88,7 @@ export default async function Reglages() {
                 <tr>
                   <th scope="col">Quand</th>
                   <th scope="col">Qui</th>
-                  <th scope="col">Réglage</th>
+                  <th scope="col">Réglage ou absence</th>
                   <th scope="col">Avant</th>
                   <th scope="col">Après</th>
                 </tr>
@@ -66,8 +99,8 @@ export default async function Reglages() {
                     <td>{formaterDateHeureParis(new Date(l.modifieLe))}</td>
                     <td>{l.auteur}</td>
                     <td>{l.libelle}</td>
-                    <td className="nombre">{afficherValeurReglage(l.ancienneValeur, l.unite)}</td>
-                    <td className="nombre">{afficherValeurReglage(l.nouvelleValeur, l.unite)}</td>
+                    <td className="nombre">{avant(l)}</td>
+                    <td className="nombre">{apres(l)}</td>
                   </tr>
                 ))}
               </tbody>

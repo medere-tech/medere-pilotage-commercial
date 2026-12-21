@@ -255,6 +255,9 @@ describe('lecteur des comparaisons, de la vue mois, de l’historique et des moy
       joursAvecAppel: 1,
       appelsHorsJoursOuvres: 0,
       dureeHorsJoursOuvresSecondes: 0,
+      // Lot 8 bis (C27) : jours retenus (jours ouvrés terminés moins les absences) et absences exclues.
+      joursRetenus: 5,
+      joursAbsence: 0,
     });
   });
 });

@@ -55,6 +55,11 @@ export function ligneAlerte(regle: string, v: Valeurs, devisRecordId: string | n
       const derniere = typeof v.derniere_vente === 'string' ? `dernière vente le ${formaterDate(v.derniere_vente)}` : 'aucune vente sur la période relue';
       return `${typeof v.nom === 'string' ? v.nom : 'Commercial'} : ${nombre(v.nb_jours, 'nb_jours')} jours ouvrés sans vente (${jours}) ; ${derniere}.`;
     }
+    // Lot 8 bis (C18 amendée) : jour évalué = dernier jour ouvré ; heure réelle à la seconde.
+    case 'premier_appel_tardif':
+      return `${typeof v.nom === 'string' ? v.nom : 'Commercial'} : premier appel à ${texte(v, 'heure_premier_appel')} le ${formaterJourEtDate(texte(v, 'jour'))} (après ${texte(v, 'heure_limite')}).`;
+    case 'activite_en_baisse':
+      return `${typeof v.nom === 'string' ? v.nom : 'Commercial'} : ${nombre(v.nb_appels, 'nb_appels')} appel(s) passé(s) le ${formaterJourEtDate(texte(v, 'jour'))} contre ${decimale(v.moyenne_appels, 'moyenne_appels')} en moyenne sur ${nombre(v.jours_retenus, 'jours_retenus')} jour(s) retenu(s) des 28 jours précédents (seuil : baisse de ${decimale(v.seuil_pct, 'seuil_pct')} %).`;
     default:
       throw new Error(`message d'alerte : règle « ${regle} » inconnue`);
   }
@@ -72,6 +77,32 @@ function ligneCaDernierJourOuvre(v: Valeurs): string {
   if (typeof v.dernier_jour_ouvre !== 'string') return 'CA du dernier jour ouvré : non disponible';
   const libelle = `CA du dernier jour ouvré (${formaterJourEtDate(v.dernier_jour_ouvre)})`;
   return `${libelle} : ${absent(v.ca_dernier_jour_ouvre) ? 'non disponible' : euros(v, 'ca_dernier_jour_ouvre')}`;
+}
+
+type Personne = { nom?: unknown; retour?: unknown };
+
+/**
+ * Lot 8 bis (C27, C18 amendée) : activité du dernier jour ouvré, telle que la base l'a
+ * inscrite. Absente des briefs antérieurs au lot : aucune ligne.
+ */
+function lignesActivite(activite: unknown): string[] {
+  if (!activite || typeof activite !== 'object') return [];
+  const a = activite as Valeurs;
+  const nom = (p: Personne) => (typeof p.nom === 'string' ? p.nom : 'Commercial');
+  const enConge = Array.isArray(a.en_conge) ? (a.en_conge as Personne[]) : [];
+  const sansAppel = Array.isArray(a.sans_appel) ? (a.sans_appel as Personne[]) : [];
+  const lignes = [typeof a.jour === 'string' ? `Activité du ${formaterJourEtDate(a.jour)} :` : 'Activité du dernier jour ouvré :'];
+  lignes.push(
+    enConge.length === 0
+      ? 'En congé : personne'
+      : `En congé : ${enConge.map((p) => (typeof p.retour === 'string' ? `${nom(p)}, retour le ${formaterJourEtDate(p.retour)}` : nom(p))).join(' ; ')}`,
+  );
+  if (a.evaluee === true) {
+    lignes.push(sansAppel.length === 0 ? 'Sans appel ce jour-là : personne' : `Sans appel ce jour-là : ${sansAppel.map(nom).join(', ')}`);
+  } else {
+    lignes.push(`Alertes d’appels non évaluées : ${typeof a.motif === 'string' ? a.motif : 'motif non inscrit'}`);
+  }
+  return lignes;
 }
 
 function lignesBrief(v: Valeurs, adresseDashboard?: string): string[] {
@@ -99,6 +130,7 @@ function lignesBrief(v: Valeurs, adresseDashboard?: string): string[] {
     const lien = adresseDashboard ? ` — ${adresseDashboard.replace(/\/$/, '')}/devis-clients` : ' — page « Devis et clients »';
     lignes.push(nb === 0 ? `${titre} : aucun` : `${titre} : ${nb} pour ${euros(f, 'montant')}${lien}`);
   }
+  lignes.push(...lignesActivite(v.activite));
   lignes.push(alertes.length === 0 ? 'Alertes du jour : aucune' : 'Alertes du jour :');
   for (const a of alertes) lignes.push(`• ${ligneAlerte(a.regle, a.valeurs, a.devis_record_id)}`);
   return lignes;
