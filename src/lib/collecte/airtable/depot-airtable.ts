@@ -23,6 +23,11 @@ export interface DepotAirtable {
   enregistrer(table: TableBrute, lignes: readonly object[]): Promise<void>;
   /** Supprime ce que la lecture complète n'a pas rendu ; la base refuse une suppression massive. */
   rapprocher(table: TableBrute, ids: readonly string[]): Promise<number>;
+  /**
+   * Lot 8 : supprime les inscriptions non relues, dans la seule fenêtre lue (date nulle ou
+   * année ≥ anneeMin) ; même refus d'une suppression massive (fonction SQL `rapprocher_inscriptions`).
+   */
+  rapprocherInscriptions(ids: readonly string[], anneeMin: number): Promise<number>;
   /** Inscrit la règle C17 telle que lue dans le schéma (table singleton regle_reinscription). */
   enregistrerRegleReinscription(regle: RegleReinscription, lueLe: Date): Promise<void>;
   /** Inscrit les liens transaction → client tels que vérifiés dans le schéma (table singleton regle_liens_clients, lot 6). */

@@ -1,6 +1,7 @@
 # ADR-006 — Données personnelles des professionnels de santé
 
-- Statut : accepté (03/12/2026), complété le 10/12/2026 au lot 3 (hachage, champs Flunter, rotation)
+- Statut : accepté (03/12/2026), complété le 10/12/2026 au lot 3 (hachage, champs Flunter, rotation),
+  amendé le 18/12/2026 par Déthié au lot 8 (numéros de tous les clients)
 
 ## Contexte
 
@@ -30,7 +31,15 @@ d'aucune de ces données en clair : il compte des appels, des durées et des con
   `hubspot_id`. Les appels des autres utilisateurs (standard, support, anciens commerciaux, lignes
   partagées) et les appels sans utilisateur ne sont ni stockés, ni comptés, ni signalés ; leur
   email non plus. Ceux déjà en base ont été supprimés par la migration du correctif 6 bis.
-- Données de CA : montant, date, commercial, format, spécialité. Pas le nom du client.
+- **Numéros des clients (lot 6, amendé au lot 8, décision de Déthié du 18/12/2026)** : le numéro de
+  **tous** les clients de la table Clients est haché à la lecture, avec la même normalisation E.164 et
+  le même HMAC que les appels, et n'est jamais stocké ni journalisé en clair (au lot 6, seuls les
+  clients 2025 l'étaient). Il sert au rapprochement d'un appel avec un client : clients non appelés
+  (C23) et conversion appel décroché → vente (C26). Un numéro vide ou illisible donne un hachage nul ;
+  plusieurs clients peuvent partager un même numéro (cas compté par la recette et à l'écran). Le
+  secret absent, aucun numéro n'est lu : la collecte le dit et C26 est « non disponible ».
+- Données de CA : montant, date, commercial, format, spécialité. Pas le nom du client. Inscriptions
+  (lot 8) : date, montant (« Frais »), client lié (identifiant d'enregistrement), désinscrite.
 
 ## Conséquences
 

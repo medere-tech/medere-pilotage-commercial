@@ -81,7 +81,7 @@ describe('C25 : C23 ne voit jamais l’appel d’un utilisateur sans commercial'
   beforeEach(async () => {
     await viderKpi(base);
     await insererCommerciauxAppels(base);
-    await reglerRegleReinscription(base, 'ok', 2025);
+    await reglerRegleReinscription(base, 'ok');
     await insererUtilisateursAircall(base);
     await utilisateurFlunter(base, 'fu-A', 'commercial.a.adresse-factice');
     await utilisateurFlunter(base, 'fu-X', 'inconnu.x.adresse-factice');
@@ -91,8 +91,8 @@ describe('C25 : C23 ne voit jamais l’appel d’un utilisateur sans commercial'
   });
 
   it('client appelé seulement par un utilisateur sans commercial (Flunter, Aircall, sans utilisateur) : « jamais appelé »', async () => {
-    await client(base, { id: 'recCLIENTC25001', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-1' });
-    await client(base, { id: 'recCLIENTC25002', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-2' });
+    await client(base, { id: 'recCLIENTC25001', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-1' });
+    await client(base, { id: 'recCLIENTC25002', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-2' });
     await appelFlunter(base, { utilisateur: 'fu-X', debut: '2026-12-10T09:00:00Z', duree: 40, numero: 'h-1' });
     await utilisateurAircall(base, '999', 'inconnu.adresse-factice');
     await appelAircall(base, { utilisateur: '999', debut: '2026-12-11T09:00:00Z', numero: 'h-1' });

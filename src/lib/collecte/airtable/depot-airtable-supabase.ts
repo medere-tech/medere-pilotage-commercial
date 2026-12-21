@@ -44,11 +44,16 @@ export function creerDepotAirtableSupabase(): DepotAirtable {
       return data;
     },
 
+    async rapprocherInscriptions(ids: readonly string[], anneeMin: number) {
+      const { data, error } = await client.rpc('rapprocher_inscriptions', { p_ids: [...ids], p_annee_min: anneeMin });
+      if (error) throw new Error(`rapprocher_inscriptions (années ≥ ${anneeMin}) : ${error.message}`);
+      if (typeof data !== 'number') throw new Error(`rapprocher_inscriptions (années ≥ ${anneeMin}) : nombre de suppressions absent`);
+      return data;
+    },
+
     async enregistrerRegleReinscription(regle: RegleReinscription, lueLe: Date) {
-      const ligne: { id: number; etat: string; motif: string | null; annee_reference: number | null; lue_le: string } =
-        regle.etat === 'ok'
-          ? { id: 1, etat: 'ok', motif: null, annee_reference: regle.anneeReference, lue_le: lueLe.toISOString() }
-          : { id: 1, etat: 'en_attente', motif: regle.motif, annee_reference: null, lue_le: lueLe.toISOString() };
+      // Lot 8 : la règle ne porte plus d'année (N vient de la date du jour à Paris, en SQL).
+      const ligne = { id: 1, etat: regle.etat, motif: regle.etat === 'ok' ? null : regle.motif, lue_le: lueLe.toISOString() };
       const { error } = await client.from('regle_reinscription').upsert(ligne, { onConflict: 'id' });
       if (error) throw new Error(`upsert regle_reinscription : ${error.message}`);
     },

@@ -48,16 +48,26 @@ describe('lecteur des écrans du lot 5', () => {
   });
 
   it('clients : règle en attente → indisponible avec le motif ; règle ok → synthèse et liste sans donnée personnelle', async () => {
-    await insererClients(base, [{ record_id: 'recCLIENT0000001', total_inscriptions_2025: '250.00', proprietaire_contact: 'Commercial A' }]);
+    await insererClients(base, [{ record_id: 'recCLIENT0000001', montant_n1: '250.00', proprietaire_contact: 'Commercial A' }]);
     await insererInscriptions(base, [{ record_id: 'recINSCR00000001', date_inscription: '2026-03-01', client_record_id: 'recCLIENT0000001', desinscrite: true }]);
-    await reglerRegleReinscription(base, 'en_attente', null, 'motif factice');
-    expect(await lecteur().clientsAReinscrire()).toEqual({ disponible: false, motif: 'motif factice' });
-    await reglerRegleReinscription(base, 'ok', 2025);
-    const synthese = await lecteur().clientsAReinscrire();
+    await reglerRegleReinscription(base, 'en_attente', 'motif factice');
+    expect(await lecteur().clientsAReinscrire('2026-12-11')).toEqual({ disponible: false, motif: 'motif factice' });
+    await reglerRegleReinscription(base, 'ok');
+    const synthese = await lecteur().clientsAReinscrire('2026-12-11');
     expect(synthese.disponible && synthese.lignes.find((l) => l.commercialRecordId === A)).toMatchObject({ nbClients: 1, nbReinscrits: 0, nbAReinscrire: 1, montantReference: '250.00' });
-    expect(await lecteur().listeClientsAReinscrire()).toEqual([
+    expect(await lecteur().listeClientsAReinscrire('2026-12-11')).toEqual([
       { clientRecordId: 'recCLIENT0000001', commercialRecordId: A, nom: 'Commercial A', bloc: 'equipe', montantReference: '250.00' },
     ]);
+  });
+
+  it('lot 8 : la date passée au lecteur fixe l’année N ; au 01/01/2027, clients 2026 face à 2027', async () => {
+    await insererClients(base, [{ record_id: 'recCLIENT0000001', montant_n1: '250.00', proprietaire_contact: 'Commercial A' }]);
+    await insererInscriptions(base, [{ record_id: 'recINSCR00000001', date_inscription: '2026-03-01', client_record_id: 'recCLIENT0000001', desinscrite: true, frais: '90.00' }]);
+    await reglerRegleReinscription(base, 'ok');
+    const synthese = await lecteur().clientsAReinscrire('2027-01-01');
+    expect(synthese).toMatchObject({ disponible: true, anneeReference: 2026 });
+    expect(synthese.disponible && synthese.lignes.find((l) => l.commercialRecordId === A)).toMatchObject({ nbClients: 1, nbAReinscrire: 1, montantReference: '90.00' });
+    expect((await lecteur().listeClientsAReinscrire('2027-01-01')).map((c) => c.montantReference)).toEqual(['90.00']);
   });
 
   it('réglages des alertes : lus en base, jamais en dur', async () => {

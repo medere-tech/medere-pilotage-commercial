@@ -89,8 +89,8 @@ Sur 30 jours : 796 transactions. Valeurs de deal_closer rencontrées : les noms 
 | Source | texte |
 | Direct DPC avec propriétaire HS ? | 1/0 |
 | hubspot_owner_id | texte |
-| Date de l'email | date ; champ du filtre du rollup « 2025 - Total inscriptions » de Clients |
-| Frais | € |
+| Date de l'email | date ; champ du filtre du rollup « 2025 - Total inscriptions » de Clients ; lot 8 : date de l'inscription pour les clients de N-1 et la réinscription en N (C17 amendée) |
+| Frais | € ; champ agrégé par le rollup « 2025 - Total inscriptions » ; lot 8 : collecté, la somme par client sur N-1 remplace le rollup (C17 amendée) |
 | RPPS | lien vers Clients (une inscription liée à zéro ou plusieurs clients n'est rattachée à aucun, C17) |
 | Désinscriptions | lien vers Désinscriptions (inverse : « Lien Inscriptions ») ; non vide = inscription désinscrite (C17) |
 
@@ -120,10 +120,10 @@ Lot 6 : seule l'inscription annulée est stockée (lien unique, sinon aucune).
 | Date du dernier appel | **Rollup de la « Date de l'email » des Inscriptions = date de la dernière inscription, PAS d'un appel. Ne jamais l'utiliser** : le dernier appel se calcule depuis nos propres appels collectés |
 | Last Aircall call timestamp | horodatage ; censé recopier la propriété HubSpot du même nom (« Date and time of last Aircall call »). **Vide pour les 12 165 clients** (constat du 15/12/2026) alors que la propriété HubSpot est remplie pour 45 447 contacts : le flux HubSpot → Airtable ne la recopie pas. La description HubSpot ne dit pas si elle compte les appels entrants : **à confirmer**. Lu tel quel par C23 |
 | Type de client en 2026 | formule : « Nouveau » si « Date du premier achat » est postérieure au 31/12/2024, sinon « Existant » (formule relevée le 15/12/2026). « Date du premier achat » est un rollup de la « Date de l'email » des Inscriptions ; sa fonction d'agrégation n'est pas exposée par l'API (**à confirmer**). Un client 2025 est donc « Nouveau ». Le 15/12/2026 : 3 960 « Nouveau », 8 205 « Existant » |
-| 2025 - Total inscriptions | rollup : somme des « Frais » des inscriptions liées (lien « Inscriptions »), **filtrée** sur la « Date de l'email » du 01/01/2025 au 31/12/2025, heure de Paris (filtre relevé par l'API de schéma le 11/12/2026). Le lot 5 lit ce filtre à chaque collecte pour dater les inscriptions (C17) |
+| 2025 - Total inscriptions | rollup : somme des « Frais » des inscriptions liées (lien « Inscriptions »), **filtrée** sur la « Date de l'email » du 01/01/2025 au 31/12/2025, heure de Paris (filtre relevé par l'API de schéma le 11/12/2026). Le lot 5 lit ce filtre à chaque collecte pour dater les inscriptions (C17). Lot 8 : la valeur du rollup n'est plus lue ; son schéma (lien, champ agrégé « Frais », filtre « date ≥ début ET date ≤ fin » sans autre condition) est toujours vérifié à chaque collecte, et la somme est recalculée pour l'année N-1 (recette du lot 8, 21/12/2026 : 5 919 inscriptions datées de 2025 ; liste des clients de 2025 calculée par la base identique au rollup, 3 413 clients, 0 écart de liste ni de montant, total identique au centime ; fonction d'agrégation non exposée par l'API, somme constatée) |
 | Propriétaire du contact | texte ; rapproché d'un commercial actif comme deal_closer (C17) |
 | Inscriptions | lien vers Inscriptions (inverse : « RPPS » des Inscriptions) |
-| Numéro de téléphone | haché à la lecture pour le rapprochement avec les appels (ADR-006), jamais stocké en clair ; lot 6 : haché pour les seuls clients 2025 (C23). Le 15/12/2026, sur 3 413 clients 2025 : 202 vides, aucun au format national, tous les autres normalisables en E.164 |
+| Numéro de téléphone | haché à la lecture pour le rapprochement avec les appels (ADR-006), jamais stocké en clair ; lot 6 : haché pour les seuls clients 2025 (C23) ; lot 8 : haché pour **tous** les clients (ADR-006 amendée, C26). Le 21/12/2026, sur 12 186 clients : 1 673 vides, 3 illisibles (non E.164), 10 510 hachés, soit 10 273 numéros distincts ; 184 numéros partagés par plusieurs clients (421 clients concernés, au plus 17 clients par numéro). Le 15/12/2026, sur 3 413 clients 2025 : 202 vides, aucun au format national, tous les autres normalisables en E.164 |
 | RPPS | clé de la table |
 
 ### Appels commerciaux — Aircall uniquement

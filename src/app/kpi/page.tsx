@@ -7,6 +7,7 @@ import { formaterDate, formaterDecimale, formaterEuros, formaterReglage } from '
 import type {
   ClientsNonAppeles,
   ClientsParType,
+  Conversion,
   Dimension,
   LigneDimension,
   LigneJoursSansVente,
@@ -20,9 +21,11 @@ import { creerLecteurKpiSupabase } from '@/lib/kpi/lecteur-kpi-supabase';
 export const dynamic = 'force-dynamic';
 
 /*
- * Vue détaillée du lot 6 (KPI de priorité 2 et 3). Affichage seul : chaque chiffre vient
- * d'une fonction SQL (src/lib/kpi/lecteur-kpi.ts). Aucun nom de professionnel de santé,
- * aucun numéro (ADR-006) : des comptes et des montants par commercial.
+ * Vue détaillée du lot 6 (KPI de priorité 2 et 3) et conversion appel décroché → vente
+ * (lot 8, C26). Affichage seul : chaque chiffre vient d'une fonction SQL
+ * (src/lib/kpi/lecteur-kpi.ts), y compris l'année des « Clients <N-1> » (lot 8 : aucune
+ * année en dur). Aucun nom de professionnel de santé, aucun numéro (ADR-006) : des
+ * comptes et des montants par commercial.
  */
 
 const BLOCS: Record<string, string> = {
@@ -39,6 +42,8 @@ const PERIODES: { cle: PeriodeKpi; libelle: string }[] = [
   { cle: '90_jours', libelle: '90 derniers jours' },
 ];
 const F = AIRTABLE.tables.transactions.champs.format.options;
+/** Nom du champ Airtable du type de client, tel qu'il est dans la source (module d'IDs). */
+const CHAMP_TYPE_CLIENT = AIRTABLE.tables.clients.champs.typeClient2026.nom;
 /** Code stocké → nom de l'option Airtable (module d'IDs) ; « inconnu » : option que le code ne connaît pas. */
 const LIBELLES_FORMAT: Record<string, string> = {
   e_learning: F.eLearning.nom,
@@ -165,7 +170,7 @@ function ParType({ r }: { r: ClientsParType }) {
   return (
     <div className="defilement" role="region" aria-labelledby="t-type" tabIndex={0}>
       <table>
-        <caption id="t-type">CA net et clients par « Type de client en 2026 » (valeur Airtable)</caption>
+        <caption id="t-type">CA net et clients par « {CHAMP_TYPE_CLIENT} » (valeur Airtable)</caption>
         <thead>
           <tr>
             <th scope="col">Commercial</th>
@@ -258,7 +263,7 @@ function NonAppeles({ r }: { r: ClientsNonAppeles }) {
   if (!r.disponible) {
     return (
       <div className="alerte" role="status">
-        <p>En attente : la règle des clients 2025 n’a pas pu être vérifiée dans Airtable.</p>
+        <p>En attente : la règle des clients de l’année écoulée n’a pas pu être vérifiée dans Airtable.</p>
         <p className="note">{r.motif}</p>
       </div>
     );
@@ -267,7 +272,7 @@ function NonAppeles({ r }: { r: ClientsNonAppeles }) {
   return (
     <>
       <p className="note">
-        Clients 2025 sans appel sortant depuis plus de {r.seuilJours} jours (dernier appel avant le {formaterDate(r.depuis)}), seuil à ajuster. Appels en
+        Clients {r.anneeReference} sans appel sortant depuis plus de {r.seuilJours} jours (dernier appel avant le {formaterDate(r.depuis)}), seuil à ajuster. Appels en
         base : Aircall depuis le {r.aircallDepuis ? formaterDate(r.aircallDepuis) : '— (aucun)'}, Flunter depuis le{' '}
         {r.flunterDepuis ? formaterDate(r.flunterDepuis) : '— (aucun)'}.
       </p>
@@ -284,11 +289,11 @@ function NonAppeles({ r }: { r: ClientsNonAppeles }) {
       )}
       <div className="defilement" role="region" aria-labelledby="t-non-appeles" tabIndex={0}>
         <table>
-          <caption id="t-non-appeles">Clients 2025 par commercial (Propriétaire du contact)</caption>
+          <caption id="t-non-appeles">Clients {r.anneeReference} par commercial (Propriétaire du contact)</caption>
           <thead>
             <tr>
               <th scope="col">Commercial</th>
-              <th scope="col" className="nombre">Clients 2025</th>
+              <th scope="col" className="nombre">Clients {r.anneeReference}</th>
               <th scope="col" className="nombre">Appelés (≤ {r.seuilJours} j)</th>
               <th scope="col" className="nombre">Non appelés (&gt; {r.seuilJours} j)</th>
               <th scope="col" className="nombre">Jamais appelés{r.couvertureComplete ? '' : ' (non fiable)'}</th>
@@ -313,7 +318,59 @@ function NonAppeles({ r }: { r: ClientsNonAppeles }) {
   );
 }
 
-/** Vue détaillée du lot 6. Affichage seul. */
+function TauxConversion({ c }: { c: Conversion }) {
+  const p = c.periode;
+  if (!c.disponible) {
+    return (
+      <div className="alerte" role="status">
+        <p>Non disponible : le rapprochement des appels avec les ventes n’a pas pu être vérifié.</p>
+        <p className="note">{c.motif}</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p className="note">
+        Du {formaterDate(p.debut)} au {formaterDate(p.fin)} :{' '}
+        {p.dernierJourMur === null
+          ? 'aucun jour mûr pour l’instant (un jour compte une fois son jour ouvré suivant terminé).'
+          : `${p.joursMurs} jour(s) mûr(s), jusqu’au ${formaterDate(p.dernierJourMur)} inclus (un jour compte une fois son jour ouvré suivant terminé).`}
+      </p>
+      <div className="defilement" role="region" aria-labelledby="t-conversion" tabIndex={0}>
+        <table>
+          <caption id="t-conversion">Contacts joints convertis en vente (le jour même ou le jour ouvré suivant, même commercial)</caption>
+          <thead>
+            <tr>
+              <th scope="col">Commercial</th>
+              <th scope="col" className="nombre">Contacts joints</th>
+              <th scope="col" className="nombre">Convertis</th>
+              <th scope="col" className="nombre">Taux</th>
+              <th scope="col" className="nombre">Sans client rapproché</th>
+              <th scope="col" className="nombre">Numéro partagé</th>
+            </tr>
+          </thead>
+          <tbody>
+            {c.lignes.map((l, i) => (
+              <tr key={i} className={classeLigne(l)}>
+                <th scope="row">{libelle(l)}</th>
+                <td className="nombre">{l.nbContacts}</td>
+                <td className="nombre">{l.nbConvertis}</td>
+                <td className="nombre">{l.tauxPct === null ? '—' : `${formaterDecimale(l.tauxPct)} %`}</td>
+                <td className="nombre">
+                  {l.nbSansClient}
+                  {l.partSansClientPct === null ? '' : ` (${formaterDecimale(l.partSansClientPct)} %)`}
+                </td>
+                <td className="nombre">{l.nbNumeroPartage}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+/** Vue détaillée du lot 6 (et conversion du lot 8). Affichage seul. */
 export default async function VueDetaillee({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
   await exigerAcces();
@@ -328,7 +385,9 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
       return null;
     }
   }
-  const [taux, formats, specialites, types, sansVente, variable, nonAppeles, reglages, sources] = await Promise.all([
+  // C26 : semaine ou mois seulement ; sur « 90 derniers jours », le mois en cours.
+  const periodeConversion = periode === 'semaine' ? 'semaine' : 'mois';
+  const [taux, formats, specialites, types, sansVente, variable, nonAppeles, conversion, reglages, sources] = await Promise.all([
     lire('désinscriptions', () => lecteur.tauxDesinscription(periode)),
     lire('formats', () => lecteur.caParDimension('format', periode)),
     lire('spécialités', () => lecteur.caParDimension('specialite', periode)),
@@ -336,6 +395,7 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
     lire('jours sans vente', () => lecteur.joursSansVente()),
     lire('variable', () => lecteur.variableEstime()),
     lire('clients non appelés', () => lecteur.clientsNonAppeles()),
+    lire('conversion', () => lecteur.conversion(periodeConversion)),
     lire<ReglageKpi[]>('réglages', () => lecteur.reglages()),
     lire<EtatSource[]>('état des collectes', () => creerLecteurSupabase().etatCollectes()),
   ]);
@@ -359,7 +419,7 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
 
         <h2>Nouveaux clients et clients existants</h2>
         <p className="note">
-          Valeur du champ Airtable « Type de client en 2026 », non recalculée par le dashboard. Client d’une transaction : par les liens Airtable
+          Valeur du champ Airtable « {CHAMP_TYPE_CLIENT} », non recalculée par le dashboard. Client d’une transaction : par les liens Airtable
           (inscription, ou inscription annulée par la désinscription).
         </p>
         {types === null ? indisponible : <ParType r={types} />}
@@ -370,8 +430,17 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
         <h2>Variable estimé (mois en cours)</h2>
         {variable === null ? indisponible : <Variable v={variable} />}
 
-        <h2>Clients 2025 non appelés</h2>
+        <h2>{nonAppeles?.disponible ? `Clients ${nonAppeles.anneeReference} non appelés` : 'Clients de l’année écoulée non appelés'}</h2>
         {nonAppeles === null ? indisponible : <NonAppeles r={nonAppeles} />}
+
+        <h2>Conversion appel décroché → vente ({periodeConversion === 'semaine' ? 'semaine en cours' : 'mois en cours'})</h2>
+        {periode === '90_jours' && <p className="note">Le taux de conversion se lit à la semaine ou au mois : mois en cours affiché.</p>}
+        <p className="note">
+          Contacts joints : numéros distincts décrochés par jour, comme l’écran quotidien (Aircall et Flunter). Converti : un client de ce numéro
+          a une vente du même commercial le jour même ou le jour ouvré suivant, réinscription comprise. Un numéro sans client rapproché reste
+          dans la base sans jamais être converti.
+        </p>
+        {conversion === null ? indisponible : <TauxConversion c={conversion} />}
 
         <h2>CA par heure au téléphone</h2>
         <p role="status">

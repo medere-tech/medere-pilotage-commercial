@@ -179,7 +179,7 @@ async function parType(jour: string, aujourdhui: string): Promise<Ligne[]> {
 
 describe('nouveaux et existants (« Type de client en 2026 »), par les liens Airtable', () => {
   beforeEach(async () => {
-    await reglerRegleReinscription(base, 'ok', 2025);
+    await reglerRegleReinscription(base, 'ok');
     await regleLiensClients(base, 'ok');
     await client(base, { id: 'recCLIENTNOUV01', type: 'Nouveau' });
     await client(base, { id: 'recCLIENTNOUV02', type: 'Nouveau' });
@@ -223,7 +223,7 @@ describe('nouveaux et existants (« Type de client en 2026 »), par les liens Ai
   });
 
   it('règle C17 en attente (clients et inscriptions non collectés) : KPI en attente aussi', async () => {
-    await reglerRegleReinscription(base, 'en_attente', null, 'filtre du rollup illisible');
+    await reglerRegleReinscription(base, 'en_attente', 'filtre du rollup illisible');
     const lignes = await parType('2026-11-15', '2026-12-15');
     expect(lignes).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('filtre du rollup illisible') })]);
   });
@@ -318,7 +318,7 @@ const ilYa = (jours: number, heure = '09:00:00') => {
 
 async function nonAppeles(maintenant = MAINTENANT): Promise<Ligne[]> {
   const { rows } = await base.query<Ligne>(
-    `select disponible, motif, seuil_jours, depuis::text, aircall_depuis::text, flunter_depuis::text, couverture_complete,
+    `select disponible, motif, annee_reference, seuil_jours, depuis::text, aircall_depuis::text, flunter_depuis::text, couverture_complete,
             couverture_depuis::text, source_limitante,
             bloc, ligne, commercial_record_id, nb_clients, nb_appeles, nb_non_appeles, nb_jamais_appeles, nb_numero_inexploitable
        from clients_non_appeles($1::timestamptz)`,
@@ -327,9 +327,9 @@ async function nonAppeles(maintenant = MAINTENANT): Promise<Ligne[]> {
   return rows;
 }
 
-describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
+describe('C23 : clients de N-1 non appelés depuis plus de N jours', () => {
   beforeEach(async () => {
-    await reglerRegleReinscription(base, 'ok', 2025);
+    await reglerRegleReinscription(base, 'ok');
     // C25 : seuls les appels d'un utilisateur rattaché à un commercial actif comptent.
     // Utilisateurs factices de « Commercial A » (email et hubspot_id inventés).
     await base.exec(`
@@ -342,15 +342,15 @@ describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
   });
 
   it('Flunter seulement, Aircall seulement, champ Airtable seul, jamais appelé, entrant Flunter ignoré, numéro inexploitable', async () => {
-    await client(base, { id: 'recCLIENTKPI0001', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-1' });
-    await client(base, { id: 'recCLIENTKPI0002', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-2' });
-    await client(base, { id: 'recCLIENTKPI0003', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-3' });
-    await client(base, { id: 'recCLIENTKPI0004', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-4' });
-    await client(base, { id: 'recCLIENTKPI0005', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-5', aircallAirtable: ilYa(5) });
-    await client(base, { id: 'recCLIENTKPI0006', total2025: '100.00', proprietaire: 'Commercial A', telephone: null });
-    await client(base, { id: 'recCLIENTKPI0007', total2025: '100.00', proprietaire: 'Commercial B', telephone: 'h-7' });
-    await client(base, { id: 'recCLIENTKPI0008', total2025: '0.00', proprietaire: 'Commercial B', telephone: 'h-8' }); // pas client 2025
-    await client(base, { id: 'recCLIENTKPI0009', total2025: '100.00', proprietaire: 'Inconnu Total', telephone: 'h-9' });
+    await client(base, { id: 'recCLIENTKPI0001', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-1' });
+    await client(base, { id: 'recCLIENTKPI0002', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-2' });
+    await client(base, { id: 'recCLIENTKPI0003', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-3' });
+    await client(base, { id: 'recCLIENTKPI0004', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-4' });
+    await client(base, { id: 'recCLIENTKPI0005', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-5', aircallAirtable: ilYa(5) });
+    await client(base, { id: 'recCLIENTKPI0006', montantN1: '100.00', proprietaire: 'Commercial A', telephone: null });
+    await client(base, { id: 'recCLIENTKPI0007', montantN1: '100.00', proprietaire: 'Commercial B', telephone: 'h-7' });
+    await client(base, { id: 'recCLIENTKPI0008', montantN1: '0.00', proprietaire: 'Commercial B', telephone: 'h-8' }); // pas client 2025
+    await client(base, { id: 'recCLIENTKPI0009', montantN1: '100.00', proprietaire: 'Inconnu Total', telephone: 'h-9' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: ilYa(10), duree: 40, numero: 'h-1' });
     await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(70), numero: 'h-2' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: ilYa(3), duree: 40, numero: 'h-4', entrant: true });
@@ -358,7 +358,7 @@ describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
     await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(1), numero: 'h-8' });
 
     const lignes = await nonAppeles();
-    expect(lignes[0]).toMatchObject({ disponible: true, seuil_jours: 60, depuis: '2026-10-16', couverture_complete: true });
+    expect(lignes[0]).toMatchObject({ disponible: true, annee_reference: 2025, seuil_jours: 60, depuis: '2026-10-16', couverture_complete: true });
     expect(ligneDe(lignes, `commercial:${A}`)).toMatchObject({
       nb_clients: 6, nb_appeles: 2, nb_non_appeles: 1, nb_jamais_appeles: 2, nb_numero_inexploitable: 1,
     });
@@ -368,8 +368,8 @@ describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
   });
 
   it('borne : appelé il y a 60 jours (jour de Paris, appel après minuit, heure d’été) = appelé ; 61 jours = non appelé ; le seuil est un réglage', async () => {
-    await client(base, { id: 'recCLIENTKPI0010', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-10' });
-    await client(base, { id: 'recCLIENTKPI0011', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-11' });
+    await client(base, { id: 'recCLIENTKPI0010', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-10' });
+    await client(base, { id: 'recCLIENTKPI0011', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-11' });
     // 15/10 22:30 UTC = 16/10 00:30 à Paris (UTC + 2 avant le 25/10) : 60 jours avant le 15/12.
     await appelFlunter(base, { utilisateur: 'fl-u', debut: ilYa(61, '22:30:00'), duree: 40, numero: 'h-10' });
     // 14/10 22:30 UTC = 15/10 00:30 à Paris : 61 jours.
@@ -382,8 +382,8 @@ describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
   it('historique Aircall repris de HubSpot : compté avant le premier appel de l’API Aircall, ignoré après (une seule lecture par appel)', async () => {
     await base.exec('delete from aircall_calls;');
     await appelAircall(base, { utilisateur: 'ac-a', debut: ilYa(30), numero: 'h-autre-1' });
-    await client(base, { id: 'recCLIENTKPI0012', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-12' });
-    await client(base, { id: 'recCLIENTKPI0013', total2025: '100.00', proprietaire: 'Commercial A', telephone: 'h-13' });
+    await client(base, { id: 'recCLIENTKPI0012', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-12' });
+    await client(base, { id: 'recCLIENTKPI0013', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-13' });
     await appelHubspotAircall(base, { proprietaire: '9000001', debut: ilYa(40), dureeMs: 40_000, numero: 'h-12' });
     await appelHubspotAircall(base, { proprietaire: '9000001', debut: ilYa(20), dureeMs: 40_000, numero: 'h-13' });
     const lignes = await nonAppeles();
@@ -409,8 +409,27 @@ describe('C23 : clients 2025 non appelés depuis plus de N jours', () => {
     expect((await nonAppeles())[0]).toMatchObject({ couverture_complete: false, flunter_depuis: null, couverture_depuis: null, source_limitante: 'flunter' });
   });
 
+  it('lot 8 : le libellé du réglage C23 ne porte plus d’année (l’écran affiche « Clients <N-1> »)', async () => {
+    const { rows } = await base.query<{ libelle: string }>(`select libelle from reglages where cle = 'seuil_clients_non_appeles_jours'`);
+    expect(rows[0]!.libelle).not.toMatch(/\b20[2-3]\d\b/);
+    expect(rows[0]!.libelle).toMatch(/année écoulée/);
+  });
+
+  it('lot 8 : passage à 0 h, heure de Paris, le 01/01/2027 : clients 2025 jusqu’à 23:59:59, clients 2026 ensuite', async () => {
+    await client(base, { id: 'recCLIENTKPI0020', montantN1: '100.00', proprietaire: 'Commercial A', telephone: 'h-20' }); // client 2025
+    await client(base, { id: 'recCLIENTKPI0021', montantN1: '100.00', dateN1: '2026-12-31', proprietaire: 'Commercial A', telephone: 'h-21' }); // client 2026
+    // 31/12/2026 22:59:59 UTC = 23:59:59 à Paris (UTC + 1 en hiver) ; 23:00:00 UTC = 01/01/2027 0 h.
+    const avant = await nonAppeles('2026-12-31T22:59:59Z');
+    expect(avant[0]).toMatchObject({ annee_reference: 2025 });
+    expect(ligneDe(avant, `commercial:${A}`)).toMatchObject({ nb_clients: 1, nb_jamais_appeles: 1 });
+    const apres = await nonAppeles('2026-12-31T23:00:00Z');
+    expect(apres[0]).toMatchObject({ annee_reference: 2026 });
+    expect(ligneDe(apres, `commercial:${A}`)).toMatchObject({ nb_clients: 1, nb_jamais_appeles: 1 });
+    expect((await base.query<{ n: number }>(`select count(*)::int as n from clients_reference('2027-01-01') where client_record_id = 'recCLIENTKPI0021'`)).rows[0]!.n).toBe(1);
+  });
+
   it('règle C17 en attente : KPI en attente avec le motif', async () => {
-    await reglerRegleReinscription(base, 'en_attente', null, 'lien inscription ↔ désinscription absent');
+    await reglerRegleReinscription(base, 'en_attente', 'lien inscription ↔ désinscription absent');
     expect(await nonAppeles()).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('lien inscription') })]);
   });
 });

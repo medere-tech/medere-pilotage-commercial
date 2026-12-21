@@ -48,13 +48,13 @@ export type LigneDevis = {
 };
 
 /**
- * Client (C17, lot 6) : identifiant, rollup, propriétaire, type de client (formule
+ * Client (C17, lot 6, lot 8) : identifiant, propriétaire, type de client (formule
  * Airtable, texte tel quel), dernier appel Aircall (champ Airtable) et numéro HACHÉ
- * (ADR-006) des seuls clients de l'année de référence. Ni nom, ni email, ni numéro en clair.
+ * (ADR-006 amendée : tous les clients). Ni nom, ni email, ni numéro en clair. Le rollup
+ * des inscriptions n'est plus lu : C17 le recalcule en SQL depuis les inscriptions.
  */
 export type LigneClient = {
   record_id: string;
-  total_inscriptions_2025: string | null;
   proprietaire_contact: string | null;
   type_client_2026: string | null;
   dernier_appel_aircall: string | null;
@@ -67,10 +67,14 @@ export type LigneDesinscription = {
   inscription_record_id: string | null;
 };
 
-/** Inscription de l'année suivante (C17) : date du filtre du rollup, client lié (un seul), désinscrite. */
+/**
+ * Inscription (C17, lot 8) : date et montant (« Frais ») du filtre et de l'agrégat du
+ * rollup, client lié (un seul), désinscrite.
+ */
 export type LigneInscription = {
   record_id: string;
   date_inscription: string | null;
+  frais: string | null;
   client_record_id: string | null;
   desinscrite: boolean;
 };
@@ -272,16 +276,13 @@ export function creerConvertisseurs(schema: SchemaTable[], options: { liensTrans
     },
 
     client(e: EnregistrementAirtable): LigneClient {
-      const total = montantEnTexte(e.champs[CL.champs.totalInscriptions2025.id], e.id);
-      // C23 : seuls les clients de l'année de référence (rollup > 0) ont besoin d'un numéro.
-      const reference = total !== null && Number(total) > 0;
+      // Lot 8 (ADR-006 amendée) : le numéro de TOUS les clients est haché (C23 et C26).
       return {
         record_id: e.id,
-        total_inscriptions_2025: total,
         proprietaire_contact: texte(e.champs[CL.champs.proprietaireContact.id]),
         type_client_2026: texte(e.champs[CL.champs.typeClient2026.id]),
         dernier_appel_aircall: instant(e.champs[CL.champs.dernierAppelAircall.id], e.id),
-        telephone_hache: reference && options.hacherNumero ? options.hacherNumero(e.champs[CL.champs.numeroTelephone.id]) : null,
+        telephone_hache: options.hacherNumero ? options.hacherNumero(e.champs[CL.champs.numeroTelephone.id]) : null,
       };
     },
 
@@ -290,10 +291,10 @@ export function creerConvertisseurs(schema: SchemaTable[], options: { liensTrans
     },
 
     /**
-     * `champDateId` : le champ du filtre du rollup, lu dans le schéma (regle-reinscription.ts).
-     * Une inscription liée à zéro ou plusieurs clients n'est rattachée à aucun : signalée, jamais devinée.
+     * `champDateId` et `champMontantId` : le champ du filtre et le champ agrégé du rollup,
+     * lus dans le schéma (regle-reinscription.ts). Une inscription liée à zéro ou plusieurs clients n'est rattachée à aucun : signalée, jamais devinée.
      */
-    inscription(e: EnregistrementAirtable, champDateId: string): { ligne: LigneInscription; anomalie: AnomalieInscription | null } {
+    inscription(e: EnregistrementAirtable, champDateId: string, champMontantId: string): { ligne: LigneInscription; anomalie: AnomalieInscription | null } {
       const clients = e.champs[I.champs.rpps.id];
       const liste = Array.isArray(clients) ? clients.filter((c): c is string => typeof c === 'string') : [];
       const desinscriptions = e.champs[I.champs.desinscriptions.id];
@@ -301,6 +302,7 @@ export function creerConvertisseurs(schema: SchemaTable[], options: { liensTrans
         ligne: {
           record_id: e.id,
           date_inscription: dateJour(e.champs[champDateId], e.id),
+          frais: montantEnTexte(e.champs[champMontantId], e.id),
           client_record_id: liste.length === 1 ? liste[0]! : null,
           desinscrite: Array.isArray(desinscriptions) && desinscriptions.length > 0,
         },
@@ -317,10 +319,10 @@ export const CHAMPS_LUS = {
   /** Lot 6 : seulement si les liens transaction → client sont vérifiés dans le schéma. */
   liensTransactions: [T.champs.inscriptions, T.champs.desinscriptions],
   devis: [D.champs.statut, D.champs.createdAt, D.champs.dateSignature, D.champs.montantFinal, D.champs.commercial],
-  clients: [CL.champs.totalInscriptions2025, CL.champs.proprietaireContact, CL.champs.typeClient2026, CL.champs.dernierAppelAircall],
+  clients: [CL.champs.proprietaireContact, CL.champs.typeClient2026, CL.champs.dernierAppelAircall],
   /** Lu seulement si PHONE_HASH_SECRET est présent ; haché aussitôt, jamais stocké en clair. */
   numeroClient: [CL.champs.numeroTelephone],
   desinscriptions: [DS.champs.lienInscriptions],
-  /** Plus le champ de date du filtre du rollup, lu dans le schéma à l'exécution. */
+  /** Plus le champ de date du filtre et le champ agrégé du rollup, lus dans le schéma à l'exécution. */
   inscriptions: [I.champs.rpps, I.champs.desinscriptions],
 } as const;

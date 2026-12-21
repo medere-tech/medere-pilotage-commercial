@@ -144,8 +144,9 @@ export function creerLecteurPilotage(rpc: AppelRpc) {
       }));
     },
 
-    async clientsAReinscrire(): Promise<SyntheseClients> {
-      const lignes = await appeler('clients_a_reinscrire');
+    /** C17 amendée (lot 8) : `aujourdhui` (AAAA-MM-JJ) fixe N ; null = date du jour à Paris, en SQL. */
+    async clientsAReinscrire(aujourdhui: string | null = null): Promise<SyntheseClients> {
+      const lignes = await appeler('clients_a_reinscrire', aujourdhui === null ? {} : { p_aujourdhui: aujourdhui });
       const premiere = lignes[0];
       if (!premiere || premiere.disponible !== true) {
         return { disponible: false, motif: typeof premiere?.motif === 'string' ? premiere.motif : 'réponse vide' };
@@ -166,8 +167,8 @@ export function creerLecteurPilotage(rpc: AppelRpc) {
       };
     },
 
-    async listeClientsAReinscrire(): Promise<ClientAReinscrire[]> {
-      return (await appeler('clients_a_reinscrire_liste')).map((l) => ({
+    async listeClientsAReinscrire(aujourdhui: string | null = null): Promise<ClientAReinscrire[]> {
+      return (await appeler('clients_a_reinscrire_liste', aujourdhui === null ? {} : { p_aujourdhui: aujourdhui })).map((l) => ({
         clientRecordId: String(l.client_record_id),
         commercialRecordId: (l.commercial_record_id as string | null) ?? null,
         nom: (l.nom as string | null) ?? null,

@@ -2,17 +2,21 @@ import { AIRTABLE } from '../../airtable/ids.ts';
 import type { SchemaTable } from '../../airtable/schema.ts';
 
 /*
- * Règle C17 (décision de Déthié du 11/12/2026) : un client de l'année de référence est
- * un client dont le rollup « 2025 - Total inscriptions » est strictement positif ; il
- * est réinscrit s'il a au moins une inscription datée de l'année suivante qui n'est pas
- * désinscrite. La date d'une inscription est LE CHAMP DU FILTRE de ce rollup, lu ici
- * dans le schéma à chaque collecte, jamais recopié dans le code. Le lien inscription ↔
- * désinscription doit être un lien Airtable vérifié (champ de lien et son inverse).
- * Tout écart rend la règle « en attente » avec un motif : on ne devine jamais.
+ * Règle C17 (décision de Déthié du 11/12/2026), amendée le 18/12/2026 (lot 8, année
+ * glissante) : un client de l'année N-1 est un client dont la somme des inscriptions
+ * datées de N-1 est strictement positive, avec EXACTEMENT la définition du rollup
+ * « Total inscriptions » de Clients (relevé le 21/12/2026 : lien Clients › Inscriptions,
+ * champ agrégé « Frais », filtre « date ≥ 1er janvier ET date ≤ 31 décembre », aucune
+ * condition sur le montant). Réinscrit = au moins une inscription datée de N non
+ * désinscrite. N est l'année de la date du jour à Paris, calculée en SQL : l'année des
+ * bornes du filtre n'est PAS reprise. Le champ de date (celui du filtre) et le champ du
+ * montant (celui que le rollup agrège) sont lus ici dans le schéma à chaque collecte,
+ * jamais recopiés. Le lien inscription ↔ désinscription doit être un lien Airtable
+ * vérifié. Tout écart rend la règle « en attente » avec un motif : on ne devine jamais.
  */
 
 export type RegleReinscription =
-  | { etat: 'ok'; champDateId: string; anneeReference: number }
+  | { etat: 'ok'; champDateId: string; champMontantId: string }
   | { etat: 'en_attente'; motif: string };
 
 const CL = AIRTABLE.tables.clients;
@@ -78,32 +82,39 @@ export function lireRegleReinscription(schema: SchemaTable[]): RegleReinscriptio
   const lienClient = lienVerifie(schema, CL, CL.champs.inscriptions, I, I.champs.rpps.id);
   if (lienClient) return attente(`lien client ↔ inscriptions non vérifié : ${lienClient}`);
 
-  // 3. Le rollup et son filtre.
+  // 3. Le rollup, le champ qu'il agrège et son filtre.
+  const R = `« ${CL.champs.totalInscriptions2025.nom} »`;
   const rollup = champ(schema, CL.id, CL.champs.totalInscriptions2025.id);
-  if (!rollup || rollup.type !== 'rollup') return attente('rollup « 2025 - Total inscriptions » absent du schéma ou d’un autre type');
+  if (!rollup || rollup.type !== 'rollup') return attente(`rollup ${R} absent du schéma ou d’un autre type`);
   if (rollup.options?.recordLinkFieldId !== CL.champs.inscriptions.id) {
-    return attente('le rollup « 2025 - Total inscriptions » ne porte pas sur le lien Clients › Inscriptions');
+    return attente(`le rollup ${R} ne porte pas sur le lien Clients › Inscriptions`);
+  }
+  // Lot 8 : le montant est recalculé depuis les inscriptions ; si le rollup agrège un
+  // autre champ que « Frais », la définition a changé : on ne suit pas aveuglément.
+  if (rollup.options?.fieldIdInLinkedTable !== I.champs.frais.id) {
+    return attente(`le rollup ${R} n’agrège plus « ${I.champs.frais.nom} » des inscriptions`);
   }
   const filtre = rollup.options?.filters as Condition | undefined;
   const conditions = Array.isArray(filtre?.operands) ? (filtre!.operands as Condition[]) : [];
   if (!filtre || filtre.operator !== 'and' || conditions.length !== 2) {
-    return attente('filtre du rollup « 2025 - Total inscriptions » absent ou de forme inattendue (attendu : date ≥ début ET date ≤ fin)');
+    return attente(`filtre du rollup ${R} absent ou de forme inattendue (attendu : date ≥ début ET date ≤ fin, sans autre condition)`);
   }
   const debut = conditions.find((c) => c.operator === '>=');
   const fin = conditions.find((c) => c.operator === '<=');
   const champDebut = debut?.operands?.[0];
   const champFin = fin?.operands?.[0];
   if (typeof champDebut !== 'string' || champDebut !== champFin) {
-    return attente('filtre du rollup « 2025 - Total inscriptions » : les deux bornes ne portent pas sur le même champ');
+    return attente(`filtre du rollup ${R} : les deux bornes ne portent pas sur le même champ`);
   }
   const champDate = champ(schema, I.id, champDebut);
-  if (!champDate) return attente('filtre du rollup « 2025 - Total inscriptions » : champ de date absent de la table Inscriptions');
-  if (champDate.type !== 'date') return attente(`filtre du rollup « 2025 - Total inscriptions » : « ${champDate.name} » n’est pas un champ date`);
+  if (!champDate) return attente(`filtre du rollup ${R} : champ de date absent de la table Inscriptions`);
+  if (champDate.type !== 'date') return attente(`filtre du rollup ${R} : « ${champDate.name} » n’est pas un champ date`);
   const jourDebut = jourBorne(debut!.operands![1]);
   const jourFin = jourBorne(fin!.operands![1]);
   const annee = jourDebut ? Number(jourDebut.slice(0, 4)) : NaN;
   if (!jourDebut || !jourFin || jourDebut !== `${annee}-01-01` || jourFin !== `${annee}-12-31`) {
-    return attente('filtre du rollup « 2025 - Total inscriptions » : les bornes ne font pas une année civile (1er janvier au 31 décembre)');
+    return attente(`filtre du rollup ${R} : les bornes ne font pas une année civile (1er janvier au 31 décembre)`);
   }
-  return { etat: 'ok', champDateId: champDate.id, anneeReference: annee };
+  // Seule la FORME (année civile) est exigée ; l'année vient de la date du jour à Paris.
+  return { etat: 'ok', champDateId: champDate.id, champMontantId: I.champs.frais.id };
 }

@@ -1,10 +1,10 @@
 import { jourOuNull, montant, uneDecimale, type AppelRpc } from '../ca/lecteur.ts';
 
 /*
- * Lecture de la vue détaillée (lot 6). AUCUN calcul : chaque chiffre vient d'une fonction
- * SQL de la migration du lot 6 (taux_desinscription, ca_par_dimension, clients_par_type,
- * jours_sans_vente, variable_estime, clients_non_appeles, reglages_kpi) et n'est que mis
- * en forme pour React.
+ * Lecture de la vue détaillée (lot 6, lot 8). AUCUN calcul : chaque chiffre vient d'une
+ * fonction SQL (taux_desinscription, ca_par_dimension, clients_par_type, jours_sans_vente,
+ * variable_estime, clients_non_appeles, reglages_kpi ; conversion_appels au lot 8) et
+ * n'est que mis en forme pour React.
  */
 
 type LigneSql = Record<string, unknown>;
@@ -51,6 +51,8 @@ export type ClientsNonAppeles =
   | { disponible: false; motif: string; seuilJours: number }
   | {
       disponible: true;
+      /** Année N-1 (lot 8), tirée de la date du jour à Paris par la fonction SQL. */
+      anneeReference: number;
       seuilJours: number;
       depuis: string;
       aircallDepuis: string | null;
@@ -67,6 +69,26 @@ export type ClientsNonAppeles =
         nbNumeroInexploitable: number;
       })[];
     };
+
+/** C26 (lot 8) : semaine ou mois seulement, pas de taux au jour. */
+export type PeriodeConversion = 'semaine' | 'mois';
+
+export type Conversion = {
+  periode: { debut: string; fin: string; joursMurs: number; dernierJourMur: string | null };
+} & (
+  | { disponible: false; motif: string }
+  | {
+      disponible: true;
+      lignes: (Identite & {
+        nbContacts: number;
+        nbConvertis: number;
+        nbSansClient: number;
+        nbNumeroPartage: number;
+        tauxPct: string | null;
+        partSansClientPct: string | null;
+      })[];
+    }
+);
 
 export type ReglageKpi = { cle: string; valeur: string; unite: string; libelle: string };
 
@@ -177,6 +199,7 @@ export function creerLecteurKpi(rpc: AppelRpc) {
       }
       return {
         disponible: true,
+        anneeReference: entier(p.annee_reference),
         seuilJours: entier(p.seuil_jours),
         depuis: jourOuNull(p.depuis, f)!,
         aircallDepuis: jourOuNull(p.aircall_depuis, f),
@@ -191,6 +214,34 @@ export function creerLecteurKpi(rpc: AppelRpc) {
           nbNonAppeles: entier(l.nb_non_appeles),
           nbJamaisAppeles: entier(l.nb_jamais_appeles),
           nbNumeroInexploitable: entier(l.nb_numero_inexploitable),
+        })),
+      };
+    },
+
+    async conversion(periode: PeriodeConversion, jour: string | null = null, maintenant: Date | null = null): Promise<Conversion> {
+      const f = 'conversion_appels';
+      const args = { p_periode: periode, p_jour: jour, ...(maintenant === null ? {} : { p_maintenant: maintenant.toISOString() }) };
+      const lignes = await appeler(f, args);
+      const p = lignes[0];
+      if (!p) throw new Error(`${f} : réponse vide pour la période ${periode}`);
+      const bornes = {
+        debut: jourOuNull(p.debut, f)!,
+        fin: jourOuNull(p.fin, f)!,
+        joursMurs: entier(p.jours_murs),
+        dernierJourMur: jourOuNull(p.dernier_jour_mur, f),
+      };
+      if (p.disponible !== true) return { periode: bornes, disponible: false, motif: typeof p.motif === 'string' ? p.motif : 'motif absent' };
+      return {
+        periode: bornes,
+        disponible: true,
+        lignes: lignes.map((l) => ({
+          ...identite(l),
+          nbContacts: entier(l.nb_contacts),
+          nbConvertis: entier(l.nb_convertis),
+          nbSansClient: entier(l.nb_sans_client),
+          nbNumeroPartage: entier(l.nb_numero_partage),
+          tauxPct: uneDecimale(l.taux_pct, f),
+          partSansClientPct: uneDecimale(l.part_sans_client_pct, f),
         })),
       };
     },

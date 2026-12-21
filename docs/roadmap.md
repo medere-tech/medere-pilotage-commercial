@@ -11,10 +11,11 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 2 | CA : collecte Airtable, écran quotidien CA, vue semaine | **En cours (09/12/2026)** |
 | 3 | Appels : collecte Aircall et Flunter, fusion, indicateurs d'activité | À faire |
 | 4 | Objectifs, comparaisons M-1 et N-1, historique 12 mois | **En cours (11/12/2026)** — partie non bloquante livrée ; objectifs mensuels en attente de Q7 |
-| 5 | KPI de priorité 1 et alertes Slack | **En cours (11/12/2026)** — partie Airtable livrée ; conversion appel → vente et alertes d'activité en attente |
+| 5 | KPI de priorité 1 et alertes Slack | **En cours (11/12/2026)** — partie Airtable livrée ; conversion appel → vente reprise au lot 8 ; alertes d'activité en attente |
 | 6 | KPI de priorité 2 et 3 | À faire |
 | 7 | Accès restreint (ADR-004, amendée le 16/12/2026) et écran des réglages | **En cours (16/12/2026)** — capture de production à faire par Déthié |
 | 7 bis | Fiabilité des déclenchements pg_cron (ADR-003 amendée le 18/12/2026) | **En cours (18/12/2026)** — recette en production à faire par Déthié |
+| 8 | Année glissante des clients (C17, C23 amendées) et conversion appel décroché → vente (C26) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 
 ---
 
@@ -237,6 +238,31 @@ des alertes.
 une fois ; en production, la requête de recette de `docs/mise-en-service.md`, §9, montre sur au
 moins une nuit chaque déclenchement relevé, et chaque heure sans ligne avant la minute 30 rattrapée
 et suivie d'une ligne dans `collect_runs`.
+
+---
+
+## Lot 8 — Année glissante des clients et conversion appel décroché → vente
+
+**But** : que les clients « de l'année écoulée » suivent le calendrier sans intervention (dès le
+01/01/2027, clients 2026 face à 2027), et livrer le KPI de priorité 1 resté en attente : le taux de
+conversion appel décroché → vente. Décisions de Déthié du 18/12/2026.
+
+**Contenu** : (A) C17 et C23 amendées : N = année de la date du jour à Paris ; client de N-1 =
+somme des « Frais » de ses inscriptions datées de N-1 strictement positive, la définition exacte du
+rollup « 2025 - Total inscriptions », recalculée depuis les inscriptions collectées (années N-1 et N,
+plus celles liées à une transaction ou une désinscription) ; le schéma du rollup reste vérifié à
+chaque collecte ; aucune année en dur (test dédié) ; libellés « Clients <N-1> » ; rapprochement des
+inscriptions limité à la fenêtre lue, pour que le passage d'année ne supprime pas l'année sortante.
+(B) ADR-006 amendée : numéros de tous les clients hachés. (C) C26 : base = contacts joints de l'écran
+quotidien ; converti = vente C13 du même commercial au client du numéro, le jour J ou le jour ouvré
+suivant ; maturité ; semaine et mois ; équipe hors « CA seulement », freelances à part. Le champ
+Airtable « Type de client en 2026 » n'est pas touché (point en attente de Laura).
+
+**Terminé quand** : les tests PGlite (année, passage du 01/01/2027 à 0 h, conversion) passent,
+chacun cassé une fois ; la recette locale (`npm run recette:lot8`) donne 0 écart sur la liste des
+clients 2025 face au rollup et sur les taux de la semaine du 07/12/2026 et de novembre 2026, et
+10 conversions sont vérifiées une par une dans Airtable ; après la migration en production, Déthié
+constate la section à l'écran.
 
 ---
 

@@ -87,7 +87,6 @@ function source(schema?: SchemaTable[]): AirtableBaseFactice {
     {
       id: 'recCLIENT0000001',
       cellules: {
-        [CL.champs.totalInscriptions2025.id]: 300,
         [CL.champs.proprietaireContact.id]: 'Commercial A',
         [CL.champs.typeClient2026.id]: 'Existant',
         [CL.champs.numeroTelephone.id]: '+33 6 00 00 00 01',
@@ -96,18 +95,20 @@ function source(schema?: SchemaTable[]): AirtableBaseFactice {
     },
     {
       id: 'recCLIENT0000002',
-      cellules: { [CL.champs.totalInscriptions2025.id]: 0, [CL.champs.typeClient2026.id]: 'Nouveau', [CL.champs.numeroTelephone.id]: '+33 6 00 00 00 02' },
+      cellules: { [CL.champs.typeClient2026.id]: 'Nouveau', [CL.champs.numeroTelephone.id]: '+33 6 00 00 00 02' },
     },
-    { id: 'recCLIENT0000003', cellules: { [CL.champs.totalInscriptions2025.id]: 50, [CL.champs.numeroTelephone.id]: '06 00 00 00 03' } },
+    { id: 'recCLIENT0000003', cellules: { [CL.champs.numeroTelephone.id]: '06 00 00 00 03' } },
   ]);
   airtable.definir(I, [
-    { id: 'recINSCR00000001', cellules: { [I.champs.dateEmail.id]: '2026-02-03', [I.champs.rpps.id]: ['recCLIENT0000001'] } },
-    // 2025, mais liée à une transaction : lue (rattachement transaction → client).
-    { id: 'recINSCR00000009', cellules: { [I.champs.dateEmail.id]: '2025-04-01', [I.champs.rpps.id]: ['recCLIENT0000002'], [I.champs.transactions.id]: ['recTX00000000001'] } },
-    // 2025, liée à une désinscription seulement : lue.
-    { id: 'recINSCR00000008', cellules: { [I.champs.dateEmail.id]: '2025-05-01', [I.champs.rpps.id]: ['recCLIENT0000002'], [I.champs.desinscriptions.id]: ['recDESINSCR00001'] } },
-    // 2024, sans transaction ni désinscription : filtrée.
-    { id: 'recINSCR00000007', cellules: { [I.champs.dateEmail.id]: '2024-05-01', [I.champs.rpps.id]: ['recCLIENT0000002'] } },
+    { id: 'recINSCR00000001', cellules: { [I.champs.dateEmail.id]: '2026-02-03', [I.champs.rpps.id]: ['recCLIENT0000001'], [I.champs.frais.id]: 200 } },
+    // 2025 (N-1) : lue ; le client 1 est client de 2025 (300 €).
+    { id: 'recINSCR00000006', cellules: { [I.champs.dateEmail.id]: '2025-03-03', [I.champs.rpps.id]: ['recCLIENT0000001'], [I.champs.frais.id]: 300 } },
+    // 2025, liée à une transaction : lue (rattachement transaction → client) ; frais nuls.
+    { id: 'recINSCR00000009', cellules: { [I.champs.dateEmail.id]: '2025-04-01', [I.champs.rpps.id]: ['recCLIENT0000002'], [I.champs.transactions.id]: ['recTX00000000001'], [I.champs.frais.id]: 0 } },
+    // 2025, liée à une désinscription : lue ; désinscrite, mais comptée par le rollup (le client 2 est client de 2025).
+    { id: 'recINSCR00000008', cellules: { [I.champs.dateEmail.id]: '2025-05-01', [I.champs.rpps.id]: ['recCLIENT0000002'], [I.champs.desinscriptions.id]: ['recDESINSCR00001'], [I.champs.frais.id]: 80 } },
+    // 2024 (N-2), sans transaction ni désinscription : filtrée.
+    { id: 'recINSCR00000007', cellules: { [I.champs.dateEmail.id]: '2024-05-01', [I.champs.rpps.id]: ['recCLIENT0000003'], [I.champs.frais.id]: 50 } },
   ]);
   airtable.definir(DS, [
     { id: 'recDESINSCR00001', cellules: { [DS.champs.lienInscriptions.id]: ['recINSCR00000008'], [DS.champs.transactions.id]: ['recTX00000000002'] } },
@@ -144,7 +145,7 @@ describe('collecte Airtable du lot 6', () => {
     expect(resultat.avertissement).toContain('1 transaction(s) au format inconnu du code');
   });
 
-  it('clients : tous lus (type de client), numéro haché pour les seuls clients 2025, jamais en clair ; numéro national : non haché', async () => {
+  it('clients : tous lus, numéro haché pour TOUS les clients (lot 8, ADR-006 amendée), jamais en clair ; numéro national : non haché', async () => {
     const airtable = source();
     await collecter(airtable);
     const { rows } = await base.query(
@@ -152,7 +153,7 @@ describe('collecte Airtable du lot 6', () => {
     );
     expect(rows).toEqual([
       { record_id: 'recCLIENT0000001', type_client_2026: 'Existant', telephone_hache: hacher('+33600000001'), dernier: '2026-11-02 09:30:00' },
-      { record_id: 'recCLIENT0000002', type_client_2026: 'Nouveau', telephone_hache: null, dernier: null },
+      { record_id: 'recCLIENT0000002', type_client_2026: 'Nouveau', telephone_hache: hacher('+33600000002'), dernier: null },
       { record_id: 'recCLIENT0000003', type_client_2026: null, telephone_hache: null, dernier: null },
     ]);
     const lectureClients = airtable.requetes.filter((u) => u.pathname.endsWith(`/${CL.id}`));
@@ -161,7 +162,7 @@ describe('collecte Airtable du lot 6', () => {
     for (const r of brut) expect(r.t).not.toMatch(/00 00 00|\+336/);
   });
 
-  it('désinscriptions lues en entier avec l’inscription annulée ; inscriptions : année suivante, ou liées à une transaction ou une désinscription', async () => {
+  it('désinscriptions lues en entier avec l’inscription annulée ; inscriptions : années N-1 et N, ou liées à une transaction ou une désinscription', async () => {
     const airtable = source();
     await collecter(airtable);
     const { rows: des } = await base.query('select record_id, inscription_record_id from airtable_desinscriptions order by record_id');
@@ -170,21 +171,23 @@ describe('collecte Airtable du lot 6', () => {
       { record_id: 'recDESINSCR00002', inscription_record_id: null },
     ]);
     const { rows: ins } = await base.query<{ record_id: string }>('select record_id from airtable_inscriptions order by record_id');
-    expect(ins.map((r) => r.record_id)).toEqual(['recINSCR00000001', 'recINSCR00000008', 'recINSCR00000009']);
+    expect(ins.map((r) => r.record_id)).toEqual(['recINSCR00000001', 'recINSCR00000006', 'recINSCR00000008', 'recINSCR00000009']);
     const formules = airtable.requetes.filter((u) => u.pathname.endsWith(`/${I.id}`)).map((u) => u.searchParams.get('filterByFormula'));
     expect(formules[0]).toBe(
-      `OR(YEAR({${I.champs.dateEmail.id}}) = 2026, LEN(ARRAYJOIN({${I.champs.transactions.id}})) > 0, LEN(ARRAYJOIN({${I.champs.desinscriptions.id}})) > 0)`,
+      `OR(YEAR({${I.champs.dateEmail.id}}) = 2025, YEAR({${I.champs.dateEmail.id}}) = 2026, LEN(ARRAYJOIN({${I.champs.transactions.id}})) > 0, LEN(ARRAYJOIN({${I.champs.desinscriptions.id}})) > 0)`,
     );
     const { rows: regle } = await base.query('select etat, motif from regle_liens_clients');
     expect(regle).toEqual([{ etat: 'ok', motif: null }]);
   });
 
-  it('C17 inchangée : une inscription 2025 lue pour le rattachement ne réinscrit personne', async () => {
+  it('C17 amendée : clients de 2025 recalculés depuis les inscriptions lues (désinscrite comprise) ; une inscription 2025 ne réinscrit personne', async () => {
     await collecter(source());
-    const { rows } = await base.query<{ client_record_id: string; reinscrit: boolean }>('select client_record_id, reinscrit from clients_reference() order by 1');
+    const { rows } = await base.query<{ client_record_id: string; montant: string; reinscrit: boolean }>(
+      `select client_record_id, montant_reference::text as montant, reinscrit from clients_reference('2026-12-11') order by 1`,
+    );
     expect(rows).toEqual([
-      { client_record_id: 'recCLIENT0000001', reinscrit: true },
-      { client_record_id: 'recCLIENT0000003', reinscrit: false },
+      { client_record_id: 'recCLIENT0000001', montant: '300.00', reinscrit: true },
+      { client_record_id: 'recCLIENT0000002', montant: '80.00', reinscrit: false },
     ]);
   });
 
@@ -217,7 +220,7 @@ describe('collecte Airtable du lot 6', () => {
     const { rows } = await base.query<{ c: number; d: number; i: number }>(
       'select (select count(*)::int from airtable_clients) as c, (select count(*)::int from airtable_desinscriptions) as d, (select count(*)::int from airtable_inscriptions) as i',
     );
-    expect(rows[0]).toEqual({ c: 3, d: 2, i: 3 });
+    expect(rows[0]).toEqual({ c: 3, d: 2, i: 4 });
   });
 });
 
