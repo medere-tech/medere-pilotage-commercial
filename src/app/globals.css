@@ -146,3 +146,8 @@ pre.message { white-space: pre-wrap; font-family: inherit; margin: 0; color: var
 .formulaire-reglages input[type='number'] { width: 10rem; }
 .message-erreur { color: var(--alerte-texte); font-weight: 600; margin: 0.2rem 0; }
 .message-ok { color: var(--ok-texte); font-weight: 600; margin: 0.2rem 0; }
+
+/* Lot 8 ter : choix de la période de la vue détaillée. */
+.choix-periode ul { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; list-style: none; margin: 0; padding: 0; }
+.choix-periode a[aria-current='page'] { font-weight: 600; text-decoration: none; }
+.choix-periode form { flex-wrap: wrap; }

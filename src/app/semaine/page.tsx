@@ -5,7 +5,8 @@ import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
 import { TableauBloc, TableauHorsEquipe } from '@/app/_composants/tableaux';
 import { jourDemande, type AnomalieCommercial, type Comparaison, type EtatSource, type LecteurTableauDeBord } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
-import { formaterEuros, formaterJourCourt, formaterJourLong } from '@/lib/format/affichage';
+import { accorder } from '@/lib/format/accords';
+import { formaterEuros, formaterJour } from '@/lib/format/affichage';
 import { decalerJour } from '@/lib/temps/paris';
 
 export const dynamic = 'force-dynamic';
@@ -56,10 +57,10 @@ export default async function VueSemaine({ searchParams }: { searchParams: Promi
         ) : (
           <>
             <h1>
-              Semaine du {formaterJourCourt(vue.lundi)} au {formaterJourCourt(vue.dimanche)}
+              Semaine du {formaterJour(vue.lundi)} au {formaterJour(vue.dimanche)}
             </h1>
             <p className="sous-titre">
-              Du {formaterJourLong(vue.lundi)} au {formaterJourLong(vue.dimanche)}, heure de Paris. Les ventes du samedi et du dimanche
+              Heure de Paris. Les ventes du samedi et du dimanche
               comptent dans la semaine.
             </p>
             <NavigationPeriode
@@ -80,7 +81,7 @@ export default async function VueSemaine({ searchParams }: { searchParams: Promi
                 <dt>Objectif de la semaine</dt>
                 <dd>
                   {vue.synthese.objectif === null ? 'non défini' : formaterEuros(vue.synthese.objectif)}
-                  <small>minimum, réglage de la base</small>
+                  <small>minimum, modifiable dans la page Réglages</small>
                 </dd>
               </div>
               <div>
@@ -97,8 +98,8 @@ export default async function VueSemaine({ searchParams }: { searchParams: Promi
                       {formaterEuros(vue.synthese.projection)}
                       <small>
                         {formaterEuros(vue.synthese.caJoursTermines)} sur les jours terminés, puis {formaterEuros(vue.synthese.rythme)} par
-                        jour ouvré (rythme de {vue.synthese.joursOuvresTermines} jour(s) ouvré(s) terminé(s)) sur{' '}
-                        {vue.synthese.joursOuvresRestants} jour(s) ouvré(s) restant(s). La journée en cours n’entre pas dans le rythme.
+                        jour ouvré (rythme de {accorder(vue.synthese.joursOuvresTermines, 'jour ouvré terminé', 'jours ouvrés terminés')}) sur{' '}
+                        {accorder(vue.synthese.joursOuvresRestants, 'jour ouvré restant', 'jours ouvrés restants')}. La journée en cours n’entre pas dans le rythme.
                       </small>
                     </>
                   )}
@@ -131,8 +132,7 @@ export default async function VueSemaine({ searchParams }: { searchParams: Promi
         ) : (
           <>
             <p className="sous-titre">
-              Sur les {moyennes.joursOuvresTermines} jour{moyennes.joursOuvresTermines > 1 ? 's' : ''} ouvré
-              {moyennes.joursOuvresTermines > 1 ? 's' : ''} terminé{moyennes.joursOuvresTermines > 1 ? 's' : ''} de la semaine (appels sortants Aircall et
+              Sur {accorder(moyennes.joursOuvresTermines, 'jour ouvré terminé', 'jours ouvrés terminés')} de la semaine (appels sortants Aircall et
               Flunter, doublons retirés) : total ÷ nombre de jours ouvrés terminés. L’heure moyenne du premier appel ne porte que sur les jours avec au
               moins un appel (nombre entre parenthèses). Les appels du week-end et des fériés sont comptés à part. « CA seulement » exclu.
             </p>

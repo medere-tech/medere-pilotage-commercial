@@ -4,6 +4,8 @@
  * jours entiers), commercial éligible (actif, hors « Hors dashboard »), pas de chevauchement
  * pour un même commercial. La base refait chaque contrôle : elle seule fait foi.
  */
+import { formaterJour } from '../format/affichage.ts';
+
 export type AbsenceExistante = { id: number; commercialRecordId: string; du: string; au: string };
 export type SaisieAbsence = { id?: number; commercial: string; du: string; au: string };
 export type ResultatAbsence =
@@ -20,8 +22,6 @@ export function estDate(saisie: string): boolean {
   return d.toISOString().slice(0, 10) === saisie;
 }
 
-const francaise = (jour: string) => jour.split('-').reverse().join('/');
-
 export function validerAbsence(saisie: SaisieAbsence, eligibles: readonly string[], existantes: readonly AbsenceExistante[]): ResultatAbsence {
   const erreurs: Partial<Record<'commercial' | 'du' | 'au', string>> = {};
   if (!eligibles.includes(saisie.commercial)) erreurs.commercial = 'Choisissez un commercial de la liste.';
@@ -30,7 +30,7 @@ export function validerAbsence(saisie: SaisieAbsence, eligibles: readonly string
   if (!erreurs.du && !erreurs.au && saisie.au < saisie.du) erreurs.au = 'La date de fin doit être le même jour ou après la date de début.';
   if (Object.keys(erreurs).length === 0) {
     const autre = existantes.find((a) => a.id !== saisie.id && a.commercialRecordId === saisie.commercial && a.du <= saisie.au && saisie.du <= a.au);
-    if (autre) erreurs.du = `Chevauche l’absence du ${francaise(autre.du)} au ${francaise(autre.au)} de ce commercial.`;
+    if (autre) erreurs.du = `Chevauche l’absence du ${formaterJour(autre.du)} au ${formaterJour(autre.au)} de ce commercial.`;
   }
   if (Object.keys(erreurs).length > 0) return { ok: false, erreurs };
   return { ok: true, valeurs: { commercial: saisie.commercial, du: saisie.du, au: saisie.au } };

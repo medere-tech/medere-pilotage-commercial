@@ -24,7 +24,7 @@ export function EtatSources({ sources }: { sources: EtatSource[] | null }) {
       )}
       {nonConfigurees.length > 0 && (
         <p className="alerte" role="status">
-          Source non configurée (clé absente, aucun chiffre collecté) : {nonConfigurees.map((s) => s.libelle).join(', ')}. Ses indicateurs sont
+          Source pas encore branchée (aucun chiffre collecté) : {nonConfigurees.map((s) => s.libelle).join(', ')}. Ses indicateurs sont
           incomplets.
         </p>
       )}
@@ -38,7 +38,7 @@ export function EtatSources({ sources }: { sources: EtatSource[] | null }) {
           <li key={s.source}>
             {s.libelle} : dernière collecte réussie {s.derniereReussite ?? 'jamais'}{' '}
             <span className={s.nonConfiguree || s.enRetard ? 'etat-retard' : 'etat-ok'}>
-              {s.nonConfiguree ? '(non configurée)' : s.enRetard ? '(en retard)' : '(à jour)'}
+              {s.nonConfiguree ? '(pas encore branchée)' : s.enRetard ? '(en retard)' : '(à jour)'}
             </span>
           </li>
         ))}
@@ -52,7 +52,7 @@ export function AnomaliesCommerciaux({ anomalies }: { anomalies: AnomalieCommerc
   if (anomalies.length === 0) return null;
   return (
     <div className="alerte" role="status">
-      <p>À corriger dans Airtable, table Commerciaux : le CA de ces personnes est compté en « Non attribué ».</p>
+      <p>À corriger dans la liste des commerciaux d’Airtable : le CA de ces personnes est compté en « Non attribué ».</p>
       <ul>
         {anomalies.map((a, i) => (
           <li key={i}>

@@ -8,7 +8,8 @@ import { formaterDuree, formaterEuros } from '@/lib/format/affichage';
  * est écrit dans la migration du lot 3 et dans docs/donnees.md.
  */
 
-const tiret = '—';
+/** Case sans valeur. */
+const tiret = '-';
 
 /** Activité d'un bloc (Équipe ou Freelances) : une ligne par personne, puis la ligne de total rendue par la base. */
 export function TableauActivite(props: { id: string; titre: string; lignes: LigneActivite[]; bloc: 'equipe' | 'freelances'; libelleTotal: string }) {

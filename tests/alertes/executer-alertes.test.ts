@@ -8,6 +8,10 @@ import { creerDepotAlertesPglite } from '../aide/depot-alertes-pglite';
 import { insererCommerciaux, insererTransactions, tx, viderDonneesCa } from '../aide/donnees-ca';
 import { viderDevisClients } from '../aide/donnees-devis-clients';
 
+import { figerDate } from '../aide/horloge';
+
+figerDate();
+
 /*
  * Moteur d'alertes côté serveur (route POST /api/alertes) : ouvre l'exécution (verrou
  * en base), fait évaluer les règles par la base, envoie ce qui est à envoyer, clôt.
@@ -88,7 +92,7 @@ describe('executerAlertes', () => {
     // rien de ce qui s'est accumulé avant.
     expect(resultat).toMatchObject({ slackConfigure: true, nbEnvoyees: 1 });
     expect(envoyes).toHaveLength(1);
-    expect(envoyes[0]).toMatch(/^Brief du matin — vendredi 11/);
+    expect(envoyes[0]).toMatch(/^Brief du matin : vendredi 11/);
     const { rows } = await base.query<{ statut_envoi: string }>(`select statut_envoi from alertes where evaluee_le < '2026-12-11T00:00:00Z' and declenchee`);
     expect(rows.length).toBeGreaterThanOrEqual(2);
     expect(new Set(rows.map((r) => r.statut_envoi))).toEqual(new Set(['non_configure']));

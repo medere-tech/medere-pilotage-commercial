@@ -99,8 +99,7 @@ function messageNonConfiguree(source: SourceAppels, absentes: string[]): string 
     absentes.length === 1
       ? `variable d’environnement ${absentes[0]} absente`
       : `variables d’environnement ${absentes.slice(0, -1).join(', ')} et ${absentes.at(-1)} absentes`;
-  const q12 = absentes.some((v) => v.startsWith('AIRCALL_')) ? ' (Q12)' : '';
-  return `collecte ${source} : non configurée, ${variables}${q12}`;
+  return `collecte ${source} : non configurée, ${variables}`;
 }
 
 /** Fenêtre lue : la reprise relit JOURS_REPRISE jours ; l'incrémentale repart de la dernière réussite moins la relecture. */
@@ -191,7 +190,7 @@ async function executerCollecteAppels<C extends { secretHachage: string }, U, A>
     etape = 'lecture des appels';
     const lecture = await lire(config, hacher, fenetre, fetchSource);
 
-    etape = 'tri des utilisateurs rattachés (C25)';
+    etape = 'tri des utilisateurs rattachés';
     await battre();
     const rattaches = await depot.utilisateursRattachables(lecture.utilisateurs.map(lecture.cleUtilisateur));
     const utilisateurs = lecture.utilisateurs.filter((u) => rattaches.has(lecture.cleUtilisateur(u).cle));

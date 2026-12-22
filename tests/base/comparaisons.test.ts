@@ -189,7 +189,7 @@ describe('couverture N-1 effective : la plus tardive du réglage (01/02/2026, Q2
     await neuve.close();
     expect(rows).toHaveLength(1);
     expect(initiales[0]).toMatchObject({ valeur: '20260201.00', unite: 'date (AAAAMMJJ)' });
-    expect(initiales[0]?.libelle).toMatch(/Transactions incomplète avant/);
+    expect(initiales[0]?.libelle).toMatch(/ventes sont complètes à partir de cette date/);
   });
 
   it('données depuis le 10/12/2025, réglage au 01/02/2026 : couverture au 01/02/2026', async () => {

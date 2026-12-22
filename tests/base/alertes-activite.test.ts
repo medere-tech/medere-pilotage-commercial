@@ -240,7 +240,7 @@ describe('C : activité du jour en baisse (C18 amendée)', () => {
     const [a] = await alertes('activite_en_baisse', A);
     expect(a).toMatchObject({ declenchee: false, statut_envoi: 'sans_objet' });
     expect(a!.valeurs).toMatchObject({ evaluee: false, jours_retenus: 4, jours_min: 5 });
-    expect(String(a!.valeurs.motif)).toMatch(/4 jour\(s\) retenu\(s\) sur 28 jours, minimum 5/);
+    expect(String(a!.valeurs.motif)).toMatch(/4 jours retenus sur 28 jours, minimum 5/);
 
     await base.exec('delete from alertes; delete from alertes_executions;');
     await base.query(`update reglages set valeur = 4 where cle = 'jours_min_moyenne_activite'`);

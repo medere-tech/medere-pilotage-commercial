@@ -1,5 +1,5 @@
-import { LIBELLES_SOURCES, estSource, type Source } from '@/lib/collecte/sources';
-import { formaterDateHeureParis } from '@/lib/temps/paris';
+import { LIBELLES_SOURCES, estSource, type Source } from '../collecte/sources.ts';
+import { formaterHeure, formaterInstant } from '../format/affichage.ts';
 
 /*
  * Lecture des écrans du CA. AUCUN calcul ici (CLAUDE.md) : chaque chiffre vient
@@ -176,11 +176,14 @@ export type LigneDevisJour = {
 export type AnomalieCommercial = { nom: string | null; motif: string };
 
 const MOTIFS: Record<string, string> = {
-  perimetre_vide_ou_inconnu: 'Périmètre dashboard vide ou inconnu',
-  nom_en_double: 'hubspot_name vide ou partagé avec un autre actif',
+  perimetre_vide_ou_inconnu: 'périmètre dans le dashboard vide ou inconnu',
+  nom_en_double: 'nom vide ou partagé avec un autre commercial actif',
 };
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Heure de la base (« HH:MM ») → « 11h 41 » ; null si absente. */
+const heure = (v: unknown): string | null => (typeof v === 'string' ? formaterHeure(v) : null);
 
 /** Valeur du paramètre « jour » de l'adresse : un jour AAAA-MM-JJ valide, sinon null (le jour de Paris). */
 export function jourDemande(valeur: string | string[] | undefined): string | null {
@@ -414,7 +417,7 @@ export function creerLecteurTableauDeBord(rpc: AppelRpc) {
             nom: (l.nom as string | null) ?? null,
             appelsParJour: uneDecimale(l.appels_par_jour, f),
             dureeParJourSecondes: entierOuNull(l.duree_par_jour_secondes),
-            heureMoyennePremierAppel: (l.heure_moyenne_premier_appel as string | null) ?? null,
+            heureMoyennePremierAppel: heure(l.heure_moyenne_premier_appel),
             joursAvecAppel: Number(l.jours_avec_appel),
             appelsHorsJoursOuvres: Number(l.appels_hors_jours_ouvres),
             dureeHorsJoursOuvresSecondes: Number(l.duree_hors_jours_ouvres_secondes),
@@ -432,7 +435,7 @@ export function creerLecteurTableauDeBord(rpc: AppelRpc) {
         .map((l) => ({
           source: l.source,
           libelle: LIBELLES_SOURCES[l.source],
-          derniereReussite: typeof l.derniere_reussite === 'string' ? formaterDateHeureParis(new Date(l.derniere_reussite)) : null,
+          derniereReussite: typeof l.derniere_reussite === 'string' ? formaterInstant(new Date(l.derniere_reussite)) : null,
           enRetard: l.en_retard === true,
           nonConfiguree: l.non_configuree === true,
           avertissement: typeof l.avertissement === 'string' ? l.avertissement : null,
@@ -452,8 +455,8 @@ export function creerLecteurTableauDeBord(rpc: AppelRpc) {
             ligne: l.ligne as LigneActivite['ligne'],
             commercialRecordId: (l.commercial_record_id as string | null) ?? null,
             nom: (l.nom as string | null) ?? null,
-            heurePremierAppel: (l.heure_premier_appel as string | null) ?? null,
-            heureDernierAppel: (l.heure_dernier_appel as string | null) ?? null,
+            heurePremierAppel: heure(l.heure_premier_appel),
+            heureDernierAppel: heure(l.heure_dernier_appel),
             nbAppels: Number(l.nb_appels),
             dureeTotaleSecondes: Number(l.duree_totale_secondes),
             nbDecroches: Number(l.nb_decroches),

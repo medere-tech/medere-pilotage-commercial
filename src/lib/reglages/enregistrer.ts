@@ -42,7 +42,7 @@ export async function enregistrerReglages(p: { auteur: string; saisies: Record<s
     console.error(`réglages : enregistrement de ${Object.keys(changees).join(', ')} refusé par la base : ${texte}`);
     return {
       statut: 'refuse',
-      message: `La base a refusé l’enregistrement, rien n’a été modifié (${texte}).`,
+      message: 'La base a refusé l’enregistrement, rien n’a été modifié.',
       erreurs: {},
       saisies: p.saisies,
     };

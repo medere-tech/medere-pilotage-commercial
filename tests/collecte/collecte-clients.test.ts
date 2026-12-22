@@ -153,7 +153,7 @@ describe('collecte des clients et des inscriptions (C17 amendée, lot 8)', () =>
       ].sort(),
     );
     expect(lectures.map((u) => u.searchParams.get('filterByFormula'))).toEqual(expect.arrayContaining([formuleAttendue(2025, 2026)]));
-    expect(resultat.avertissement).toBe('1 inscription(s) sans client lié ; 1 inscription(s) liée(s) à plusieurs clients (rattachée(s) à aucun)');
+    expect(resultat.avertissement).toBe('1 inscription sans client lié ; 1 inscription liée à plusieurs clients (rattachée à aucun)');
   });
 
   it('passage à 0 h, heure de Paris, le 01/01/2027 : lit 2026 et 2027 ; les inscriptions de 2025 restent en base (aucun rapprochement massif)', async () => {
@@ -220,7 +220,7 @@ describe('collecte des clients et des inscriptions (C17 amendée, lot 8)', () =>
     expect(airtable.requetes.some((u) => u.pathname.endsWith(`/${CL.id}`) || u.pathname.endsWith(`/${I.id}`))).toBe(false);
     const { rows } = await base.query<{ etat: string; motif: string }>('select etat, motif from regle_reinscription');
     expect(rows[0]!.etat).toBe('en_attente');
-    expect(resultat.avertissement).toMatch(/^règle C17 en attente : /);
+    expect(resultat.avertissement).toMatch(/^la liste des clients et de leurs inscriptions n’a pas pu être vérifiée/);
   });
 
   it('lecture des clients en échec : la collecte échoue avec son contexte, rien n’est supprimé', async () => {

@@ -10,6 +10,8 @@
  * La base reste le dernier rempart : une contrainte non reproduite ici refuserait
  * l'enregistrement en entier (src/lib/reglages/enregistrer.ts).
  */
+import { formaterHeure } from '../format/affichage.ts';
+
 export type Reglage = { cle: string; valeur: string; unite: string; libelle: string; modifieLe: string };
 
 export type Champ =
@@ -72,7 +74,7 @@ function nombre(saisie: string): Resultat {
 function valider(unite: string, saisie: string): Resultat {
   if (unite === HEURE) {
     const m = HEURE_SAISIE.exec(saisie.trim());
-    return m ? { ok: true, valeur: Number(m[1]) * 100 + Number(m[2]) } : { ok: false, erreur: 'Heure au format HH:MM, de 00:00 à 23:59.' };
+    return m ? { ok: true, valeur: Number(m[1]) * 100 + Number(m[2]) } : { ok: false, erreur: 'Heure attendue, de 0h 00 à 23h 59.' };
   }
   if (unite === DATE) {
     const m = DATE_SAISIE.exec(saisie.trim());
@@ -81,7 +83,7 @@ function valider(unite: string, saisie: string): Resultat {
     const reelle = m !== null && a >= 1 && d.getUTCFullYear() === a && d.getUTCMonth() === mo - 1 && d.getUTCDate() === j;
     return reelle ? { ok: true, valeur: a * 10000 + mo * 100 + j } : { ok: false, erreur: 'Date réelle attendue (jour, mois, année).' };
   }
-  if (champDuReglage({ unite }) === null) return { ok: false, erreur: `Unité « ${unite} » inconnue de l’écran : réglage non modifiable ici.` };
+  if (champDuReglage({ unite }) === null) return { ok: false, erreur: 'Ce réglage n’est pas modifiable ici.' };
   const n = nombre(saisie);
   if (!n.ok) return n;
   if (unite === '%' && n.valeur > 100) return { ok: false, erreur: 'Entre 0 et 100 %.' };
@@ -112,7 +114,7 @@ export function validerSaisies(reglages: readonly Reglage[], saisies: Record<str
   const debut = valeurs.heure_brief_matin;
   const fin = valeurs.heure_fin_brief_matin;
   if (debut !== undefined && fin !== undefined && fin <= debut) {
-    erreurs.heure_fin_brief_matin = `La fin de la fenêtre du brief doit être après son heure de début (${deux(Math.trunc(debut / 100))}:${deux(debut % 100)}).`;
+    erreurs.heure_fin_brief_matin = `La fin de la fenêtre du brief doit être après son heure de début (${formaterHeure(`${deux(Math.trunc(debut / 100))}:${deux(debut % 100)}`)}).`;
   }
   return Object.keys(erreurs).length > 0 ? { ok: false, erreurs } : { ok: true, valeurs };
 }

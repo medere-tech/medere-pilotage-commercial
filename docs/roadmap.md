@@ -17,6 +17,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 7 bis | Fiabilité des déclenchements pg_cron (ADR-003 amendée le 18/12/2026) | **En cours (18/12/2026)** — recette en production à faire par Déthié |
 | 8 | Année glissante des clients (C17, C23 amendées) et conversion appel décroché → vente (C26) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 | 8 bis | Absences des commerciaux (C27) et alertes d'activité : premier appel tardif, activité en baisse (C18 amendée) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
+| 8 ter | Qualité de ce que voit Laura : page Alertes sans doublon, textes propres, période personnalisée dans la vue détaillée (C18, C22, C24 et C26 amendées) | **En cours (22/12/2026)** — livré pour revue ; recette locale à 0 écart |
 
 ---
 
@@ -290,6 +291,27 @@ fois ; la recette locale (`npm run recette:lot8bis`) donne 0 écart sur les jour
 18/12/2026 face à un recalcul indépendant, 3 cas sont vérifiés dans les appels bruts, et une
 absence fictive supprime l'alerte et recalcule les moyennes ; après la migration en production,
 Déthié saisit une absence de test, la voit au journal puis la supprime.
+
+---
+
+## Lot 8 ter — Qualité de ce que voit Laura
+
+**But** : que la page Alertes montre ce que Laura a reçu, que tous les textes se lisent sans
+connaître le projet, et que la vue détaillée accepte n'importe quelle période. Demande de Déthié du
+22/12/2026.
+
+**Contenu** : (A) un bloc par message reçu (brief ou alerte envoyée seule), les alertes d'un brief
+seulement à l'intérieur, statuts exacts, évaluations sans alerte dans « Détail des évaluations »,
+fermé à l'ouverture ; le journal en base n'est pas réécrit, ses anciens textes sont remis en
+français courant à l'affichage. (B) ni tiret long, ni référence de règle, ni nom technique, ni
+« (s) » dans l'écran, Slack et l'email de connexion ; heures « 11h 41 », dates « lundi 21/12 »,
+montants « 10 358,10 € » ; un test automatique le garde (code, base, pages rendues, messages,
+email). (C) cinq périodes prêtes et une période du/au avec calendrier, dans l'adresse de la page,
+bornée par l'historique disponible ; un indicateur qui ne sait pas traiter la période le dit.
+
+**Terminé quand** : chaque règle est cassée une fois et son test tombe ; `npm run recette:lot8ter`
+donne 0 écart, dont novembre 2026 identique par « Mois précédent » et par dates ; après la
+migration, Déthié ouvre les pages Alertes et Vue détaillée en production.
 
 ---
 

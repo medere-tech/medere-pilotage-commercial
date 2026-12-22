@@ -3,7 +3,9 @@ import { EnTete } from '@/app/_composants/navigation';
 import { AIRTABLE } from '@/lib/airtable/ids';
 import type { EtatSource } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
-import { formaterDate, formaterDecimale, formaterEuros, formaterReglage } from '@/lib/format/affichage';
+import { accorder } from '@/lib/format/accords';
+import { formaterDecimale, formaterEuros, formaterJour, formaterReglage } from '@/lib/format/affichage';
+import { motifLisible } from '@/lib/format/motifs';
 import type {
   ClientsNonAppeles,
   ClientsParType,
@@ -11,12 +13,14 @@ import type {
   Dimension,
   LigneDimension,
   LigneJoursSansVente,
-  PeriodeKpi,
   ReglageKpi,
   TauxDesinscription,
   VariableEstime,
 } from '@/lib/kpi/lecteur-kpi';
 import { creerLecteurKpiSupabase } from '@/lib/kpi/lecteur-kpi-supabase';
+import { lirePeriode, PERIODES, type ClePeriode, type DemandePeriode, type Historique } from '@/lib/kpi/periode';
+import { afficherValeurReglage } from '@/lib/reglages/affichage';
+import { jourParis } from '@/lib/temps/paris';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,11 +40,9 @@ const BLOCS: Record<string, string> = {
   en_attente: 'En attente',
   total: 'Total',
 };
-const PERIODES: { cle: PeriodeKpi; libelle: string }[] = [
-  { cle: 'semaine', libelle: 'Semaine en cours' },
-  { cle: 'mois', libelle: 'Mois en cours' },
-  { cle: '90_jours', libelle: '90 derniers jours' },
-];
+
+/** « Total équipe », « Total non attribué », « Total général ». */
+const libelleTotal = (bloc: string) => (bloc === 'total' ? 'Total général' : `Total ${(BLOCS[bloc] ?? bloc).toLowerCase()}`);
 const F = AIRTABLE.tables.transactions.champs.format.options;
 /** Nom du champ Airtable du type de client, tel qu'il est dans la source (module d'IDs). */
 const CHAMP_TYPE_CLIENT = AIRTABLE.tables.clients.champs.typeClient2026.nom;
@@ -51,53 +53,89 @@ const LIBELLES_FORMAT: Record<string, string> = {
   presentiel: F.presentiel.nom,
   hybride: F.hybride.nom,
   classe_virtuelle_en_double: F.classeVirtuelleEnDouble.nom,
-  inconnu: 'option inconnue du dashboard',
+  inconnu: 'format inconnu',
 };
 
-function periodeDemandee(valeur: string | string[] | undefined): PeriodeKpi {
-  return PERIODES.some((p) => p.cle === valeur) ? (valeur as PeriodeKpi) : 'mois';
-}
-
 function libelle(l: { ligne: string; bloc: string; nom: string | null }): string {
-  return l.ligne === 'commercial' ? (l.nom ?? '—') : `Total ${BLOCS[l.bloc] ?? l.bloc}`;
+  return l.ligne === 'commercial' ? (l.nom ?? 'Sans nom') : libelleTotal(l.bloc);
 }
 
+/** Saisie de l'adresse, rendue au formulaire quand la période est refusée. */
+const texteSaisi = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '');
 const classeLigne = (l: { ligne: string }) => (l.ligne === 'total' ? 'ligne-total' : undefined);
 const pct = (v: string | null, vide: string) => (v === null ? vide : `${formaterDecimale(v)} %`);
 
-function ChoixPeriode({ periode }: { periode: PeriodeKpi }) {
+/** Choix de la période : tout est dans l'adresse (liens et formulaire GET), donc retour arrière et partage. */
+function ChoixPeriode(props: { cle: ClePeriode; du: string; au: string; aujourdhui: string; historique: Historique | null; message: string | null }) {
+  const { cle, du, au, aujourdhui, historique, message } = props;
+  const debut = historique?.debutVentes ?? null;
   return (
-    <nav aria-label="Période" className="choix-periode">
-      <ul>
-        {PERIODES.map((p) => (
-          <li key={p.cle}>
-            <a href={`/kpi?periode=${p.cle}`} aria-current={p.cle === periode ? 'page' : undefined}>
-              {p.libelle}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <>
+      <nav aria-label="Période" className="choix-periode navigation-periode">
+        <ul>
+          {PERIODES.map((p) => (
+            <li key={p.cle}>
+              <a href={`/kpi?periode=${p.cle}`} aria-current={p.cle === cle ? 'page' : undefined}>
+                {p.libelle}
+              </a>
+            </li>
+          ))}
+        </ul>
+        {historique !== null && debut !== null && (
+          <form action="/kpi" method="get" aria-label="Période personnalisée">
+            <input type="hidden" name="periode" value="personnalisee" />
+            <label htmlFor="du">Du</label>
+            <input id="du" name="du" type="date" required min={debut} max={aujourdhui} defaultValue={du} key={`du-${du}`} />
+            <label htmlFor="au">au</label>
+            <input id="au" name="au" type="date" required min={debut} max={aujourdhui} defaultValue={au} key={`au-${au}`} />
+            <button type="submit">Afficher</button>
+          </form>
+        )}
+      </nav>
+      {message !== null && (
+        <p className="alerte" role="alert">
+          {message}
+        </p>
+      )}
+      {historique !== null && debut !== null ? (
+        <p className="note">
+          Période personnalisée : dates incluses, heure de Paris, à partir du {formaterJour(debut)} (avant, les ventes ne sont pas complètes),{' '}
+          {historique.dureeMaxJours} jours au plus.{' '}
+          {historique.debutAppels === null
+            ? 'Les appels ne sont pas encore complets : pas de taux de conversion.'
+            : `Les appels ne sont complets que depuis le ${formaterJour(historique.debutAppels)} : pas de taux de conversion pour une période qui commence avant.`}
+        </p>
+      ) : (
+        <p className="note">Période personnalisée indisponible pour l’instant : l’historique disponible n’a pas pu être lu.</p>
+      )}
+    </>
   );
+}
+
+/** Mention « Provisoire » (C22) : le taux est toujours affiché, elle dit seulement qu'il peut encore bouger. */
+function mentionProvisoire(p: NonNullable<TauxDesinscription['periode']>): string | null {
+  if (p.joursRecents === 0) return null;
+  const delai = accorder(p.delaiJours, 'jour', 'jours');
+  const ventes =
+    p.joursRecents === p.jours
+      ? `toutes les ventes de la période ont moins de ${delai}`
+      : `${accorder(p.joursRecents, 'jour', 'jours')} de ventes sur ${p.jours} ${p.joursRecents > 1 ? 'ont' : 'a'} moins de ${delai}`;
+  return `Provisoire : ${ventes}, des désinscriptions peuvent encore arriver.`;
 }
 
 function Desinscriptions({ t }: { t: TauxDesinscription }) {
   const p = t.periode;
+  const mention = p ? mentionProvisoire(p) : null;
   return (
     <>
       {p && (
         <p className="note">
-          Ventes datées du {formaterDate(p.debut)} au {formaterDate(p.fin)}.{' '}
-          {p.mure ? (
-            <>Période mûre (au moins le délai de maturité écoulé).</>
-          ) : (
-            <strong>Taux provisoire : des désinscriptions peuvent encore arriver jusqu’au {formaterDate(p.mureLe)}.</strong>
-          )}
+          Ventes du {formaterJour(p.debut)} au {formaterJour(p.fin)}. {mention && <strong>{mention}</strong>}
         </p>
       )}
       <div className="defilement" role="region" aria-labelledby="t-desinscription" tabIndex={0}>
         <table>
-          <caption id="t-desinscription">Taux de désinscription par période de vente (date CA)</caption>
+          <caption id="t-desinscription">Taux de désinscription par période de vente{mention && ' (provisoire)'}</caption>
           <thead>
             <tr>
               <th scope="col">Commercial</th>
@@ -162,15 +200,14 @@ function ParType({ r }: { r: ClientsParType }) {
   if (!r.disponible) {
     return (
       <div className="alerte" role="status">
-        <p>En attente : les liens Airtable entre transactions et clients n’ont pas pu être vérifiés.</p>
-        <p className="note">{r.motif}</p>
+        <p>Non disponible : {r.motif}.</p>
       </div>
     );
   }
   return (
     <div className="defilement" role="region" aria-labelledby="t-type" tabIndex={0}>
       <table>
-        <caption id="t-type">CA net et clients par « {CHAMP_TYPE_CLIENT} » (valeur Airtable)</caption>
+        <caption id="t-type">CA net et clients par type de client</caption>
         <thead>
           <tr>
             <th scope="col">Commercial</th>
@@ -184,9 +221,9 @@ function ParType({ r }: { r: ClientsParType }) {
           {r.lignes.map((l, i) => (
             <tr key={i} className={classeLigne(l)}>
               <th scope="row">{libelle(l)}</th>
-              <td>{!l.clientRattache ? 'client non rattaché (devis, lien absent)' : (l.typeClient ?? 'non renseigné')}</td>
+              <td>{!l.clientRattache ? 'client non rattaché (devis, client inconnu)' : (l.typeClient ?? 'non renseigné')}</td>
               <td className="nombre">{formaterEuros(l.ca)}</td>
-              <td className="nombre">{l.clientRattache ? l.nbClients : '—'}</td>
+              <td className="nombre">{l.clientRattache ? l.nbClients : '-'}</td>
               <td className="nombre">{l.nbTransactions}</td>
             </tr>
           ))}
@@ -212,9 +249,9 @@ function JoursSansVente({ lignes }: { lignes: LigneJoursSansVente[] }) {
         <tbody>
           {lignes.map((l) => (
             <tr key={l.commercialRecordId}>
-              <th scope="row">{l.nom ?? '—'}</th>
+              <th scope="row">{l.nom ?? 'Sans nom'}</th>
               <td>{BLOCS[l.bloc] ?? l.bloc}</td>
-              <td>{l.derniereVente === null ? 'aucune dans les 400 derniers jours' : formaterDate(l.derniereVente)}</td>
+              <td>{l.derniereVente === null ? 'aucune dans les 400 derniers jours' : formaterJour(l.derniereVente)}</td>
               <td className="nombre">{l.aucuneVenteFenetre ? `plus de ${l.nbJours}` : l.nbJours}</td>
             </tr>
           ))}
@@ -230,7 +267,7 @@ function Variable({ v }: { v: VariableEstime }) {
     <>
       {p && (
         <p className="note">
-          Estimé : {formaterReglage(p.tauxPct)} % du CA net du {formaterDate(p.debut)} au {formaterDate(p.fin)}. Le CA net du mois peut
+          Estimé : {formaterReglage(p.tauxPct)} % du CA net du {formaterJour(p.debut)} au {formaterJour(p.fin)}. Le CA net du mois peut
           encore baisser (désinscriptions datées après coup).
         </p>
       )}
@@ -247,7 +284,7 @@ function Variable({ v }: { v: VariableEstime }) {
           <tbody>
             {v.lignes.map((l, i) => (
               <tr key={i} className={classeLigne(l)}>
-                <th scope="row">{l.ligne === 'commercial' ? (l.nom ?? '—') : 'Total équipe'}</th>
+                <th scope="row">{l.ligne === 'commercial' ? (l.nom ?? 'Sans nom') : 'Total équipe'}</th>
                 <td className="nombre">{formaterEuros(l.caNet)}</td>
                 <td className="nombre">{formaterEuros(l.variable)}</td>
               </tr>
@@ -263,8 +300,7 @@ function NonAppeles({ r }: { r: ClientsNonAppeles }) {
   if (!r.disponible) {
     return (
       <div className="alerte" role="status">
-        <p>En attente : la règle des clients de l’année écoulée n’a pas pu être vérifiée dans Airtable.</p>
-        <p className="note">{r.motif}</p>
+        <p>Non disponible : {r.motif}.</p>
       </div>
     );
   }
@@ -272,17 +308,17 @@ function NonAppeles({ r }: { r: ClientsNonAppeles }) {
   return (
     <>
       <p className="note">
-        Clients {r.anneeReference} sans appel sortant depuis plus de {r.seuilJours} jours (dernier appel avant le {formaterDate(r.depuis)}), seuil à ajuster. Appels en
-        base : Aircall depuis le {r.aircallDepuis ? formaterDate(r.aircallDepuis) : '— (aucun)'}, Flunter depuis le{' '}
-        {r.flunterDepuis ? formaterDate(r.flunterDepuis) : '— (aucun)'}.
+        Clients {r.anneeReference} sans appel sortant depuis plus de {r.seuilJours} jours (dernier appel avant le {formaterJour(r.depuis)}). Appels connus :
+        Aircall {r.aircallDepuis ? `depuis le ${formaterJour(r.aircallDepuis)}` : '(aucun)'}, Flunter{' '}
+        {r.flunterDepuis ? `depuis le ${formaterJour(r.flunterDepuis)}` : '(aucun)'}.
       </p>
       {!r.couvertureComplete && (
         <div className="alerte" role="status">
           <p>
             Couverture incomplète :{' '}
             {r.couvertureDepuis === null
-              ? `aucun appel ${sourceLimite} en base`
-              : `appels ${sourceLimite} en base depuis le ${formaterDate(r.couvertureDepuis)}`}
+              ? `aucun appel ${sourceLimite} collecté`
+              : `appels ${sourceLimite} connus depuis le ${formaterJour(r.couvertureDepuis)}`}
             . Le nombre de « jamais appelés » n’est pas fiable.
           </p>
         </div>
@@ -294,8 +330,8 @@ function NonAppeles({ r }: { r: ClientsNonAppeles }) {
             <tr>
               <th scope="col">Commercial</th>
               <th scope="col" className="nombre">Clients {r.anneeReference}</th>
-              <th scope="col" className="nombre">Appelés (≤ {r.seuilJours} j)</th>
-              <th scope="col" className="nombre">Non appelés (&gt; {r.seuilJours} j)</th>
+              <th scope="col" className="nombre">Appelés (depuis {r.seuilJours} jours au plus)</th>
+              <th scope="col" className="nombre">Non appelés (depuis plus de {r.seuilJours} jours)</th>
               <th scope="col" className="nombre">Jamais appelés{r.couvertureComplete ? '' : ' (non fiable)'}</th>
               <th scope="col" className="nombre">Numéro absent ou illisible</th>
             </tr>
@@ -323,18 +359,17 @@ function TauxConversion({ c }: { c: Conversion }) {
   if (!c.disponible) {
     return (
       <div className="alerte" role="status">
-        <p>Non disponible : le rapprochement des appels avec les ventes n’a pas pu être vérifié.</p>
-        <p className="note">{c.motif}</p>
+        <p>Non disponible : {motifLisible(c.motif)}.</p>
       </div>
     );
   }
   return (
     <>
       <p className="note">
-        Du {formaterDate(p.debut)} au {formaterDate(p.fin)} :{' '}
+        Contacts du {formaterJour(p.debut)} au {formaterJour(p.fin)}. Un jour compte une fois son jour ouvré suivant terminé.{' '}
         {p.dernierJourMur === null
-          ? 'aucun jour mûr pour l’instant (un jour compte une fois son jour ouvré suivant terminé).'
-          : `${p.joursMurs} jour(s) mûr(s), jusqu’au ${formaterDate(p.dernierJourMur)} inclus (un jour compte une fois son jour ouvré suivant terminé).`}
+          ? 'Aucun jour ne compte pour l’instant.'
+          : `${accorder(p.joursMurs, 'jour compte', 'jours comptent')}, jusqu’au ${formaterJour(p.dernierJourMur)} inclus.`}
       </p>
       <div className="defilement" role="region" aria-labelledby="t-conversion" tabIndex={0}>
         <table>
@@ -355,7 +390,7 @@ function TauxConversion({ c }: { c: Conversion }) {
                 <th scope="row">{libelle(l)}</th>
                 <td className="nombre">{l.nbContacts}</td>
                 <td className="nombre">{l.nbConvertis}</td>
-                <td className="nombre">{l.tauxPct === null ? '—' : `${formaterDecimale(l.tauxPct)} %`}</td>
+                <td className="nombre">{l.tauxPct === null ? '-' : `${formaterDecimale(l.tauxPct)} %`}</td>
                 <td className="nombre">
                   {l.nbSansClient}
                   {l.partSansClientPct === null ? '' : ` (${formaterDecimale(l.partSansClientPct)} %)`}
@@ -374,7 +409,8 @@ function TauxConversion({ c }: { c: Conversion }) {
 export default async function VueDetaillee({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
   await exigerAcces();
-  const periode = periodeDemandee((await searchParams).periode);
+  const parametres = await searchParams;
+  const aujourdhui = jourParis(new Date());
   const lecteur = creerLecteurKpiSupabase();
 
   async function lire<T>(quoi: string, f: () => Promise<T>): Promise<T | null> {
@@ -385,17 +421,20 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
       return null;
     }
   }
-  // C26 : semaine ou mois seulement ; sur « 90 derniers jours », le mois en cours.
-  const periodeConversion = periode === 'semaine' ? 'semaine' : 'mois';
+  const historique = await lire('historique disponible', () => lecteur.historique());
+  const lecture = lirePeriode(parametres, aujourdhui, historique);
+  const choisie = lecture.ok ? lecture.periode : null;
+  // Période refusée : aucun indicateur de période n'est lu ni affiché (jamais une autre période à sa place).
+  const surPeriode = async <T,>(quoi: string, f: (d: DemandePeriode) => Promise<T>) => (choisie === null ? null : lire(quoi, () => f(choisie.demande)));
   const [taux, formats, specialites, types, sansVente, variable, nonAppeles, conversion, reglages, sources] = await Promise.all([
-    lire('désinscriptions', () => lecteur.tauxDesinscription(periode)),
-    lire('formats', () => lecteur.caParDimension('format', periode)),
-    lire('spécialités', () => lecteur.caParDimension('specialite', periode)),
-    lire('types de client', () => lecteur.clientsParType(periode)),
+    surPeriode('désinscriptions', (d) => lecteur.tauxDesinscription(d)),
+    surPeriode('formats', (d) => lecteur.caParDimension('format', d)),
+    surPeriode('spécialités', (d) => lecteur.caParDimension('specialite', d)),
+    surPeriode('types de client', (d) => lecteur.clientsParType(d)),
     lire('jours sans vente', () => lecteur.joursSansVente()),
-    lire('variable', () => lecteur.variableEstime()),
+    choisie?.mois ? lire('variable', () => lecteur.variableEstime(choisie.mois)) : null,
     lire('clients non appelés', () => lecteur.clientsNonAppeles()),
-    lire('conversion', () => lecteur.conversion(periodeConversion)),
+    surPeriode('conversion', (d) => lecteur.conversion(d)),
     lire<ReglageKpi[]>('réglages', () => lecteur.reglages()),
     lire<EtatSource[]>('état des collectes', () => creerLecteurSupabase().etatCollectes()),
   ]);
@@ -408,49 +447,68 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
       <main id="contenu">
         <h1>Vue détaillée</h1>
         <p className="sous-titre">Données Airtable et appels, heure de Paris. Équipe, freelances et non attribués sont séparés.</p>
-        <ChoixPeriode periode={periode} />
+        <ChoixPeriode
+          cle={choisie?.cle ?? 'personnalisee'}
+          du={choisie?.demande.du ?? texteSaisi(parametres.du)}
+          au={choisie?.cle === 'personnalisee' ? choisie.demande.jour : texteSaisi(parametres.au)}
+          aujourdhui={aujourdhui}
+          historique={historique}
+          message={lecture.ok ? null : lecture.message}
+        />
 
-        <h2>Taux de désinscription</h2>
-        {taux === null ? indisponible : <Desinscriptions t={taux} />}
+        {choisie !== null && (
+          <>
+            <h2>Taux de désinscription</h2>
+            {taux === null ? indisponible : <Desinscriptions t={taux} />}
 
-        <h2>CA par format et par spécialité</h2>
-        {formats === null ? indisponible : <ParDimension lignes={formats} dimension="format" />}
-        {specialites === null ? indisponible : <ParDimension lignes={specialites} dimension="specialite" />}
+            <h2>CA par format et par spécialité</h2>
+            <p className="note">Ventes et désinscriptions datées dans la période, heure de Paris.</p>
+            {formats === null ? indisponible : <ParDimension lignes={formats} dimension="format" />}
+            {specialites === null ? indisponible : <ParDimension lignes={specialites} dimension="specialite" />}
 
-        <h2>Nouveaux clients et clients existants</h2>
-        <p className="note">
-          Valeur du champ Airtable « {CHAMP_TYPE_CLIENT} », non recalculée par le dashboard. Client d’une transaction : par les liens Airtable
-          (inscription, ou inscription annulée par la désinscription).
-        </p>
-        {types === null ? indisponible : <ParType r={types} />}
+            <h2>Nouveaux clients et clients existants</h2>
+            <p className="note">
+              Information « {CHAMP_TYPE_CLIENT} » telle qu’elle est aujourd’hui dans Airtable, non recalculée ici. Le client d’une vente est celui de son
+              inscription (ou de l’inscription annulée par la désinscription).
+            </p>
+            {types === null ? indisponible : <ParType r={types} />}
 
-        <h2>Jours sans vente</h2>
+            <h2>Variable estimé (mois)</h2>
+            {choisie.mois === null ? (
+              <p role="status">Le variable se calcule par mois : choisir « Mois en cours », « Mois précédent », ou une période qui couvre un mois entier.</p>
+            ) : variable === null ? (
+              indisponible
+            ) : (
+              <Variable v={variable} />
+            )}
+
+            <h2>Conversion d’un appel décroché en vente</h2>
+            <p className="note">
+              Contacts joints : numéros distincts décrochés par jour, comme l’écran quotidien (Aircall et Flunter). Converti : un client de ce numéro a une
+              vente du même commercial le jour même ou le jour ouvré suivant, réinscription comprise. Un numéro sans client rapproché reste compté sans
+              jamais être converti.
+            </p>
+            {conversion === null ? indisponible : <TauxConversion c={conversion} />}
+          </>
+        )}
+
+        <h2>Jours sans vente (à ce jour)</h2>
+        <p className="note">Situation d’aujourd’hui, quelle que soit la période choisie.</p>
         {sansVente === null ? indisponible : <JoursSansVente lignes={sansVente} />}
 
-        <h2>Variable estimé (mois en cours)</h2>
-        {variable === null ? indisponible : <Variable v={variable} />}
-
-        <h2>{nonAppeles?.disponible ? `Clients ${nonAppeles.anneeReference} non appelés` : 'Clients de l’année écoulée non appelés'}</h2>
+        <h2>{nonAppeles?.disponible ? `Clients ${nonAppeles.anneeReference} non appelés (à ce jour)` : 'Clients de l’année écoulée non appelés (à ce jour)'}</h2>
+        <p className="note">Situation d’aujourd’hui, quelle que soit la période choisie.</p>
         {nonAppeles === null ? indisponible : <NonAppeles r={nonAppeles} />}
-
-        <h2>Conversion appel décroché → vente ({periodeConversion === 'semaine' ? 'semaine en cours' : 'mois en cours'})</h2>
-        {periode === '90_jours' && <p className="note">Le taux de conversion se lit à la semaine ou au mois : mois en cours affiché.</p>}
-        <p className="note">
-          Contacts joints : numéros distincts décrochés par jour, comme l’écran quotidien (Aircall et Flunter). Converti : un client de ce numéro
-          a une vente du même commercial le jour même ou le jour ouvré suivant, réinscription comprise. Un numéro sans client rapproché reste
-          dans la base sans jamais être converti.
-        </p>
-        {conversion === null ? indisponible : <TauxConversion c={conversion} />}
 
         <h2>CA par heure au téléphone</h2>
         <p role="status">
           {aircall === undefined || aircall.nonConfiguree
-            ? 'Non disponible : Aircall non configuré.'
-            : 'Non disponible : la règle de calcul reste à trancher (question ouverte au cadrage). Aucun calcul sur Flunter seul.'}
+            ? 'Non disponible : Aircall n’est pas encore branché.'
+            : 'Non disponible : la règle de calcul reste à choisir.'}
         </p>
 
         <h2>Part du CA issue du Direct DPC attribué</h2>
-        <p role="status">En attente de la décision de Laura (question ouverte au cadrage) : deux lectures possibles des données Airtable.</p>
+        <p role="status">Non disponible : la règle de calcul reste à choisir.</p>
 
         <h2>Réglages utilisés</h2>
         {reglages === null ? (
@@ -459,7 +517,7 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
           <ul>
             {reglages.map((r) => (
               <li key={r.cle}>
-                {r.libelle} : {formaterReglage(r.valeur)} {r.unite}
+                {r.libelle} : {afficherValeurReglage(r.valeur, r.unite)}
               </li>
             ))}
           </ul>

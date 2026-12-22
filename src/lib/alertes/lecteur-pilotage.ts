@@ -69,7 +69,6 @@ export type LigneJournal = {
   valeurs: Record<string, unknown>;
   evalueeLe: string;
   statutEnvoi: string;
-  statutEffectif: string;
   envoyeLe: string | null;
   erreurEnvoi: string | null;
   briefId: number | null;
@@ -190,7 +189,6 @@ export function creerLecteurPilotage(rpc: AppelRpc) {
         valeurs: (l.valeurs as Record<string, unknown>) ?? {},
         evalueeLe: String(l.evaluee_le),
         statutEnvoi: String(l.statut_envoi),
-        statutEffectif: String(l.statut_effectif),
         envoyeLe: (l.envoye_le as string | null) ?? null,
         erreurEnvoi: (l.erreur_envoi as string | null) ?? null,
         briefId: entierOuNull(l.brief_id),

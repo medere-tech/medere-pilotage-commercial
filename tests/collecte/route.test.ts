@@ -57,7 +57,7 @@ describe('POST /api/collecte/[source]', () => {
   });
 
   it.each([
-    ['aircall', 'collecte aircall : non configurée, variables d’environnement AIRCALL_API_ID et AIRCALL_API_TOKEN absentes (Q12)'],
+    ['aircall', 'collecte aircall : non configurée, variables d’environnement AIRCALL_API_ID et AIRCALL_API_TOKEN absentes'],
     ['flunter', 'collecte flunter : non configurée, variable d’environnement FLUNTER_API_KEY absente'],
   ])('%s sans clé : une exécution « non configurée » (200), jamais « succès, 0 ligne », aucune lecture ni écriture d’appels', async (source, message) => {
     const { POST } = await import('@/app/api/collecte/[source]/route');

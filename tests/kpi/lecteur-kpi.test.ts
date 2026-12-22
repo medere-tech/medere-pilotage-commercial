@@ -37,8 +37,8 @@ describe('lecteur de la vue détaillée (lot 6)', () => {
   it('taux de désinscription : deux taux à une décimale, montants à deux, maturité et date de maturité', async () => {
     await transaction(base, { date_ca: '2026-10-05', montant: '1000.00', deal_closer: 'Commercial A' });
     await transaction(base, { date_ca: '2026-10-05', montant: '-250.00', deal_closer: 'Commercial A', type: 'desinscription' });
-    const t = await lecteur().tauxDesinscription('mois', '2026-10-15', '2026-12-15');
-    expect(t.periode).toMatchObject({ debut: '2026-10-01', fin: '2026-10-31', mure: false, mureLe: '2027-02-28' });
+    const t = await lecteur().tauxDesinscription({ periode: 'mois', jour: '2026-10-15', du: null }, '2027-02-12');
+    expect(t.periode).toMatchObject({ debut: '2026-10-01', fin: '2026-10-31', mure: false, jours: 31, joursRecents: 16, delaiJours: 120 });
     expect(t.lignes.find((l) => l.commercialRecordId === A)).toMatchObject({
       montantInscrit: '1000.00', montantDesinscrit: '250.00', tauxMontantPct: '25.0', nbInscriptions: 1, nbDesinscriptions: 1, tauxNombrePct: '100.0',
     });
@@ -46,15 +46,15 @@ describe('lecteur de la vue détaillée (lot 6)', () => {
 
   it('CA par dimension : valeur nulle gardée (« non renseigné » à l’écran)', async () => {
     await transaction(base, { date_ca: '2026-11-05', montant: '80.00', deal_closer: 'Commercial A' });
-    const lignes = await lecteur().caParDimension('format', 'mois', '2026-11-15', '2026-12-15');
+    const lignes = await lecteur().caParDimension('format', { periode: 'mois', jour: '2026-11-15', du: null }, '2026-12-15');
     expect(lignes.find((l) => l.commercialRecordId === A)).toMatchObject({ valeur: null, ca: '80.00', nbTransactions: 1 });
   });
 
   it('nouveaux et existants : en attente avec le motif tant que les liens ne sont pas vérifiés', async () => {
     await reglerRegleReinscription(base, 'ok');
-    expect(await lecteur().clientsParType('mois', '2026-11-15', '2026-12-15')).toEqual({ disponible: false, motif: 'liens transaction → client jamais vérifiés par la collecte' });
+    expect(await lecteur().clientsParType({ periode: 'mois', jour: '2026-11-15', du: null }, '2026-12-15')).toEqual({ disponible: false, motif: 'le lien entre les ventes et les clients n\'a pas pu être vérifié dans Airtable' });
     await regleLiensClients(base, 'ok');
-    expect(await lecteur().clientsParType('mois', '2026-11-15', '2026-12-15')).toMatchObject({ disponible: true, lignes: [] });
+    expect(await lecteur().clientsParType({ periode: 'mois', jour: '2026-11-15', du: null }, '2026-12-15')).toMatchObject({ disponible: true, lignes: [] });
   });
 
   it('jours sans vente et variable estimé', async () => {
@@ -90,7 +90,10 @@ describe('lecteur de la vue détaillée (lot 6)', () => {
     await regleLiensClients(base, 'ok');
     await base.exec(`
       update airtable_commerciaux set email = 'commercial.a.adresse-factice' where record_id = '${A}';
+      insert into aircall_utilisateurs (aircall_user_id, email) values ('ac-a', 'commercial.a.adresse-factice');
       insert into flunter_utilisateurs (uuid, email) values ('fl-u', 'commercial.a.adresse-factice');`);
+    await appelAircall(base, { utilisateur: 'ac-a', debut: '2026-11-01T10:00:00Z', numero: 'h-debut' });
+    await appelFlunter(base, { utilisateur: 'fl-u', debut: '2026-11-01T10:00:00Z', duree: 10, numero: 'h-debut' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: '2026-12-07T09:00:00Z', duree: 90, numero: 'h-1' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: '2026-12-07T09:10:00Z', duree: 90, numero: 'h-2' });
     await appelFlunter(base, { utilisateur: 'fl-u', debut: '2026-12-07T09:20:00Z', duree: 90, numero: 'h-3' });
@@ -99,14 +102,14 @@ describe('lecteur de la vue détaillée (lot 6)', () => {
     await base.exec(`insert into airtable_inscriptions (record_id, date_inscription, frais, client_record_id, desinscrite) values ('recINSKPI0000001', '2026-12-08', 100, 'recCLIENTKPI0001', false)`);
     await transaction(base, { date_ca: '2026-12-08', montant: '100.00', deal_closer: 'Commercial A', inscription: 'recINSKPI0000001' });
 
-    const r = await lecteur().conversion('semaine', '2026-12-07', new Date('2026-12-21T10:00:00Z'));
+    const r = await lecteur().conversion({ periode: 'semaine', jour: '2026-12-07', du: null }, new Date('2026-12-21T10:00:00Z'));
     expect(r).toMatchObject({ disponible: true, periode: { debut: '2026-12-07', fin: '2026-12-13', joursMurs: 7, dernierJourMur: '2026-12-13' } });
     expect(r.disponible && r.lignes.find((l) => l.commercialRecordId === A)).toMatchObject({
       nbContacts: 3, nbConvertis: 1, nbSansClient: 1, nbNumeroPartage: 0, tauxPct: '33.3', partSansClientPct: '33.3',
     });
     await regleLiensClients(base, 'en_attente', 'motif factice');
-    expect(await lecteur().conversion('mois', '2026-12-07', new Date('2026-12-21T10:00:00Z'))).toMatchObject({
-      disponible: false, motif: expect.stringContaining('motif factice'), periode: { debut: '2026-12-01', fin: '2026-12-31' },
+    expect(await lecteur().conversion({ periode: 'mois', jour: '2026-12-07', du: null }, new Date('2026-12-21T10:00:00Z'))).toMatchObject({
+      disponible: false, motif: expect.stringContaining('lien entre les ventes et les clients'), periode: { debut: '2026-12-01', fin: '2026-12-31' },
     });
   });
 

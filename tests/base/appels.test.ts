@@ -435,7 +435,7 @@ describe('controle_volume_appels : une source qui rend brutalement moins de lign
 
   it('signale une lecture qui rend moins de la moitié des appels déjà connus sur la même fenêtre', async () => {
     for (let i = 0; i < 40; i++) await appelFlunter(base, { utilisateur: 'fu-A', debut: `2026-12-08T09:${String(i).padStart(2, '0')}:00Z`, duree: 1 });
-    expect(await controle(19)).toBe('flunter : la source rend 19 appels sur la fenêtre relue, la base en connaît déjà 40 (baisse brutale de volume)');
+    expect(await controle(19)).toBe('nombre d\'appels anormalement bas : 19 sur la période relue, contre 40 déjà connus');
     expect(await controle(20)).toBeNull();
     expect(await controle(40)).toBeNull();
   });
@@ -450,6 +450,6 @@ describe('controle_volume_appels : une source qui rend brutalement moins de lign
     const { rows } = await base.query<{ m: string | null }>(
       `select controle_volume_appels('aircall', '2026-12-08T00:00:00Z', '2026-12-09T00:00:00Z', 0) as m`,
     );
-    expect(rows[0]!.m).toMatch(/^aircall : la source rend 0 appels/);
+    expect(rows[0]!.m).toMatch(/anormalement bas : 0 sur/);
   });
 });

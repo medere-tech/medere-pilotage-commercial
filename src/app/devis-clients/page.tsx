@@ -4,19 +4,23 @@ import type { ClientAReinscrire, DevisEnAttente, LigneDevisEnAttente, LigneSigna
 import { creerLecteurPilotageSupabase } from '@/lib/alertes/lecteur-pilotage-supabase';
 import { lienDevis } from '@/lib/alertes/message';
 import { AIRTABLE } from '@/lib/airtable/ids';
-import { formaterDate, formaterDecimale, formaterEuros } from '@/lib/format/affichage';
+import { accorder } from '@/lib/format/accords';
+import { formaterJour, formaterDecimale, formaterEuros } from '@/lib/format/affichage';
 
 export const dynamic = 'force-dynamic';
 
 const BLOCS: Record<string, string> = { equipe: 'Équipe', freelances: 'Freelances', non_attribue: 'Non attribué', non_rattache: 'Non rattaché', total: 'Total' };
+
+/** « Total équipe », « Total non attribué », « Total général ». */
+const libelleTotal = (bloc: string) => (bloc === 'total' ? 'Total général' : `Total ${(BLOCS[bloc] ?? bloc).toLowerCase()}`);
 const PERIODES: { cle: PeriodeSignature; libelle: string }[] = [
   { cle: 'semaine', libelle: 'Semaine en cours' },
   { cle: 'mois', libelle: 'Mois en cours' },
   { cle: '90_jours', libelle: '90 derniers jours' },
 ];
 const MOTIFS_DEVIS: Record<string, string> = {
-  sans_statut: 'devis sans statut (comptés nulle part)',
-  signe_sans_date: 'devis signés sans date de signature (hors du délai moyen)',
+  sans_statut: 'sans statut (comptés nulle part)',
+  signe_sans_date: 'signés sans date de signature (hors du délai moyen)',
 };
 
 /** Fiche du client dans Airtable : identifiants techniques seulement (ADR-006, aucun nom ni numéro). */
@@ -25,7 +29,7 @@ function lienClient(recordId: string): string {
 }
 
 function libelle(l: { ligne: string; bloc: string; nom: string | null }): string {
-  return l.ligne === 'commercial' ? (l.nom ?? '—') : `Total ${BLOCS[l.bloc] ?? l.bloc}`;
+  return l.ligne === 'commercial' ? (l.nom ?? 'Sans nom') : libelleTotal(l.bloc);
 }
 
 function TableauDevis({ lignes }: { lignes: LigneDevisEnAttente[] }) {
@@ -48,8 +52,8 @@ function TableauDevis({ lignes }: { lignes: LigneDevisEnAttente[] }) {
               <th scope="row">{libelle(l)}</th>
               <td className="nombre">{l.nbDevis}</td>
               <td className="nombre">{formaterEuros(l.montant)}</td>
-              <td className="nombre">{l.ancienneteMoyenneJours === null ? '—' : `${formaterDecimale(l.ancienneteMoyenneJours)} j`}</td>
-              <td className="nombre">{l.ancienneteMaxJours === null ? '—' : `${l.ancienneteMaxJours} j`}</td>
+              <td className="nombre">{l.ancienneteMoyenneJours === null ? '-' : `${formaterDecimale(l.ancienneteMoyenneJours)} j`}</td>
+              <td className="nombre">{l.ancienneteMaxJours === null ? '-' : `${l.ancienneteMaxJours} j`}</td>
             </tr>
           ))}
         </tbody>
@@ -65,7 +69,7 @@ function TableauSignature({ lignes, id }: { lignes: LigneSignature[]; id: string
       <table>
         <caption id={id}>
           {PERIODES.find((p) => p.cle === premiere?.periode)?.libelle}
-          {premiere ? ` : devis créés du ${formaterDate(premiere.debut)} au ${formaterDate(premiere.fin)}` : ''}
+          {premiere ? ` : devis créés du ${formaterJour(premiere.debut)} au ${formaterJour(premiere.fin)}` : ''}
         </caption>
         <thead>
           <tr>
@@ -83,7 +87,7 @@ function TableauSignature({ lignes, id }: { lignes: LigneSignature[]; id: string
               <td className="nombre">{l.nbCrees}</td>
               <td className="nombre">{l.nbSignes}</td>
               <td className="nombre">{l.tauxPct === null ? 'pas de devis' : `${formaterDecimale(l.tauxPct)} %`}</td>
-              <td className="nombre">{l.delaiMoyenJours === null ? '—' : `${formaterDecimale(l.delaiMoyenJours)} j`}</td>
+              <td className="nombre">{l.delaiMoyenJours === null ? '-' : `${formaterDecimale(l.delaiMoyenJours)} j`}</td>
             </tr>
           ))}
         </tbody>
@@ -97,7 +101,6 @@ function Clients({ synthese, liste }: { synthese: SyntheseClients; liste: Client
     return (
       <div className="alerte" role="status">
         <p>Liste en attente : la règle de réinscription n’a pas pu être vérifiée dans Airtable.</p>
-        <p className="note">{synthese.motif}</p>
       </div>
     );
   }
@@ -107,7 +110,7 @@ function Clients({ synthese, liste }: { synthese: SyntheseClients; liste: Client
       <div className="defilement" role="region" aria-labelledby="t-clients" tabIndex={0}>
         <table>
           <caption id="t-clients">
-            Clients {annee} (inscriptions {annee} &gt; 0) pas encore réinscrits en {annee + 1}
+            Clients {annee} (avec des inscriptions en {annee}) pas encore réinscrits en {annee + 1}
           </caption>
           <thead>
             <tr>
@@ -132,7 +135,7 @@ function Clients({ synthese, liste }: { synthese: SyntheseClients; liste: Client
         </table>
       </div>
       <details>
-        <summary>Liste d’action ({liste.length} clients) : lien vers la fiche Airtable, sans donnée de santé</summary>
+        <summary>Liste d’action ({accorder(liste.length, 'client', 'clients')}) : lien vers la fiche Airtable, sans donnée de santé</summary>
         <div className="defilement" role="region" aria-label="Liste des clients à réinscrire" tabIndex={0}>
           <table>
             <thead>
@@ -186,6 +189,7 @@ export default async function DevisClients() {
   let listeClients: ClientAReinscrire[] = [];
   try {
     [clients, listeClients] = await Promise.all([lecteur.clientsAReinscrire(), lecteur.listeClientsAReinscrire()]);
+    if (!clients.disponible) console.error(`vue devis et clients, règle non vérifiée : ${clients.motif}`);
   } catch (erreur) {
     console.error(`vue devis et clients, clients : ${(erreur as Error).message}`);
   }
@@ -211,18 +215,18 @@ export default async function DevisClients() {
                     .filter((a) => a.nb > 0)
                     .map((a) => (
                       <li key={a.motif}>
-                        {a.nb} {MOTIFS_DEVIS[a.motif] ?? a.motif}
+                        Devis {MOTIFS_DEVIS[a.motif] ?? 'à vérifier'} : {a.nb}
                       </li>
                     ))}
                 </ul>
               </div>
             )}
             <details>
-              <summary>Les {listeDevis.length} devis en attente, du plus ancien au plus récent</summary>
+              <summary>Devis en attente ({listeDevis.length}), du plus ancien au plus récent</summary>
               <ul>
                 {listeDevis.map((d) => (
                   <li key={d.devisRecordId}>
-                    {d.nom ?? BLOCS[d.bloc] ?? d.bloc} : {formaterEuros(d.montant)}, {d.ancienneteJours} j —{' '}
+                    {d.nom ?? BLOCS[d.bloc] ?? d.bloc} : {formaterEuros(d.montant)}, {accorder(d.ancienneteJours, 'jour', 'jours')},{' '}
                     <a href={lienDevis(d.devisRecordId)} target="_blank" rel="noreferrer">
                       ouvrir dans Airtable
                     </a>
@@ -234,7 +238,7 @@ export default async function DevisClients() {
         )}
 
         <h2>Taux de signature et délai moyen</h2>
-        <p className="note">Par cohorte de création : parmi les devis créés dans la période, signés ÷ créés. Délai en jours calendaires.</p>
+        <p className="note">Parmi les devis créés dans la période, signés ÷ créés. Délai en jours calendaires.</p>
         {signatures === null ? indisponible : signatures.map((s, i) => <TableauSignature key={PERIODES[i]!.cle} id={`t-sig-${i}`} lignes={s} />)}
 
         <h2>Clients à réinscrire</h2>

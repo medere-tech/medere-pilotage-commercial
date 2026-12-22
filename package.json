@@ -22,6 +22,7 @@
     "recette:kpi": "node --env-file=.env.local scripts/recette-kpi.ts",
     "recette:lot8": "node --env-file=.env.local scripts/recette-lot8.ts",
     "recette:lot8bis": "node --env-file=.env.local scripts/recette-lot8bis.ts",
+    "recette:lot8ter": "node --env-file=.env.local scripts/recette-lot8ter.ts",
     "reprise:hubspot-aircall": "node --env-file=.env.local scripts/reprise-hubspot-aircall.ts",
     "reprise:appels": "node --env-file=.env.local scripts/reprise-appels.ts"
   },

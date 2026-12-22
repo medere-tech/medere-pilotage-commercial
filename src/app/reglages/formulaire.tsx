@@ -46,7 +46,7 @@ export function FormulaireReglages({ reglages }: { reglages: Reglage[] }) {
               </span>
             ) : (
               <span className="note">
-                {valeurFormulaire(r)} ({r.unite}) : non modifiable ici
+                {valeurFormulaire(r)} : non modifiable ici
               </span>
             )}
             {erreur ? (
