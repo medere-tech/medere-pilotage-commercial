@@ -154,7 +154,7 @@ describe('lecteur de l’activité téléphonique (lot 3)', () => {
   });
 
   it('devis du jour : lignes de devis_jour, montants en texte au centime', async () => {
-    await devisFactice(base, { commercial: 'recCOMMERCIALA01', creeLe: '2026-12-10T09:00:00Z', montant: '765.50', statut: 'envoye' });
+    await devisFactice(base, { commercial: 'recCOMMERCIALA01', creeLe: '2026-12-10T09:00:00Z', montant: '456.50', statut: 'envoye' });
     const devis = await lecteur().devisJour('2026-12-10');
     expect(devis.lignes.find((l) => l.commercialRecordId === 'recCOMMERCIALA01')).toEqual({
       bloc: 'equipe',
@@ -162,7 +162,7 @@ describe('lecteur de l’activité téléphonique (lot 3)', () => {
       commercialRecordId: 'recCOMMERCIALA01',
       nom: 'Commercial A',
       devisEnvoyes: 1,
-      montantEnvoyes: '765.50',
+      montantEnvoyes: '456.50',
       devisSignes: 0,
       montantSignes: '0.00',
     });

@@ -5,7 +5,7 @@ qui remplace les allers-retours entre Airtable, Aircall et Flunter : activité e
 commercial au jour et à la semaine, comparés à l'objectif, au mois précédent et à l'année précédente,
 avec des alertes simples envoyées dans Slack.
 
-Demandeuse : Laura, directrice commerciale (brief du 02/12/2026). Outil **privé** : aucun commercial
+Demandeuse : la directrice commerciale (brief du 02/12/2026). Outil **privé** : aucun commercial
 ne le voit, aucun classement n'est affiché à l'équipe.
 
 | Document | Contenu |

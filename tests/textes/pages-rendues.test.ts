@@ -15,7 +15,7 @@ import { rpcPglite } from '../aide/rpc-pglite';
 import { defauts, texteVisible } from '../aide/textes';
 
 /*
- * Lot 8 ter : les pages telles que Laura les reçoit, rendues depuis la vraie base (PGlite,
+ * Lot 8 ter : les pages telles que la directrice commerciale les reçoit, rendues depuis la vraie base (PGlite,
  * migrations du dépôt) après de vrais passages du moteur d'alertes. Slack factice, données
  * inventées, « maintenant » figé au mardi 22/12/2026 à 11h 00 (Paris).
  */
@@ -57,8 +57,8 @@ beforeAll(async () => {
   await transaction(base, { date_ca: '2026-02-01', montant: '10.00', deal_closer: 'Commercial A' });
   await transaction(base, { date_ca: '2026-03-12', montant: '1000.00', deal_closer: 'Commercial A' });
   await transaction(base, { date_ca: '2026-03-12', montant: '-250.00', deal_closer: 'Commercial A', type: 'desinscription' });
-  await transaction(base, { date_ca: '2026-12-22', montant: '10358.10', deal_closer: 'Commercial A' });
-  await transaction(base, { date_ca: '2026-12-22', montant: '-1085.81', deal_closer: 'Commercial A', type: 'desinscription' });
+  await transaction(base, { date_ca: '2026-12-22', montant: '12345.60', deal_closer: 'Commercial A' });
+  await transaction(base, { date_ca: '2026-12-22', montant: '-1284.56', deal_closer: 'Commercial A', type: 'desinscription' });
   await insererDevis(base, [devis('envoye', '2026-12-14T09:00:00Z', '300.00', A)]);
   await heure('2026-12-16T19:05:00Z'); // mercredi soir : alerte envoyée seule
   await heure('2026-12-17T08:10:00Z');
@@ -77,7 +77,7 @@ async function rendre(charger: () => Promise<{ default: unknown }>, parametres: 
 const kpi = (parametres: Record<string, string>) => rendre(() => import('@/app/kpi/page'), parametres);
 const alertes = () => rendre(() => import('@/app/alertes/page'));
 
-describe('aucun texte interdit dans ce que Laura reçoit', () => {
+describe('aucun texte interdit dans ce que la directrice commerciale reçoit', () => {
   const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string>][] = [
     ['jour', () => import('@/app/page'), {}],
     ['semaine', () => import('@/app/semaine/page'), {}],
@@ -158,7 +158,7 @@ describe('partie C : vue détaillée', () => {
     const aout = await bloc({ periode: 'personnalisee', du: '2026-08-01', au: '2026-08-31' });
     expect(aout).toContain('Provisoire : 7 jours de ventes sur 31 ont moins de 120 jours, des désinscriptions peuvent encore arriver.');
     expect(await bloc({ periode: 'personnalisee', du: '2026-08-01', au: '2026-08-25' })).toContain('Provisoire : 1 jour de ventes sur 25 a moins de 120 jours');
-    // Décembre : 500,00 € et 10 358,10 € inscrits, 1 085,81 € désinscrits.
+    // Décembre : 500,00 € et 12 345,60 € inscrits, 1 284,56 € désinscrits.
     const decembre = await bloc({ periode: 'mois' });
     expect(decembre).toContain('Provisoire : toutes les ventes de la période ont moins de 120 jours, des désinscriptions peuvent encore arriver.');
     expect(decembre).toMatch(/10,0 %/);

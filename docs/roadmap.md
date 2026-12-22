@@ -2,7 +2,7 @@
 
 Un lot à la fois. Un lot n'est commencé que lorsque le précédent est accepté par Déthié.
 Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon ; fusion en
-« Squash and merge » uniquement. Les lots 2 à 6 suivent l'ordre de livraison du brief de Laura.
+« Squash and merge » uniquement. Les lots 2 à 6 suivent l'ordre de livraison du brief de la directrice commerciale.
 
 | Lot | Nom | État |
 |---|---|---|
@@ -17,7 +17,8 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 7 bis | Fiabilité des déclenchements pg_cron (ADR-003 amendée le 18/12/2026) | **En cours (18/12/2026)** — recette en production à faire par Déthié |
 | 8 | Année glissante des clients (C17, C23 amendées) et conversion appel décroché → vente (C26) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 | 8 bis | Absences des commerciaux (C27) et alertes d'activité : premier appel tardif, activité en baisse (C18 amendée) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
-| 8 ter | Qualité de ce que voit Laura : page Alertes sans doublon, textes propres, période personnalisée dans la vue détaillée (C18, C22, C24 et C26 amendées) | **En cours (22/12/2026)** — livré pour revue ; recette locale à 0 écart |
+| 8 ter | Qualité de ce que voit la directrice commerciale : page Alertes sans doublon, textes propres, période personnalisée dans la vue détaillée (C18, C22, C24 et C26 amendées) | **En cours (22/12/2026)** — livré pour revue ; recette locale à 0 écart |
+| 9 | Intégration de la maquette ; partie A : dépôt public nettoyé et contrôlé (montants, emails, noms) | **En cours (22/12/2026)** — partie A livrée pour revue |
 
 ---
 
@@ -45,7 +46,7 @@ si la clé est disponible, lecture des documentations officielles, lecture du d�
    à moins de 1, 2 et 5 minutes, avec la direction et la durée de chacun. Conclusion chiffrée.
 5. **CA** (Q6) : sur 3 cas réels, une transaction « Devis » et l'inscription qui en découle sont-elles
    deux transactions ? Le total d'une semaine connue recalculé depuis Transactions, à comparer avec
-   ce que Laura voit (Déthié fournit le chiffre).
+   ce que la directrice commerciale voit (Déthié fournit le chiffre).
 6. **Historique** : profondeur de Transactions (N-1 demande au moins décembre 2024 → décembre 2025).
 7. Liste des **jours fériés** français avec sa source officielle, et la règle pour les années suivantes.
 8. Spécification des **champs à ajouter à la table Commerciaux** (« Périmètre dashboard »,
@@ -90,11 +91,11 @@ Supabase sur le plan gratuit pendant la construction (ADR-002 amendée).
 **Contenu** : collecte Airtable (Transactions, Commerciaux actifs, Devis) en upsert par ID
 d'enregistrement, avec suppression des enregistrements disparus ; rapprochement `deal_closer` →
 commercial (ADR-005) ; blocs équipe, freelances, non attribué (cadrage §2) ; vues SQL du CA du jour,
-de la semaine et du mois ; écran quotidien (colonne CA) et vue semaine (CA vs 13 000 €, reste à faire,
+de la semaine et du mois ; écran quotidien (colonne CA) et vue semaine (CA vs objectif, reste à faire,
 projection).
 
 **Objectif d'équipe (décision de l'architecte, 09/12/2026)** : au lot 2, l'objectif hebdomadaire
-de l'équipe (13 000 € minimum, brief) est stocké dans la table `reglages` de la base, avec la valeur
+de l'équipe (minimum par semaine, brief) est stocké dans la table `reglages` de la base, avec la valeur
 du brief en donnée initiale, et affiché sur la vue semaine. Aucun formulaire ne permet de le modifier
 tant que l'accès n'est pas restreint : l'écran de réglage est livré au lot 7. D'ici là, un changement
 passe par une migration.
@@ -148,7 +149,7 @@ semaine affichée : semaine ISO 6 de 2027 ; premier même mois N-1 : février 20
 
 **Contenu** : conversion appel décroché → vente (J+1), devis en attente, taux et délai de signature,
 clients 2025 non réinscrits par commercial ; alertes du cadrage §3 avec seuils dans l'interface ;
-envoi dans le Slack perso de Laura avec le brief CA du matin ; journal des alertes envoyées ; aucune
+envoi dans le Slack perso de la directrice commerciale avec le brief CA du matin ; journal des alertes envoyées ; aucune
 alerte en double ; une alerte n'est jamais envoyée sur des données en retard (fail-closed).
 
 **Partie Airtable (11/12/2026)** : devis en attente, taux et délai de signature (C16), clients 2025
@@ -170,7 +171,7 @@ comprise, au lieu du CA d'hier ; le CA du week-end et des fériés n'y figure pl
   4 dernières semaines » : elles attendent les appels Aircall (Q12) ;
 - alerte « commercial sous 50 % de son objectif mensuel à mi-mois » : elle attend les objectifs
   mensuels (Q7) ;
-- modification des seuils et des heures par Laura dans l'interface : écran d'écriture protégé, avec
+- modification des seuils et des heures par la directrice commerciale dans l'interface : écran d'écriture protégé, avec
   l'accès restreint (lot 7, Q27).
 
 ## Lot 6 — KPI de priorité 2 et 3 (étape 5 du brief)
@@ -191,7 +192,7 @@ Les trois réglages sont en base et affichés ; leur modification dans l'interfa
 **Reporté** :
 - **CA par heure au téléphone** : la page affiche « non disponible ». Aircall est collecté depuis le
   08/12/2026, mais la règle de calcul n'est pas écrite (Q30). Aucun calcul sur Flunter seul.
-- **Part du CA issue du Direct DPC attribué** : en attente de Laura (Q29, deux lectures possibles).
+- **Part du CA issue du Direct DPC attribué** : en attente de la directrice commerciale (Q29, deux lectures possibles).
 
 **Correctif 6 bis (préparé le 16/12/2026)** : appels d'un utilisateur sans commercial actif ignorés
 partout, plus stockés et supprimés de la base (C25, ADR-006) ; plus de bloc « non rattaché » ni
@@ -258,7 +259,7 @@ inscriptions limité à la fenêtre lue, pour que le passage d'année ne supprim
 (B) ADR-006 amendée : numéros de tous les clients hachés. (C) C26 : base = contacts joints de l'écran
 quotidien ; converti = vente C13 du même commercial au client du numéro, le jour J ou le jour ouvré
 suivant ; maturité ; semaine et mois ; équipe hors « CA seulement », freelances à part. Le champ
-Airtable « Type de client en 2026 » n'est pas touché (point en attente de Laura).
+Airtable « Type de client en 2026 » n'est pas touché (point en attente de la directrice commerciale).
 
 **Terminé quand** : les tests PGlite (année, passage du 01/01/2027 à 0 h, conversion) passent,
 chacun cassé une fois ; la recette locale (`npm run recette:lot8`) donne 0 écart sur la liste des
@@ -294,9 +295,9 @@ Déthié saisit une absence de test, la voit au journal puis la supprime.
 
 ---
 
-## Lot 8 ter — Qualité de ce que voit Laura
+## Lot 8 ter — Qualité de ce que voit la directrice commerciale
 
-**But** : que la page Alertes montre ce que Laura a reçu, que tous les textes se lisent sans
+**But** : que la page Alertes montre ce que la directrice commerciale a reçu, que tous les textes se lisent sans
 connaître le projet, et que la vue détaillée accepte n'importe quelle période. Demande de Déthié du
 22/12/2026.
 
@@ -305,7 +306,7 @@ seulement à l'intérieur, statuts exacts, évaluations sans alerte dans « Dét
 fermé à l'ouverture ; le journal en base n'est pas réécrit, ses anciens textes sont remis en
 français courant à l'affichage. (B) ni tiret long, ni référence de règle, ni nom technique, ni
 « (s) » dans l'écran, Slack et l'email de connexion ; heures « 11h 41 », dates « lundi 21/12 »,
-montants « 10 358,10 € » ; un test automatique le garde (code, base, pages rendues, messages,
+montants « 1 234,56 € » ; un test automatique le garde (code, base, pages rendues, messages,
 email). (C) cinq périodes prêtes et une période du/au avec calendrier, dans l'adresse de la page,
 bornée par l'historique disponible ; un indicateur qui ne sait pas traiter la période le dit.
 

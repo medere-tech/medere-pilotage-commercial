@@ -17,7 +17,7 @@ aux lignes réellement utilisées.
 - Seules les lignes au statut **« Actif »** sont lues (décision de Déthié du 03/12/2026).
 - Correspondances :
   - Airtable Transactions → `deal_closer` comparé au `hubspot_name` de la même table Commerciaux,
-    **sans tenir compte de la casse** ni des espaces en trop (amendement du 08/12/2026 : 14 transactions
+    **sans tenir compte de la casse** ni des espaces en trop (amendement du 08/12/2026 : quelques transactions
     de 2026 portent le nom d'un actif avec une autre casse). Aucune autre normalisation. Une valeur sans correspondance part dans
     le bloc « non attribué » et est comptée dans le rapport de collecte.
   - Flunter (amendement du 10/12/2026 : lu par son API, ADR-001) → email de l'utilisateur Flunter

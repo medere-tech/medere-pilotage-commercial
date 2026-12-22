@@ -6,7 +6,7 @@ import type { LigneJournal } from './lecteur-pilotage.ts';
 import { formaterMessage } from './message.ts';
 
 /*
- * Page Alertes (lot 8 ter) : le journal regroupé comme Laura l'a reçu. Un message = un brief
+ * Page Alertes (lot 8 ter) : le journal regroupé comme la directrice commerciale l'a reçu. Un message = un brief
  * (ses alertes sont dans son contenu) ou une alerte partie seule. Tout le reste (rien à
  * signaler, jamais envoyé) va dans le détail. Aucun calcul : regroupement et textes seuls.
  */

@@ -8,7 +8,7 @@ lot en cours dans `docs/roadmap.md`.
 
 - **Déthié** décide, valide chaque étape et est **le seul à écrire sur GitHub**.
 - **Claude (claude.ai)** est l'architecte : il rédige les specs et les prompts, et analyse tes rapports.
-- **Laura** (directrice commerciale) est la seule utilisatrice et tranche les règles de calcul.
+- **La directrice commerciale** est la seule utilisatrice et tranche les règles de calcul.
 - **Toi (Claude Code)** : tu exécutes **un seul lot**, tu prouves ce que tu affirmes, tu rends un
   rapport au format `docs/modele-rapport.md`, puis **tu t'arrêtes**.
 
@@ -59,11 +59,11 @@ lot en cours dans `docs/roadmap.md`.
 
 | Nature | Emplacement | Exemples |
 |---|---|---|
-| Décision métier | **Un champ dans l'interface du dashboard**, modifiable par Laura | objectif d'équipe (13 000 €/semaine), objectifs mensuels, seuils d'alerte, seuil « appel décroché », seuil « clients non appelés » |
+| Décision métier | **Un champ dans l'interface du dashboard**, modifiable par la directrice commerciale | objectif d'équipe par semaine, objectifs mensuels, seuils d'alerte, seuil « appel décroché », seuil « clients non appelés » |
 | Annuaire des personnes | **Airtable**, table Commerciaux, en lecture seule, statut « Actif » uniquement | email, nom, `hubspot_id`, `slack_user_id`, périmètre dans le dashboard (champ de la ligne) |
 | Secret, contrôle d'accès | **Variable d'environnement** | jetons, clés, `DASHBOARD_EMAILS`, `CRON_SECRET` |
 
-Le test : « si Laura veut changer ça dans six mois, qui doit-elle appeler ? » Si la réponse est
+Le test : « si la directrice commerciale veut changer ça dans six mois, qui doit-elle appeler ? » Si la réponse est
 Déthié, le réglage est au mauvais endroit.
 
 ## Sources de données (ADR-001)

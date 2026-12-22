@@ -33,3 +33,8 @@ AGENTS.md
 # Systèmes
 .DS_Store
 Thumbs.db
+
+# Maquette Claude Design et polices sources (dépôt public) : seuls les fichiers de polices
+# convertis, leurs licences et les logos utilisés sont livrés
+design/maquette-pilotage/
+design/Polices/

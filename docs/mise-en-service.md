@@ -24,7 +24,7 @@ construction (ADR-002 amendée le 08/12/2026).
 | `PHONE_HASH_SECRET` | `.env.local`, Vercel | secret du hachage des numéros (ADR-006), au moins 32 caractères ; génération au §6.1, rotation au §6.3 |
 | `AIRCALL_API_ID`, `AIRCALL_API_TOKEN` | `.env.local`, Vercel | clé de l'API Aircall (Q12, pas encore fournie) ; tant qu'elles manquent, la collecte Aircall s'inscrit « non configurée » |
 | `SLACK_BOT_TOKEN` | Vercel seulement | jeton de bot de l'app Slack des alertes (« xoxb-… »), scopes `im:write` et `chat:write` seulement (lot 5, §7) ; tant qu'il manque, l'envoi est « non configuré » |
-| `SLACK_DESTINATAIRE_ID` | Vercel seulement | ID de membre Slack de la destinataire des alertes (Laura), §7.2 ; même règle |
+| `SLACK_DESTINATAIRE_ID` | Vercel seulement | ID de membre Slack de la destinataire des alertes (la directrice commerciale), §7.2 ; même règle |
 | `HUBSPOT_PRIVATE_APP_TOKEN` | `.env.local` seulement | app privée HubSpot en lecture : recette Flunter et reprise unique de l'historique Aircall (§6.4), lancées depuis le poste |
 
 Une source dont la clé manque n'est **jamais** comptée comme collectée : chaque heure, elle inscrit
@@ -463,7 +463,7 @@ ceux marqués « à confirmer » n'ont pas été vus à l'écran.
    **Create New App**, choisir la création sans manifeste (libellé « From scratch », à confirmer),
    nommer l'app « Pilotage commercial » et choisir l'espace de travail de Médéré.
 2. Menu **OAuth & Permissions**, rubrique **Scopes** › **Bot Token Scopes** › **Add an OAuth
-   Scope** : ajouter **`im:write`** (ouvrir la conversation directe avec Laura) et
+   Scope** : ajouter **`im:write`** (ouvrir la conversation directe avec la directrice commerciale) et
    **`chat:write`** (y poster). **Aucun autre scope** : l'app ne lit rien et n'écrit nulle part
    ailleurs.
 3. Menu **App Home**, rubrique **Show Tabs** : activer l'onglet **Messages** (« Messages Tab »).
@@ -474,12 +474,12 @@ ceux marqués « à confirmer » n'ont pas été vus à l'écran.
 5. Copier le **Bot User OAuth Token** (il commence par `xoxb-`) et le coller **directement** dans
    Vercel, variable `SLACK_BOT_TOKEN`, environnement Production, type « Sensitive ». Il ne va
    jamais dans le dépôt, dans `.env.local`, dans un message ni dans une capture.
-6. ID de membre de Laura : dans Slack, ouvrir le profil de Laura, menu **⋮** › **Copy member ID**.
+6. ID de membre de la directrice commerciale : dans Slack, ouvrir le profil de la directrice commerciale, menu **⋮** › **Copy member ID**.
    Le coller dans Vercel, variable `SLACK_DESTINATAIRE_ID` (Production). Il ne s'écrit dans aucun
    fichier du dépôt (CLAUDE.md, interdit 7).
 7. Redéployer la production. La page **Alertes** doit afficher « Envoi Slack configuré ».
 8. Premier envoi : il part à la première exécution qui a quelque chose à envoyer (le brief du jour
-   ouvré suivant, à l'heure du réglage). Laura reçoit un message direct de l'app « Pilotage
+   ouvré suivant, à l'heure du réglage). La directrice commerciale reçoit un message direct de l'app « Pilotage
    commercial ». Pour vérifier sans attendre, depuis PowerShell (secret lu sans affichage, comme au
    §3 ; remplacer `<adresse-vercel>`) :
 
@@ -740,3 +740,21 @@ Locale, avant la migration en production : `npm run recette:lot8bis` (lecture se
 Aircall et Flunter ; écritures dans une base locale jetable seulement), attendu « écarts au total :
 0 ». Après la migration : saisir une absence de test, la voir dans la liste et au journal, la
 supprimer, puis vérifier la ligne de suppression au journal.
+
+## 11. Documents d'un dépôt public (lot 9)
+
+Le dépôt est public : aucun montant en euros, aucun email et aucun nom de commercial dans un `.md`.
+
+| Contrôle | Où | Secret |
+|---|---|---|
+| Montant en euros (sauf zéro et l'exemple « 1 234,56 € ») | `npm test`, `tests/configuration/documents-publics.test.ts` | aucun |
+| Email, dans tout le dépôt | `npm test`, `tests/configuration/aucun-email.test.ts` | aucun |
+| Nom de commercial | workflow « Noms », `scripts/controle-noms.ts` | `NOMS_COMMERCIAUX` |
+
+**Créer le secret** (une fois, avant la première PR du lot 9) : GitHub › **Settings** › **Secrets and
+variables** › **Actions** › **New repository secret**, nom `NOMS_COMMERCIAUX`, valeur : une personne
+par ligne, prénom puis nom, comme dans la table Commerciaux d'Airtable. Sans ce secret, le contrôle
+échoue. **Le mettre à jour à chaque arrivée** ; garder les anciens noms dans la liste.
+
+Le journal donne le fichier et la ligne, jamais le nom. Limites : un surnom, une faute de frappe, un
+mot de moins de 3 lettres ou un montant écrit sans son unité ne sont pas vus.

@@ -56,14 +56,14 @@ describe('l’instrument voit les défauts', () => {
   });
 
   it.each([
-    ['2:05', 'à 11:41'], ['secondes', 'à 11:41:05'], ['date nue', 'le 21/12'], ['date ISO', 'le 2026-12-21'], ['montant', '10358.10 €'],
+    ['2:05', 'à 11:41'], ['secondes', 'à 11:41:05'], ['date nue', 'le 21/12'], ['date ISO', 'le 2026-12-21'], ['montant', '12345.60 €'],
     ['double ponctuation', 'fin. ; suite'], ['deux points', 'fin. .'], ['nom technique', 'table collect_runs'], ['flèche', 'appel → vente'],
   ])('texte rendu, %s', (_nom, texte) => {
     expect(defauts(texte)).not.toEqual([]);
   });
 
   it('un texte conforme passe', () => {
-    expect(defauts('Lundi : 25 appels passés, dernier à 11h 41 le lundi 21/12. Total 10 358,10 € (lun. 21/12)... fin.', INTERDITS_RENDUS)).toEqual([]);
+    expect(defauts('Lundi : 25 appels passés, dernier à 11h 41 le lundi 21/12. Total 12 345,60 € (lun. 21/12)... fin.', INTERDITS_RENDUS)).toEqual([]);
     expect(texteVisible('<p aria-label="Jour &amp; nuit">a<strong>b</strong></p>').split('\n').filter(Boolean)).toEqual(['ab', 'Jour & nuit']);
   });
 });
