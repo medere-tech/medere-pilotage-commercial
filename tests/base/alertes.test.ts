@@ -121,7 +121,7 @@ describe('équipe sous le seuil le mercredi à l’heure du réglage', () => {
     expect(await alertes('equipe_mercredi')).toHaveLength(0);
   });
 
-  it('mercredi férié (11/11/2026) : évaluée comme un autre mercredi (lecture du lot 5, à confirmer par Laura)', async () => {
+  it('mercredi férié (11/11/2026) : évaluée comme un autre mercredi (lecture du lot 5, à confirmer par la directrice commerciale)', async () => {
     await transactions([tx('2026-11-09', '100.00', 'Commercial A')]);
     await executer('2026-11-11T19:00:00Z');
     expect(await alertes('equipe_mercredi')).toMatchObject([{ declenchee: true, periode_debut: '2026-11-09' }]);

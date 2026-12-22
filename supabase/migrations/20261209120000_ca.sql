@@ -83,7 +83,7 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Réglages métier (CLAUDE.md, « Où se règle quoi ») : en base, jamais dans le code.
 -- Décision de l'architecte (09/12/2026) : valeurs du brief en donnée initiale ;
--- l'écran de modification par Laura arrive au lot 7, avec l'accès restreint.
+-- l'écran de modification par la directrice commerciale arrive au lot 7, avec l'accès restreint.
 -- ---------------------------------------------------------------------------
 
 create table public.reglages (
@@ -96,7 +96,7 @@ create table public.reglages (
 );
 
 comment on table public.reglages is
-  'Réglages métier modifiables par Laura (formulaire au lot 7). Lus par les fonctions des indicateurs.';
+  'Réglages métier modifiables par la directrice commerciale (formulaire au lot 7). Lus par les fonctions des indicateurs.';
 
 insert into public.reglages (cle, valeur, unite, libelle) values
   ('objectif_equipe_hebdo', 13000.00, 'euros', 'Objectif de CA de l''équipe, par semaine (brief)'),

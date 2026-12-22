@@ -63,7 +63,7 @@ function Details({ journal, executions }: { journal: JournalRegroupe; executions
   );
 }
 
-/** Page Alertes : les messages tels que Laura les a reçus, le détail replié, les réglages. Affichage seul. */
+/** Page Alertes : les messages tels que la directrice commerciale les a reçus, le détail replié, les réglages. Affichage seul. */
 export default async function Alertes() {
   // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
   await exigerAcces();

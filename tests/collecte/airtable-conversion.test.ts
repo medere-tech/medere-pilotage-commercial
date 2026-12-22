@@ -23,10 +23,10 @@ const CREE_LE = '2026-12-01T09:00:00.000Z';
 describe('montantEnTexte : montant Airtable → texte au centime, sans flottant', () => {
   it.each([
     [123.45, '123.45'],
-    [-246.4, '-246.40'],
+    [-123.4, '-123.40'],
     [0, '0.00'],
     [0.1 + 0.2, '0.30'],
-    [6729.4, '6729.40'],
+    [2345.6, '2345.60'],
     [-0.05, '-0.05'],
   ])('%d → %s', (valeur, attendu) => {
     expect(montantEnTexte(valeur, 'recX')).toBe(attendu);
@@ -117,7 +117,7 @@ describe('conversion d’une transaction', () => {
       creeLe: CREE_LE,
       champs: {
         [T.dateCa.id]: '2026-11-23',
-        [T.montantFinal.id]: -246.4,
+        [T.montantFinal.id]: -123.4,
         [T.type.id]: 'Désinscription',
         [T.dealCloser.id]: '  COMMERCIAL a ',
         [T.derniereModification.id]: '2026-12-07T07:27:00.000Z',
@@ -126,7 +126,7 @@ describe('conversion d’une transaction', () => {
     expect(ligne).toEqual({
       record_id: 'recTX0000000001',
       date_ca: '2026-11-23',
-      montant_final: '-246.40',
+      montant_final: '-123.40',
       type: 'desinscription',
       deal_closer: '  COMMERCIAL a ',
       modifie_le: '2026-12-07T07:27:00.000Z',
@@ -204,7 +204,7 @@ describe('conversion d’un devis', () => {
         [D.statut.id]: 'Signé',
         [D.createdAt.id]: '2026-11-20T09:15:00.000Z',
         [D.dateSignature.id]: '2026-11-24',
-        [D.montantFinal.id]: 765.5,
+        [D.montantFinal.id]: 456.5,
         [D.commercial.id]: ['recCOMMERCIALA01'],
       },
     });
@@ -213,7 +213,7 @@ describe('conversion d’un devis', () => {
       statut: 'signe',
       cree_le: '2026-11-20T09:15:00.000Z',
       date_signature: '2026-11-24',
-      montant_final: '765.50',
+      montant_final: '456.50',
       commercial_record_id: 'recCOMMERCIALA01',
     });
   });

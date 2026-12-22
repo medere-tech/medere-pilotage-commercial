@@ -16,7 +16,7 @@ import { figerDate } from '../aide/horloge';
 figerDate();
 
 /*
- * Lot 8 ter, partie A : la page Alertes montre ce que Laura a reçu. Un bloc par brief avec
+ * Lot 8 ter, partie A : la page Alertes montre ce que la directrice commerciale a reçu. Un bloc par brief avec
  * ses alertes dedans, un bloc par alerte envoyée seule ; le reste dans le détail. Et une
  * alerte groupée dans un brief ne part jamais seule sur Slack. Moteur réel sur PGlite,
  * Slack factice, données inventées. Le 09/12/2026 est un mercredi (Paris = UTC + 1).

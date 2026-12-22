@@ -23,8 +23,8 @@ Actifs au 03/12/2026 (relevé, à revérifier au lot 0) : **10 personnes**.
 
 | Périmètre proposé | Nombre | Appels |
 |---|---|---|
-| Équipe | 7 | Aircall pour tous ; Flunter pour 5 d'entre eux (de 7 à 523 appels Flunter en novembre) |
-| Équipe — CA seulement | 1 | Travaille sur WhatsApp : 4 appels Aircall en novembre |
+| Équipe | 7 | Aircall pour tous ; Flunter pour une partie d'entre eux, avec un usage très inégal |
+| Équipe — CA seulement | 1 | Travaille sur WhatsApp, presque aucun appel |
 | Freelance | 2 | Aircall pour l'une, aucun pour l'autre |
 
 L'email d'un commercial dans Airtable est aussi la valeur du select « Commercial » de la table
@@ -57,28 +57,28 @@ ou Flunter : ne jamais s'en servir pour identifier un commercial.
 | Created_at | texte « JJ/MM/AAAA hh:mm:ss » heure de Paris |
 | Heure de la transaction | « 14h » |
 
-Liens relevés le 15/12/2026 (lot 6), sur 8 247 transactions : Inscription 6 638 (1 inscription liée :
-6 601 ; aucune : 36 ; deux : 1) ; Désinscription 1 343 (1 désinscription liée : 1 322 ; aucune : 21) ;
-Devis 265, **sans aucun lien vers un client** (aucun champ de lien Transactions → Devis) ; sans type : 1.
-Montant à 0 € : 156 inscriptions, 115 désinscriptions, 2 devis. Une désinscription porte la date CA de la
-vente qu'elle annule : 1 149 rapprochements sur 1 150 (un seul à −1 jour). Le lot 6 vérifie ces liens
+Liens relevés le 15/12/2026 (lot 6) : 99 % des transactions Inscription ont une inscription liée (un
+seul cas à deux), 98 % des Désinscription ont une désinscription liée ; les Devis n'ont **aucun lien
+vers un client** (aucun champ de lien Transactions → Devis). Montant à 0 € : 2 % des inscriptions, 9 %
+des désinscriptions, de rares devis. Une désinscription porte la date CA de la vente qu'elle annule :
+tous les rapprochements sauf un (à −1 jour). Le lot 6 vérifie ces liens
 et leurs inverses dans le schéma à chaque collecte ; un lien manquant met le KPI nouveaux / existants
 « en attente ».
 
 **Délai entre la date CA d'une désinscription et sa création** (heure de création native, mesure du
 15/12/2026, en jours) :
 
-| Population | Nombre | Médiane | p75 | p90 | p95 | p99 | Max |
-|---|---|---|---|---|---|---|---|
-| Toutes les désinscriptions | 1 343 | 8 | 63 | 113 | 127 | 228 | 387 |
-| Date CA depuis le 01/02/2026 (censurée à droite) | 880 | 2 | 25 | 62 | 89 | 147 | 212 |
-| Cohorte mûre, ventes de février à juin 2026 | 442 | 5 | 43 | 84 | 116 | 172 | 212 |
+| Population | Médiane | p75 | p90 | p95 | p99 | Max |
+|---|---|---|---|---|---|---|
+| Toutes les désinscriptions | 8 | 63 | 113 | 127 | 228 | 387 |
+| Date CA depuis le 01/02/2026 (censurée à droite) | 2 | 25 | 62 | 89 | 147 | 212 |
+| Cohorte mûre, ventes de février à juin 2026 | 5 | 43 | 84 | 116 | 172 | 212 |
 
 Sur la cohorte mûre, part arrivée : 68,8 % en 30 jours, 76,5 % en 45, 82,4 % en 60, 91,9 % en 90,
 95,2 % en 120. Aucun délai négatif. Réglage de maturité C22 : 120 jours (au-delà du p95 de la cohorte
 mûre).
 
-Sur 30 jours : 796 transactions. Valeurs de deal_closer rencontrées : les noms des actifs (forme
+Valeurs de deal_closer rencontrées : les noms des actifs (forme
 « hubspot_name » d'Airtable), « Direct DPC », vide, et le nom d'un ancien commercial inactif → bloc
 « non attribué ».
 
@@ -94,11 +94,11 @@ Sur 30 jours : 796 transactions. Valeurs de deal_closer rencontrées : les noms 
 | RPPS | lien vers Clients (une inscription liée à zéro ou plusieurs clients n'est rattachée à aucun, C17) |
 | Désinscriptions | lien vers Désinscriptions (inverse : « Lien Inscriptions ») ; non vide = inscription désinscrite (C17) |
 
-Volumes du 11/12/2026 (lot 5) : 3 413 clients au rollup 2025 strictement positif, 5 866 inscriptions
-datées de 2026 ; lus à chaque collecte horaire (environ 95 pages, une cinquantaine de secondes).
+Volumes du 11/12/2026 (lot 5) : quelques milliers de clients au rollup 2025 strictement positif et
+d'inscriptions datées de 2026 ; lus à chaque collecte horaire (environ 95 pages, une cinquantaine de secondes).
 Lot 6 : la collecte lit aussi les inscriptions liées à une transaction ou à une désinscription (formule
-vérifiée sur la vraie API le 15/12/2026 : 8 178 inscriptions sur 28 271, exactement le compte attendu),
-**tous** les clients (12 165) et toutes les désinscriptions.
+vérifiée sur la vraie API le 15/12/2026 : moins d'un tiers des inscriptions, exactement le compte attendu),
+**tous** les clients et toutes les désinscriptions.
 
 ### Désinscriptions
 deal_closer (lookup), deal_closer_retraité, Frais, Date de l'email, Lien Inscriptions (lien vers Inscriptions, inverse de « Désinscriptions »), Transactions (lien, inverse de « Désinscriptions » des Transactions).
@@ -118,16 +118,16 @@ Lot 6 : seule l'inscription annulée est stockée (lien unique, sinon aucune).
 | Champ | ⚠️ Ce que le champ contient vraiment |
 |---|---|
 | Date du dernier appel | **Rollup de la « Date de l'email » des Inscriptions = date de la dernière inscription, PAS d'un appel. Ne jamais l'utiliser** : le dernier appel se calcule depuis nos propres appels collectés |
-| Last Aircall call timestamp | horodatage ; censé recopier la propriété HubSpot du même nom (« Date and time of last Aircall call »). **Vide pour les 12 165 clients** (constat du 15/12/2026) alors que la propriété HubSpot est remplie pour 45 447 contacts : le flux HubSpot → Airtable ne la recopie pas. La description HubSpot ne dit pas si elle compte les appels entrants : **à confirmer**. Lu tel quel par C23 |
-| Type de client en 2026 | formule : « Nouveau » si « Date du premier achat » est postérieure au 31/12/2024, sinon « Existant » (formule relevée le 15/12/2026). « Date du premier achat » est un rollup de la « Date de l'email » des Inscriptions ; sa fonction d'agrégation n'est pas exposée par l'API (**à confirmer**). Un client 2025 est donc « Nouveau ». Le 15/12/2026 : 3 960 « Nouveau », 8 205 « Existant » |
-| 2025 - Total inscriptions | rollup : somme des « Frais » des inscriptions liées (lien « Inscriptions »), **filtrée** sur la « Date de l'email » du 01/01/2025 au 31/12/2025, heure de Paris (filtre relevé par l'API de schéma le 11/12/2026). Le lot 5 lit ce filtre à chaque collecte pour dater les inscriptions (C17). Lot 8 : la valeur du rollup n'est plus lue ; son schéma (lien, champ agrégé « Frais », filtre « date ≥ début ET date ≤ fin » sans autre condition) est toujours vérifié à chaque collecte, et la somme est recalculée pour l'année N-1 (recette du lot 8, 21/12/2026 : 5 919 inscriptions datées de 2025 ; liste des clients de 2025 calculée par la base identique au rollup, 3 413 clients, 0 écart de liste ni de montant, total identique au centime ; fonction d'agrégation non exposée par l'API, somme constatée) |
+| Last Aircall call timestamp | horodatage ; censé recopier la propriété HubSpot du même nom (« Date and time of last Aircall call »). **Vide pour tous les clients** (constat du 15/12/2026) alors que la propriété HubSpot est remplie pour des dizaines de milliers de contacts : le flux HubSpot → Airtable ne la recopie pas. La description HubSpot ne dit pas si elle compte les appels entrants : **à confirmer**. Lu tel quel par C23 |
+| Type de client en 2026 | formule : « Nouveau » si « Date du premier achat » est postérieure au 31/12/2024, sinon « Existant » (formule relevée le 15/12/2026). « Date du premier achat » est un rollup de la « Date de l'email » des Inscriptions ; sa fonction d'agrégation n'est pas exposée par l'API (**à confirmer**). Un client 2025 est donc « Nouveau ». Le 15/12/2026 : environ un tiers « Nouveau », deux tiers « Existant » |
+| 2025 - Total inscriptions | rollup : somme des « Frais » des inscriptions liées (lien « Inscriptions »), **filtrée** sur la « Date de l'email » du 01/01/2025 au 31/12/2025, heure de Paris (filtre relevé par l'API de schéma le 11/12/2026). Le lot 5 lit ce filtre à chaque collecte pour dater les inscriptions (C17). Lot 8 : la valeur du rollup n'est plus lue ; son schéma (lien, champ agrégé « Frais », filtre « date ≥ début ET date ≤ fin » sans autre condition) est toujours vérifié à chaque collecte, et la somme est recalculée pour l'année N-1 (recette du lot 8, 21/12/2026 : liste des clients de 2025 calculée par la base identique au rollup, 0 écart de liste ni de montant, total identique au centime ; fonction d'agrégation non exposée par l'API, somme constatée) |
 | Propriétaire du contact | texte ; rapproché d'un commercial actif comme deal_closer (C17) |
 | Inscriptions | lien vers Inscriptions (inverse : « RPPS » des Inscriptions) |
-| Numéro de téléphone | haché à la lecture pour le rapprochement avec les appels (ADR-006), jamais stocké en clair ; lot 6 : haché pour les seuls clients 2025 (C23) ; lot 8 : haché pour **tous** les clients (ADR-006 amendée, C26). Le 21/12/2026, sur 12 186 clients : 1 673 vides, 3 illisibles (non E.164), 10 510 hachés, soit 10 273 numéros distincts ; 184 numéros partagés par plusieurs clients (421 clients concernés, au plus 17 clients par numéro). Le 15/12/2026, sur 3 413 clients 2025 : 202 vides, aucun au format national, tous les autres normalisables en E.164 |
+| Numéro de téléphone | haché à la lecture pour le rapprochement avec les appels (ADR-006), jamais stocké en clair ; lot 6 : haché pour les seuls clients 2025 (C23) ; lot 8 : haché pour **tous** les clients (ADR-006 amendée, C26). Le 21/12/2026 : 14 % de numéros vides, de rares illisibles (non E.164), 86 % hachés ; environ 3 % des clients partagent leur numéro avec un autre. Le 15/12/2026, sur les clients 2025 : 6 % vides, aucun au format national, tous les autres normalisables en E.164 |
 | RPPS | clé de la table |
 
 ### Appels commerciaux — Aircall uniquement
-33 850 enregistrements. Arrive ~30 s après la fin de l'appel. Aucun appel Flunter dedans (vérifié sur
+Arrive ~30 s après la fin de l'appel. Aucun appel Flunter dedans (vérifié sur
 3 numéros).
 
 **Usage dans ce projet** : ce n'est **pas** une source (ADR-001). Elle sert de **référence de recette**
@@ -158,20 +158,20 @@ Filtre fiable par outil : **`hs_object_source_detail_1`** (rempli par l'intégra
 | Aircall | « Aircall : AI-powered calling and SMS, built for HubSpot. » | avril–mai 2026 |
 | Aircall | « Aircall : AI-powered calling and SMS » | depuis mai 2026 |
 | Flunter | « Flunter » | depuis juin 2026 |
-| Saisie manuelle | vide (`hs_object_source_label` = CRM_UI) | 35 en nov., sans durée |
+| Saisie manuelle | vide (`hs_object_source_label` = CRM_UI) | rare, sans durée |
 
-Volumes : nov. 2026 = 6 380 Aircall / 880 Flunter. Juillet 2026 = 5 718 / 3 640.
+Volumes : plusieurs milliers d'appels par mois, Aircall largement majoritaire en novembre 2026.
 
 **Appel Flunter** — les données utiles sont dans le texte `hs_call_body`, à parser :
 - `Campagne:`, `Qualification:`, `Effectué par:`, `De … A …`, `Résumé de l'appel:`
 - Qualification en **deux langues mélangées** : Human/Humain, Voicemail/Messagerie vocale,
   Gate Keeper/Réceptionniste, AI Filter/Filtre IA, IVR (+ quelques vides)
-- `hs_call_disposition` vaut « Connecté » pour 199 appels sur 200 → inutilisable
+- `hs_call_disposition` vaut « Connecté » pour presque tous les appels → inutilisable
 - Le propriétaire HubSpot de l'appel est cohérent avec « Effectué par » sur l'échantillon
 - ~3,5 % d'appels entrants ; `hs_call_direction` et `hs_call_to_number` sont fiables (lot 0) : inutile de parser le texte pour la direction ou le numéro
 - Enregistrement : `hs_call_recording_url` (hébergé chez Flunter), jamais stocké (ADR-006)
 
-Durées Flunter : sur 200 appels (03/12), messageries jusqu'à 41 s ; sur 1 163 appels (lot 0, 08/12),
+Durées Flunter : sur 200 appels (03/12), messageries jusqu'à 41 s ; sur plus de 1 000 appels (lot 0, 08/12),
 messageries **jusqu'à 233 s**. 26 % des appels n'ont pas de ligne « Qualification » et une ligne
 « Résultat » non documentée apparaît (détail dans `docs/reconnaissance.md`).
 
@@ -187,9 +187,9 @@ Leurs identifiants sont relevés au lot 0.
 §3 bis) ; il sert à la reprise **unique** de l'historique Aircall antérieur à la collecte directe
 (D2 : les trois libellés Aircall ci-dessus, sortants, propriétaire rapproché par « hubspot_id ») et
 à la recette Flunter. Constat de la recette : HubSpot ne reçoit de Flunter **que des appels aboutis**
-(statut 7), et pas tous : du 01/11 au 10/12/2026, les 1 282 appels Flunter de HubSpot sont tous
-retrouvés dans l'API, mais 722 aboutis de l'API sont absents de HubSpot (lot 3). `hs_timestamp` est **rendu en ISO 8601 UTC** (« 2026-11-03T08:00:00Z », 1 282
-appels sur 1 282) mais **filtré en millisecondes** ; le code n'accepte que l'ISO UTC strict.
+(statut 7), et pas tous : du 01/11 au 10/12/2026, les appels Flunter de HubSpot sont tous
+retrouvés dans l'API, mais une part importante des aboutis de l'API est absente de HubSpot (lot 3). `hs_timestamp` est **rendu en ISO 8601 UTC** (« 2026-11-03T08:00:00Z », sur tous
+les appels relus) mais **filtré en millisecondes** ; le code n'accepte que l'ISO UTC strict.
 
 ---
 
@@ -214,7 +214,7 @@ endpoint utilisé : `GET /v1/calls`, en-tête `x-api-key`.
 Gardés : `uuid`, numéro appelé (`to`) **haché**, `isIncoming`, `callStatus`, `callOutcome`,
 `callDuration`, `createdAt`, utilisateur (`uuid`, email dans `flunter_utilisateurs`). Jamais
 stockés : `transcript`, `transcriptResume`, `recordingUrl`, `voiceMailMessageUrl`, `contact`, nom
-de campagne (ADR-006). Sur 31 jours (6 265 sortants) : `callDuration` médiane 0 s, 99 % ≤ 174 s,
+de campagne (ADR-006). Sur 31 jours d'appels sortants : `callDuration` médiane 0 s, 99 % ≤ 174 s,
 max 2 383 s.
 
 ### Aircall — API publique
@@ -240,10 +240,10 @@ début de la dernière collecte réussie.
 
 | Mesure | Flunter | Aircall |
 |---|---|---|
-| Appel le plus long | 2 383 s (39,7 min), API Flunter, 6 265 sortants sur 31 jours | 2 174 s (36,2 min), table « Appels commerciaux », 15 756 appels depuis le 10/09/2026 |
+| Appel le plus long | 2 383 s (39,7 min), API Flunter, sortants sur 31 jours | 2 174 s (36,2 min), table « Appels commerciaux », depuis le 10/09/2026 |
 | 99,9 % des appels | ≤ 729 s | ≤ 1 595 s |
-| Délai d'apparition | ≤ 1,9 min après `createdAt` (7 instantanés de l'API toutes les 10 min, de 15:11 à 16:12, heure de Paris : 252 appels suivis, 2 nouveaux seulement — mesure faible, la fenêtre repose sur la durée maximale) | ~30 s après la fin (§2) |
-| Modification après coup | aucune sur les 252 appels suivis pendant une heure | — |
+| Délai d'apparition | ≤ 1,9 min après `createdAt` (7 instantanés de l'API toutes les 10 min, de 15:11 à 16:12, heure de Paris : très peu de nouveaux — mesure faible, la fenêtre repose sur la durée maximale) | ~30 s après la fin (§2) |
+| Modification après coup | aucune sur les appels suivis pendant une heure | — |
 
 Au-delà d'une heure, la reprise de la nuit (7 jours) rattrape tout.
 

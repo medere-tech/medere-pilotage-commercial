@@ -25,7 +25,7 @@ données sensibles.
 - **Domaine** : un email est autorisé seulement s'il est dans `DASHBOARD_EMAILS` **et** se termine par
   `@medere.fr`. Une adresse d'un autre domaine saisie par erreur dans la variable reste refusée.
 - **Personnes** : deux, toutes deux avec le droit de modifier les réglages (amende la feuille de route,
-  qui disait « Laura seule »).
+  qui disait « la directrice commerciale seule »).
 - **Pas d'inscription libre** : création de compte désactivée dans Supabase (« Allow new users to sign
   up ») et dans le code (`shouldCreateUser: false`). Une adresse hors liste ne reçoit aucun lien, et le
   message affiché est le même que pour une adresse autorisée.

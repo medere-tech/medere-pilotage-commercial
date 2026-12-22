@@ -43,7 +43,7 @@ commercial et par jour, joindre appels, transactions et commerciaux, calculer de
   - **aucune sauvegarde automatique** : « Databases on Pro, Team and Enterprise Plans are automatically
     backed up on schedule » (page « Import data into Supabase », `https://supabase.com/docs/guides/database/import-data`).
     Les données collectées se reconstruisent depuis les sources, mais pas l'historique de `collect_runs`
-    ni les réglages saisis dans l'interface : recommandation, passer au plan Pro avant que Laura ne
+    ni les réglages saisis dans l'interface : recommandation, passer au plan Pro avant que la directrice commerciale ne
     saisisse ses premiers réglages (lot 2).
 - `pg_cron` et `pg_net` sont disponibles sur ce projet au plan gratuit (liste des extensions du projet
   relevée le 08/12/2026 : `pg_cron` 1.6.4 et `pg_net` 0.20.4 disponibles, non installés ; la

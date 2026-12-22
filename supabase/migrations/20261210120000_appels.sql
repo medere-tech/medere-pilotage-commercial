@@ -143,7 +143,7 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- Réglage métier : seuil « décroché » (C4). Modifiable par Laura au lot 7 (écran
+-- Réglage métier : seuil « décroché » (C4). Modifiable par la directrice commerciale au lot 7 (écran
 -- de réglage avec l'accès restreint) ; d'ici là, par migration.
 -- ---------------------------------------------------------------------------
 

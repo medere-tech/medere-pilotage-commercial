@@ -1,0 +1,42 @@
+# Aucun nom de commercial dans les documents d'un dépôt public.
+#
+# Workflow séparé de verification.yml, qui ne détient aucun secret et doit le
+# rester. Celui-ci lit UN secret, la liste des noms (NOMS_COMMERCIAUX), dans la
+# seule étape qui compare, sans installer aucune dépendance à côté. Le journal
+# est public : le script donne le fichier et la ligne, jamais le nom.
+#
+# Une PR venue d'un fork ne reçoit aucun secret (règle de GitHub) : le job est
+# ignoré, et la poussée sur main refait le contrôle. Actions épinglées par
+# empreinte de commit, comme dans verification.yml.
+
+name: Noms
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  noms:
+    name: aucun nom de commercial dans les documents
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Chercher les noms
+        env:
+          NOMS_COMMERCIAUX: ${{ secrets.NOMS_COMMERCIAUX }}
+        run: node scripts/controle-noms.ts

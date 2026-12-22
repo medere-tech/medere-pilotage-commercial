@@ -82,7 +82,7 @@ $$;
 
 -- ---------------------------------------------------------------------------
 -- Réglages des alertes (CLAUDE.md, « Où se règle quoi ») : en base, jamais en dur.
--- Heures provisoires (Q22, Laura tranche) au format HHMM, heure de Paris.
+-- Heures provisoires (Q22, la directrice commerciale tranche) au format HHMM, heure de Paris.
 -- ---------------------------------------------------------------------------
 
 insert into public.reglages (cle, valeur, unite, libelle) values
@@ -1024,7 +1024,7 @@ as $$
    limit p_nombre;
 $$;
 
--- Réglages affichés dans la page Alertes (modification par Laura au lot 7).
+-- Réglages affichés dans la page Alertes (modification par la directrice commerciale au lot 7).
 create function public.reglages_alertes()
 returns table (cle text, valeur numeric, unite text, libelle text)
   language sql stable security invoker set search_path = ''

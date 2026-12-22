@@ -1,5 +1,5 @@
 /*
- * Lot 8 ter, partie B : ce qu'un texte lu par Laura ne contient jamais. Une seule liste,
+ * Lot 8 ter, partie B : ce qu'un texte lu par la directrice commerciale ne contient jamais. Une seule liste,
  * partagée par le contrôle du code source, des pages rendues, des messages et de la base.
  */
 export const INTERDITS: [string, RegExp][] = [
