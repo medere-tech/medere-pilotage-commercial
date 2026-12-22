@@ -27,6 +27,9 @@ scripts/diag-*
 scripts/explore-*
 scripts/test-*
 
+# Consignes locales d'outils, hors du dépôt
+AGENTS.md
+
 # Systèmes
 .DS_Store
 Thumbs.db

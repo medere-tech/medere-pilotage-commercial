@@ -6,14 +6,16 @@ import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
 import { TableauHorsEquipe } from '@/app/_composants/tableaux';
 import { jourDemande, type AnomalieCommercial, type Comparaison, type EtatSource, type LecteurTableauDeBord, type LigneMois } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
-import { formaterEuros, formaterJourCourt, formaterJourLong } from '@/lib/format/affichage';
+import { accorder } from '@/lib/format/accords';
+import { formaterEuros, formaterJour, formaterJourCourt } from '@/lib/format/affichage';
 import { decalerJour } from '@/lib/temps/paris';
 
 export const dynamic = 'force-dynamic';
 
 type Vue = Awaited<ReturnType<LecteurTableauDeBord['caMois']>>;
 
-const tiret = '—';
+/** Case sans valeur. */
+const tiret = '-';
 const MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 
 /** Une ligne par personne d'un bloc, puis le total rendu par la base : CA à date, ventes, panier, objectif. */
@@ -111,7 +113,7 @@ export default async function VueMois({ searchParams }: { searchParams: Promise<
           <>
             <h1>CA de {MOIS.format(new Date(`${vue.debut}T12:00:00Z`))}</h1>
             <p className="sous-titre">
-              Du {formaterJourLong(vue.debut)} au {formaterJourLong(vue.fin)}, heure de Paris, à date (aujourd’hui compris).
+              Du {formaterJour(vue.debut)} au {formaterJour(vue.fin)}, heure de Paris, à date (aujourd’hui compris).
             </p>
             <NavigationPeriode
               chemin="/mois"
@@ -137,8 +139,8 @@ export default async function VueMois({ searchParams }: { searchParams: Promise<
                       {formaterEuros(vue.synthese.projection)}
                       <small>
                         {formaterEuros(vue.synthese.caJoursTermines)} sur les jours terminés, puis {formaterEuros(vue.synthese.rythme)} par jour ouvré
-                        (rythme de {vue.synthese.joursOuvresTermines} jour(s) ouvré(s) terminé(s)) sur {vue.synthese.joursOuvresRestants} jour(s) ouvré(s)
-                        restant(s). La journée en cours n’entre pas dans le rythme.
+                        (rythme de {accorder(vue.synthese.joursOuvresTermines, 'jour ouvré terminé', 'jours ouvrés terminés')}) sur{' '}
+                        {accorder(vue.synthese.joursOuvresRestants, 'jour ouvré restant', 'jours ouvrés restants')}. La journée en cours n’entre pas dans le rythme.
                       </small>
                     </>
                   )}
@@ -148,14 +150,14 @@ export default async function VueMois({ searchParams }: { searchParams: Promise<
                 <dt>Jours ouvrés du mois</dt>
                 <dd>
                   {vue.synthese.joursOuvresPeriode}
-                  <small>{vue.synthese.joursOuvresTermines} terminé(s), fériés et week-end exclus</small>
+                  <small>{accorder(vue.synthese.joursOuvresTermines, 'terminé', 'terminés')}, fériés et week-end exclus</small>
                 </dd>
               </div>
             </dl>
             <h2>Par commercial</h2>
             <p className="note">
-              Une vente : une inscription ou un devis au montant strictement positif. Panier moyen : CA net (désinscriptions déduites) ÷ ventes ; « — »
-              sans vente. Objectif mensuel : source à définir (Q7), donc ni % d’atteinte ni reste à faire.
+              Une vente : une inscription ou un devis au montant strictement positif. Panier moyen : CA net (désinscriptions déduites) ÷ ventes ; un
+              tiret signifie « pas de vente ». Objectifs mensuels : pas encore disponibles, donc ni pourcentage d’atteinte ni reste à faire.
             </p>
             <TableauMois id="titre-mois-equipe" titre="Équipe" lignes={vue.lignes} bloc="equipe" libelleTotal="Total équipe" avecObjectif />
             <h2>Hors équipe</h2>
@@ -192,7 +194,7 @@ export default async function VueMois({ searchParams }: { searchParams: Promise<
                   <tbody>
                     {horsOuvres.map((j) => (
                       <tr key={j.jour}>
-                        <th scope="row">{formaterJourCourt(j.jour)}</th>
+                        <th scope="row">{formaterJour(j.jour)}</th>
                         <td>{j.ferie ?? 'Week-end'}</td>
                         <td className="nombre">{formaterEuros(j.caEquipe!)}</td>
                       </tr>

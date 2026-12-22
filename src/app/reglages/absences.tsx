@@ -5,10 +5,11 @@ import { useActionState } from 'react';
 import type { Absence, CommercialAbsence } from '@/lib/absences/depot-absences';
 import type { EtatAbsence } from '@/lib/absences/enregistrer';
 
+import { formaterJour } from '@/lib/format/affichage';
+
 import { ajouterAbsenceAction, modifierAbsenceAction, supprimerAbsenceAction } from './actions-absences';
 
 const INITIAL: EtatAbsence = { statut: 'initial', message: null, erreurs: {}, saisies: {} };
-const francaise = (jour: string) => jour.split('-').reverse().join('/');
 
 function Message({ etat }: { etat: EtatAbsence }) {
   if (!etat.message) return null;
@@ -64,7 +65,7 @@ function Ligne({ absence }: { absence: Absence }) {
   const id = `absence-${absence.id}`;
   return (
     <tr>
-      <th scope="row">{absence.nom ?? absence.commercialRecordId}</th>
+      <th scope="row">{absence.nom ?? 'Commercial inconnu'}</th>
       <td>
         <form action={modifier} className="saisie" key={`${etatModif.statut}-${absence.du}-${absence.au}`}>
           <input type="hidden" name="id" value={absence.id} />
@@ -78,11 +79,11 @@ function Ligne({ absence }: { absence: Absence }) {
         </form>
         <Message etat={etatModif} />
       </td>
-      <td>{francaise(absence.retour)}</td>
+      <td>{formaterJour(absence.retour)}</td>
       <td>
         <form action={supprimer}>
           <input type="hidden" name="id" value={absence.id} />
-          <button type="submit" disabled={supprEnCours} aria-label={`Supprimer l’absence du ${francaise(absence.du)} au ${francaise(absence.au)}`}>
+          <button type="submit" disabled={supprEnCours} aria-label={`Supprimer l’absence du ${formaterJour(absence.du)} au ${formaterJour(absence.au)}`}>
             Supprimer
           </button>
         </form>

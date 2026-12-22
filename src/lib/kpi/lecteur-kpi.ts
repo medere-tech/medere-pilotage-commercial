@@ -1,5 +1,7 @@
 import { jourOuNull, montant, uneDecimale, type AppelRpc } from '../ca/lecteur.ts';
 
+import type { DemandePeriode, Historique } from './periode.ts';
+
 /*
  * Lecture de la vue détaillée (lot 6, lot 8). AUCUN calcul : chaque chiffre vient d'une
  * fonction SQL (taux_desinscription, ca_par_dimension, clients_par_type, jours_sans_vente,
@@ -9,13 +11,20 @@ import { jourOuNull, montant, uneDecimale, type AppelRpc } from '../ca/lecteur.t
 
 type LigneSql = Record<string, unknown>;
 
-export type PeriodeKpi = 'semaine' | 'mois' | '90_jours';
 export type Dimension = 'format' | 'specialite';
 
 type Identite = { bloc: string; ligne: 'commercial' | 'total'; commercialRecordId: string | null; nom: string | null };
 
 export type TauxDesinscription = {
-  periode: { debut: string; fin: string; mure: boolean; mureLe: string } | null;
+  periode: {
+    debut: string;
+    fin: string;
+    mure: boolean;
+    /** Jours de la période déjà commencés, et parmi eux ceux de moins de `delaiJours` (mention « Provisoire », C22). */
+    jours: number;
+    joursRecents: number;
+    delaiJours: number;
+  } | null;
   lignes: (Identite & {
     montantInscrit: string;
     montantDesinscrit: string;
@@ -70,9 +79,6 @@ export type ClientsNonAppeles =
       })[];
     };
 
-/** C26 (lot 8) : semaine ou mois seulement, pas de taux au jour. */
-export type PeriodeConversion = 'semaine' | 'mois';
-
 export type Conversion = {
   periode: { debut: string; fin: string; joursMurs: number; dernierJourMur: string | null };
 } & (
@@ -112,16 +118,23 @@ export function creerLecteurKpi(rpc: AppelRpc) {
       throw new Error(`${fonction} : ${erreur instanceof Error ? erreur.message : String(erreur)}`, { cause: erreur });
     }
   }
-  const periodeArgs = (periode: PeriodeKpi, jour: string | null, aujourdhui: string | null) =>
-    aujourdhui === null ? { p_periode: periode, p_jour: jour } : { p_periode: periode, p_jour: jour, p_aujourdhui: aujourdhui };
+  const periodeArgs = (d: DemandePeriode, aujourdhui: string | null) => ({ p_periode: d.periode, p_jour: d.jour, p_du: d.du, ...(aujourdhui === null ? {} : { p_aujourdhui: aujourdhui }) });
 
   return {
-    async tauxDesinscription(periode: PeriodeKpi, jour: string | null = null, aujourdhui: string | null = null): Promise<TauxDesinscription> {
+    /** Bornes du choix de période (lot 8 ter). */
+    async historique(): Promise<Historique> {
+      const f = 'historique_kpi';
+      const [l] = await appeler(f);
+      if (!l) throw new Error(`${f} : réponse vide`);
+      return { debutVentes: jourOuNull(l.debut_ventes, f), debutAppels: jourOuNull(l.debut_appels, f), dureeMaxJours: entier(l.duree_max_jours) };
+    },
+
+    async tauxDesinscription(demande: DemandePeriode, aujourdhui: string | null = null): Promise<TauxDesinscription> {
       const f = 'taux_desinscription';
-      const lignes = await appeler(f, periodeArgs(periode, jour, aujourdhui));
+      const lignes = await appeler(f, periodeArgs(demande, aujourdhui));
       const p = lignes[0];
       return {
-        periode: p ? { debut: jourOuNull(p.debut, f)!, fin: jourOuNull(p.fin, f)!, mure: p.mure === true, mureLe: jourOuNull(p.mure_le, f)! } : null,
+        periode: p ? { debut: jourOuNull(p.debut, f)!, fin: jourOuNull(p.fin, f)!, mure: p.mure === true, jours: entier(p.jours_periode), joursRecents: entier(p.jours_recents), delaiJours: entier(p.delai_jours) } : null,
         lignes: lignes.map((l) => ({
           ...identite(l),
           montantInscrit: montant(l.montant_inscrit, f),
@@ -134,9 +147,9 @@ export function creerLecteurKpi(rpc: AppelRpc) {
       };
     },
 
-    async caParDimension(dimension: Dimension, periode: PeriodeKpi, jour: string | null = null, aujourdhui: string | null = null): Promise<LigneDimension[]> {
+    async caParDimension(dimension: Dimension, demande: DemandePeriode, aujourdhui: string | null = null): Promise<LigneDimension[]> {
       const f = 'ca_par_dimension';
-      return (await appeler(f, { p_dimension: dimension, ...periodeArgs(periode, jour, aujourdhui) })).map((l) => ({
+      return (await appeler(f, { p_dimension: dimension, ...periodeArgs(demande, aujourdhui) })).map((l) => ({
         ...identite(l),
         valeur: texteOuNull(l.valeur),
         ca: montant(l.ca, f),
@@ -144,9 +157,9 @@ export function creerLecteurKpi(rpc: AppelRpc) {
       }));
     },
 
-    async clientsParType(periode: PeriodeKpi, jour: string | null = null, aujourdhui: string | null = null): Promise<ClientsParType> {
+    async clientsParType(demande: DemandePeriode, aujourdhui: string | null = null): Promise<ClientsParType> {
       const f = 'clients_par_type';
-      const lignes = await appeler(f, periodeArgs(periode, jour, aujourdhui));
+      const lignes = await appeler(f, periodeArgs(demande, aujourdhui));
       if (lignes[0]?.disponible === false) return { disponible: false, motif: String(lignes[0].motif) };
       return {
         disponible: true,
@@ -218,12 +231,12 @@ export function creerLecteurKpi(rpc: AppelRpc) {
       };
     },
 
-    async conversion(periode: PeriodeConversion, jour: string | null = null, maintenant: Date | null = null): Promise<Conversion> {
+    async conversion(demande: DemandePeriode, maintenant: Date | null = null): Promise<Conversion> {
       const f = 'conversion_appels';
-      const args = { p_periode: periode, p_jour: jour, ...(maintenant === null ? {} : { p_maintenant: maintenant.toISOString() }) };
+      const args = { ...periodeArgs(demande, null), ...(maintenant === null ? {} : { p_maintenant: maintenant.toISOString() }) };
       const lignes = await appeler(f, args);
       const p = lignes[0];
-      if (!p) throw new Error(`${f} : réponse vide pour la période ${periode}`);
+      if (!p) throw new Error(`${f} : réponse vide pour la période ${demande.periode}`);
       const bornes = {
         debut: jourOuNull(p.debut, f)!,
         fin: jourOuNull(p.fin, f)!,

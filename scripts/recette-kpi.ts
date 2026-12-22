@@ -10,7 +10,7 @@
  *    Le secret PHONE_HASH_SECRET de .env.local hache les numéros (jamais affiché).
  * 3. Relit Airtable par un chemin indépendant (requêtes brutes, règles réécrites ici,
  *    centimes entiers, arrondis en entiers exacts) et compare au centime :
- *      - taux de désinscription d'octobre et de novembre 2026 (C22) ;
+ *      - taux de désinscription de mars, octobre, novembre et décembre 2026 (jusqu'à hier), par commercial (C22) ;
  *      - CA net par format et par spécialité de novembre 2026 ;
  *      - CA net et clients par « Type de client en 2026 », novembre 2026 ;
  *      - clients 2025 non appelés depuis plus de 60 jours (C23) : le dernier appel est
@@ -161,7 +161,10 @@ console.log(`\nlecture indépendante : ${commerciaux.length} actifs, ${transacti
 const dans = (t: { date: string | null }, [debut, fin]: readonly [string, string]) => t.date !== null && t.date >= debut && t.date <= fin;
 
 // ---------- C22 ----------
-for (const [nomMois, bornes] of Object.entries(MOIS)) {
+// Décembre s'arrête à hier : une vente d'aujourd'hui sans commercial est « en attente » (non relu ici).
+const hier = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+const PERIODES_C22: Record<string, readonly [string, string]> = { mars: ['2026-03-01', '2026-03-31'], ...MOIS, décembre: ['2026-12-01', hier < '2026-12-31' ? hier : '2026-12-31'] };
+for (const [nomMois, bornes] of Object.entries(PERIODES_C22)) {
   console.log(`\nTAUX DE DÉSINSCRIPTION, ventes de ${nomMois} 2026 (clé | Airtable | dashboard | écart)`);
   const a = new Map<string, { ins: number; des: number; nIns: number; nDes: number }>();
   const vide = () => ({ ins: 0, des: 0, nIns: 0, nDes: 0 });
@@ -175,8 +178,8 @@ for (const [nomMois, bornes] of Object.entries(MOIS)) {
   const { rows } = await base.query<{ bloc: string; ligne: string; commercial_record_id: string | null; mi: string; md: string; tm: string | null; ni: number; nd: number; tn: string | null; mure: boolean }>(
     `select bloc, ligne, commercial_record_id, montant_inscrit::text as mi, montant_desinscrit::text as md, taux_montant_pct::text as tm,
             nb_inscriptions as ni, nb_desinscriptions as nd, taux_nombre_pct::text as tn, mure
-       from taux_desinscription('mois', $1::date, $2::date)`,
-    [bornes[0], aujourdhui],
+       from taux_desinscription('personnalisee', $1::date, $2::date, $3::date)`,
+    [bornes[1], aujourdhui, bornes[0]],
   );
   console.log(`période mûre : ${rows[0]?.mure}`);
   for (const r of rows) {

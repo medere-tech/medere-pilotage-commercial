@@ -179,7 +179,7 @@ export async function executerRepriseHubspotAircall(entree: {
     etape = 'lecture des appels';
     const lues = await lireAppelsHubspotAircall({ jeton: entree.jeton, depuis: entree.depuis, avant: bascule, hacher, fetch: entree.fetch, attendre: entree.attendre });
     // C25 : seuls les appels d'un propriétaire rattaché à un commercial actif sont stockés.
-    etape = 'tri des propriétaires rattachés (C25)';
+    etape = 'tri des propriétaires rattachés';
     const proprietaires = [...new Set(lues.map((l) => l.hubspot_owner_id).filter((p): p is string => p !== null))];
     const rattaches = await entree.depot.proprietairesRattachables(proprietaires);
     const lignes = lues.filter((l) => l.hubspot_owner_id !== null && rattaches.has(l.hubspot_owner_id));

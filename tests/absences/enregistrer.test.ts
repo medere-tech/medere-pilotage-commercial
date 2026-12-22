@@ -9,6 +9,10 @@ import { creerBaseMigree, sousRole } from '../aide/base-test';
 import { insererCommerciauxAppels } from '../aide/donnees-appels';
 import { rpcPglite } from '../aide/rpc-pglite';
 
+import { figerDate } from '../aide/horloge';
+
+figerDate();
+
 /*
  * Lot 8 bis (C27) : de l'écran au journal, sur la vraie migration (PGlite), sous le rôle du
  * serveur (service_role) et par le même transport que PostgREST (rpcPglite).
@@ -45,7 +49,7 @@ describe('absences : enregistrement depuis l’écran', () => {
 
   it('chevauchement : refusé par la validation serveur, rien d’écrit', async () => {
     const etat = await ajouterAbsence({ auteur: AUTEUR, saisies: { commercial: A, du: '2026-12-24', au: '2026-12-29' }, depot: depot() });
-    expect(etat).toMatchObject({ statut: 'refuse', erreurs: { du: 'Chevauche l’absence du 21/12/2026 au 24/12/2026 de ce commercial.' } });
+    expect(etat).toMatchObject({ statut: 'refuse', erreurs: { du: 'Chevauche l’absence du lundi 21/12 au jeudi 24/12 de ce commercial.' } });
     expect(await depot().lister()).toHaveLength(1);
   });
 
@@ -59,9 +63,9 @@ describe('absences : enregistrement depuis l’écran', () => {
     expect(journal[1]).toMatchObject({ absenceAvant: { du: '2026-12-21' }, absenceApres: { du: '2026-12-22' } });
   });
 
-  it('identifiant inconnu : refusé avec le message de la base, rien d’écrit', async () => {
+  it('identifiant inconnu : refusé en mots simples, sans détail technique, rien d’écrit', async () => {
     const etat = await supprimerAbsence({ auteur: AUTEUR, saisies: { id: '999999' }, depot: depot() });
     expect(etat.statut).toBe('refuse');
-    expect(etat.message).toMatch(/absence 999999 introuvable/);
+    expect(etat.message).toBe('La base a refusé l’enregistrement, rien n’a été modifié.');
   });
 });

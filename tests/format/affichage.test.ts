@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formaterDate, formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJourCourt, formaterJourEtDate, formaterJourLong, formaterReglage } from '@/lib/format/affichage';
+import { formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJourCourt, formaterReglage } from '@/lib/format/affichage';
 
 // Intl fr-FR sépare les milliers par une espace fine insécable (U+202F) et place
 // une espace insécable (U+00A0) avant le symbole ; on les normalise pour lire le test.
@@ -22,33 +22,13 @@ describe('formaterEuros', () => {
   });
 });
 
-describe('formaterDate', () => {
+describe('formaterJourCourt (axes des courbes)', () => {
   it.each([
-    ['2026-02-01', '01/02/2026'],
-    ['2025-12-10', '10/12/2025'],
-  ])('%s → %s', (jour, attendu) => {
-    expect(formaterDate(jour)).toBe(attendu);
-  });
-});
-
-describe('formaterJourEtDate (C21)', () => {
-  it.each([
-    ['2026-12-11', 'vendredi 11/12'],
-    ['2026-12-31', 'jeudi 31/12'],
-    ['2026-04-03', 'vendredi 03/04'],
-  ])('%s → %s', (jour, attendu) => {
-    expect(formaterJourEtDate(jour)).toBe(attendu);
-  });
-});
-
-describe('formaterJourLong et formaterJourCourt', () => {
-  it.each([
-    ['2026-11-23', 'lundi 23 novembre 2026', 'lun. 23/11'],
-    ['2026-03-29', 'dimanche 29 mars 2026', 'dim. 29/03'],
-    ['2026-10-25', 'dimanche 25 octobre 2026', 'dim. 25/10'],
-    ['2027-01-01', 'vendredi 1 janvier 2027', 'ven. 01/01'],
-  ])('%s', (jour, long, court) => {
-    expect(formaterJourLong(jour)).toBe(long);
+    ['2026-11-23', 'lun. 23/11'],
+    ['2026-03-29', 'dim. 29/03'],
+    ['2026-10-25', 'dim. 25/10'],
+    ['2027-01-01', 'ven. 01/01'],
+  ])('%s', (jour, court) => {
     expect(formaterJourCourt(jour)).toBe(court);
   });
 
@@ -56,7 +36,7 @@ describe('formaterJourLong et formaterJourCourt', () => {
     const avant = process.env.TZ;
     try {
       process.env.TZ = 'Pacific/Honolulu';
-      expect(formaterJourLong('2026-11-23')).toBe('lundi 23 novembre 2026');
+      expect(formaterJourCourt('2026-11-23')).toBe('lun. 23/11');
     } finally {
       process.env.TZ = avant;
     }

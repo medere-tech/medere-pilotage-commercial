@@ -2,18 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import { formaterMessage, ligneAlerte } from '@/lib/alertes/message';
 
+import { figerDate } from '../aide/horloge';
+
+figerDate();
+
 /* Mise en forme seule : chaque chiffre vient des valeurs du journal (données inventées). */
 
 describe('messages Slack', () => {
   it('alerte du mercredi', () => {
     expect(ligneAlerte('equipe_mercredi', { seuil_pct: 50, heure: '20:00', ca_equipe: 6000, objectif: 13000, seuil_montant: 6500 })).toBe(
-      'Équipe sous 50 % de l’objectif ce mercredi à 20:00 : 6\u202f000,00\u00a0€ sur 13\u202f000,00\u00a0€ (seuil 6\u202f500,00\u00a0€).',
+      'Équipe sous 50 % de l’objectif ce mercredi à 20h 00 : 6\u202f000,00\u00a0€ sur 13\u202f000,00\u00a0€ (seuil 6\u202f500,00\u00a0€).',
     );
   });
 
   it('jours sans vente : nom venu de la base, jours en dates françaises', () => {
     expect(ligneAlerte('jours_sans_vente', { nom: 'Commercial A', nb_jours: 3, jours: ['2026-12-03', '2026-12-04', '2026-12-07'], derniere_vente: '2026-12-02' })).toBe(
-      'Commercial A : 3 jours ouvrés sans vente (03/12/2026, 04/12/2026, 07/12/2026) ; dernière vente le 02/12/2026.',
+      'Commercial A : 3 jours ouvrés sans vente (jeudi 03/12, vendredi 04/12, lundi 07/12) ; dernière vente le mercredi 02/12.',
     );
   });
 
@@ -33,14 +37,14 @@ describe('messages Slack', () => {
       },
     });
     expect(texte.split('\n')).toEqual([
-      'Brief du matin — mardi 8 décembre 2026',
+      'Brief du matin : mardi 08/12',
       'CA d’hier (équipe) : 3\u202f000,00\u00a0€',
       'Semaine à date : 3\u202f000,00\u00a0€ sur 13\u202f000,00\u00a0€ ; reste à faire 10\u202f000,00\u00a0€',
-      'Projection de fin de semaine : disponible le 09/12/2026',
-      'Face à la semaine précédente (1 jour(s) ouvré(s) terminé(s)) : 3\u202f000,00\u00a0€ contre 2\u202f500,00\u00a0€',
+      'Projection de fin de semaine : disponible le mercredi 09/12',
+      'Face à la semaine précédente (1 jour ouvré terminé) : 3\u202f000,00\u00a0€ contre 2\u202f500,00\u00a0€',
       'Devis en attente (équipe) : 1 pour 400,00\u00a0€',
       'Alertes du jour :',
-      expect.stringMatching(/^• Devis non signé depuis 8 jours : 20,00\u00a0€, créé le 01\/12\/2026\. https:\/\/airtable\.com\/app\w+\/tbl\w+\/recDEVISFACTICE1$/),
+      expect.stringMatching(/^• Devis non signé depuis 8 jours : 20,00\u00a0€, créé le mardi 01\/12\. https:\/\/airtable\.com\/app\w+\/tbl\w+\/recDEVISFACTICE1$/),
     ]);
   });
 
@@ -121,7 +125,7 @@ describe('messages Slack', () => {
       },
       'https://pilotage-factice.example.test',
     );
-    expect(texte).toContain('Devis passés au-delà de 7 jours depuis le dernier brief : 3 pour 60,75 € — https://pilotage-factice.example.test/devis-clients');
+    expect(texte).toContain('Devis passés au-delà de 7 jours depuis le dernier brief : 3 pour 60,75 €, liste : https://pilotage-factice.example.test/devis-clients');
     expect(texte).not.toMatch(/Devis non signé depuis/);
   });
 
@@ -163,16 +167,16 @@ describe('lot 8 bis : alertes d’appels et absences dans le brief (C18 amendée
   const brief = (valeurs: Record<string, unknown>) =>
     formaterMessage({ id: 9, regle: 'brief_matin', cle: '2026-12-15', commercial_record_id: null, valeurs: { ...BASE, ...valeurs } }).split('\n');
 
-  it('premier appel tardif : heure réelle à la seconde, heure limite et jour évalué', () => {
+  it('premier appel tardif : heure à la minute, heure limite et jour évalué', () => {
     expect(ligneAlerte('premier_appel_tardif', { nom: 'Commercial B', jour: '2026-12-14', heure_premier_appel: '11:00:01', heure_limite: '11:00', nb_appels: 3 })).toBe(
-      'Commercial B : premier appel à 11:00:01 le lundi 14/12 (après 11:00).',
+      'Commercial B : premier appel à 11h 00 le lundi 14/12 (après 11h 00).',
     );
   });
 
   it('activité en baisse : appels du jour, moyenne à une décimale venue de la base, jours retenus et seuil', () => {
     expect(
       ligneAlerte('activite_en_baisse', { nom: 'Commercial A', jour: '2026-12-14', nb_appels: 7, moyenne_appels: 11.4, jours_retenus: 5, seuil_pct: 30 }),
-    ).toBe('Commercial A : 7 appel(s) passé(s) le lundi 14/12 contre 11,4 en moyenne sur 5 jour(s) retenu(s) des 28 jours précédents (seuil : baisse de 30 %).');
+    ).toBe('Commercial A : 7 appels passés le lundi 14/12 contre 11,4 en moyenne sur 5 jours retenus des 28 jours précédents (seuil : baisse de 30 %).');
   });
 
   it('brief : en congé avec le jour de retour, sans appel ce jour-là, puis les alertes du jour', () => {
@@ -190,7 +194,7 @@ describe('lot 8 bis : alertes d’appels et absences dans le brief (C18 amendée
       'En congé : Commercial A, retour le lundi 21/12',
       'Sans appel ce jour-là : Commercial B, Commercial D',
       'Alertes du jour :',
-      '• Commercial E : premier appel à 11:20:00 le lundi 14/12 (après 11:00).',
+      '• Commercial E : premier appel à 11h 20 le lundi 14/12 (après 11h 00).',
     ]);
   });
 
@@ -216,7 +220,7 @@ describe('lot 8 bis : alertes d’appels et absences dans le brief (C18 amendée
     expect(lignes.slice(6, 9)).toEqual([
       'Activité du lundi 14/12 :',
       'En congé : Commercial A, retour le lundi 21/12',
-      'Alertes d’appels non évaluées : collecte Flunter en retard (dernière réussite : 15/12/2026 06:10 ; seuil : 2 h)',
+      'Alertes d’appels non évaluées : collecte Flunter en retard (dernière réussite : mardi 15/12 à 6h 10 ; seuil : 2 h)',
     ]);
   });
 

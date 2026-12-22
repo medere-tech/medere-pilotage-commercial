@@ -219,13 +219,13 @@ describe('nouveaux et existants (« Type de client en 2026 »), par les liens Ai
   it('liens non vérifiés dans le schéma : KPI en attente avec le motif, jamais calculé sur des liens devinés', async () => {
     await regleLiensClients(base, 'en_attente', 'lien « Transactions › Inscriptions » absent du schéma');
     const lignes = await parType('2026-11-15', '2026-12-15');
-    expect(lignes).toEqual([expect.objectContaining({ disponible: false, motif: 'lien « Transactions › Inscriptions » absent du schéma' })]);
+    expect(lignes).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('lien entre les ventes et les clients') })]);
   });
 
   it('règle C17 en attente (clients et inscriptions non collectés) : KPI en attente aussi', async () => {
     await reglerRegleReinscription(base, 'en_attente', 'filtre du rollup illisible');
     const lignes = await parType('2026-11-15', '2026-12-15');
-    expect(lignes).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('filtre du rollup illisible') })]);
+    expect(lignes).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('liste des clients') })]);
   });
 });
 
@@ -430,7 +430,7 @@ describe('C23 : clients de N-1 non appelés depuis plus de N jours', () => {
 
   it('règle C17 en attente : KPI en attente avec le motif', async () => {
     await reglerRegleReinscription(base, 'en_attente', 'lien inscription ↔ désinscription absent');
-    expect(await nonAppeles()).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('lien inscription') })]);
+    expect(await nonAppeles()).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('liste des clients') })]);
   });
 });
 

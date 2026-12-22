@@ -1,5 +1,6 @@
 import type { VariablesAbsentes } from '../env/serveur.ts';
 
+import { accorder } from '../format/accords.ts';
 import type { DepotAlertes } from './depot-alertes.ts';
 import { formaterMessage } from './message.ts';
 import type { EnvoiSlack } from './slack.ts';
@@ -72,7 +73,7 @@ export async function executerAlertes(entree: {
       }
     }
     etape = 'clôture';
-    const bilan = nbEchecs > 0 ? `${nbEchecs} envoi(s) en échec, retenté(s) à l’exécution suivante` : null;
+    const bilan = nbEchecs > 0 ? `${accorder(nbEchecs, 'envoi en échec, retenté', 'envois en échec, retentés')} à l’exécution suivante` : null;
     await depot.terminer(executionId, 'succes', bilan, nbEnvoyees, maintenant());
     return {
       statut: 'succes',

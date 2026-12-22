@@ -6,16 +6,16 @@ import { afficherValeurReglage } from '@/lib/reglages/affichage';
 import type { LigneJournalReglage } from '@/lib/reglages/depot-reglages';
 import { creerDepotReglagesSupabase } from '@/lib/reglages/depot-reglages-supabase';
 import type { Reglage } from '@/lib/reglages/validation';
-import { formaterDateHeureParis } from '@/lib/temps/paris';
+import { formaterInstant, formaterJour } from '@/lib/format/affichage';
 
 import { Absences } from './absences';
 import { FormulaireReglages } from './formulaire';
 
 export const dynamic = 'force-dynamic';
 
-/** Absence du journal : « du JJ/MM/AAAA au JJ/MM/AAAA » ; tiret quand il n'y a rien (ajout, suppression). */
+/** Absence du journal : « du lundi 21/12 au mardi 22/12 » ; « aucune » quand il n'y a rien (ajout, suppression). */
 function periode(a: LigneJournalReglage['absenceAvant']): string {
-  return a ? `du ${a.du.split('-').reverse().join('/')} au ${a.au.split('-').reverse().join('/')}` : '—';
+  return a ? `du ${formaterJour(a.du)} au ${formaterJour(a.au)}` : 'aucune';
 }
 const avant = (l: LigneJournalReglage) => (l.objet === 'absence' ? periode(l.absenceAvant) : afficherValeurReglage(l.ancienneValeur ?? '', l.unite));
 const apres = (l: LigneJournalReglage) => (l.objet === 'absence' ? periode(l.absenceApres) : afficherValeurReglage(l.nouvelleValeur ?? '', l.unite));
@@ -51,7 +51,7 @@ export default async function Reglages() {
         <h1>Réglages</h1>
         <p className="sous-titre">
           Modifiables par les personnes autorisées. Chaque modification est journalisée ci-dessous. Heures de Paris. Les objectifs mensuels n’ont pas de
-          formulaire : leur source attend la réponse de Laura (Q7).
+          formulaire : leur source n’est pas encore choisie.
         </p>
         {reglages === null ? (
           <div className="alerte" role="alert">
@@ -96,8 +96,8 @@ export default async function Reglages() {
               <tbody>
                 {journal.map((l) => (
                   <tr key={l.id}>
-                    <td>{formaterDateHeureParis(new Date(l.modifieLe))}</td>
-                    <td>{l.auteur}</td>
+                    <td>{formaterInstant(new Date(l.modifieLe))}</td>
+                    <td>{l.auteur.startsWith('SQL :') ? 'mise à jour technique' : l.auteur}</td>
                     <td>{l.libelle}</td>
                     <td className="nombre">{avant(l)}</td>
                     <td className="nombre">{apres(l)}</td>

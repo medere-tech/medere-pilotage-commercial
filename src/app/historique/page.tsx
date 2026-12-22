@@ -4,7 +4,8 @@ import { EtatSources } from '@/app/_composants/etat';
 import { EnTete } from '@/app/_composants/navigation';
 import type { EtatSource, SemaineHistorique } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
-import { formaterDate, formaterJourLong } from '@/lib/format/affichage';
+import { accorder } from '@/lib/format/accords';
+import { formaterJour } from '@/lib/format/affichage';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,20 +55,19 @@ export default async function Historique() {
           <>
             <p className="sous-titre">
               CA net par semaine (lundi au dimanche, heure de Paris, week-end compris), sur les 52 dernières semaines
-              {reference.length > 0 && ` (du ${formaterJourLong(reference[0]!.lundi)} à la semaine en cours, partielle)`}, face à la même semaine ISO de
+              {reference.length > 0 && ` (du ${formaterJour(reference[0]!.lundi)} à la semaine en cours, partielle)`}, face à la même semaine de
               l’année précédente. Décembre et janvier sont gonflés par l’ouverture des budgets DPC : N-1 y est plus parlant que M-1.
             </p>
             {absentesN1.length > 0 && (
               <p className="alerte" role="note">
-                N-1 non disponible pour {absentesN1.length} semaine{absentesN1.length > 1 ? 's' : ''} sur {reference.length} :{' '}
-                {couverture ? `Transactions incomplète avant le ${formaterDate(couverture)}` : 'début de couverture des données inconnu'} (ou semaine 53
+                N-1 non disponible pour {accorder(absentesN1.length, 'semaine', 'semaines')} sur {reference.length} :{' '}
+                {couverture ? `les ventes ne sont complètes que depuis le ${formaterJour(couverture)}` : 'début de couverture des données inconnu'} (ou semaine 53
                 absente l’année précédente). Ces semaines n’ont pas de point N-1.
               </p>
             )}
             {absentes.length > 0 && (
               <p className="alerte" role="note">
-                {absentes.length} semaine{absentes.length > 1 ? 's' : ''} de la période ne {absentes.length > 1 ? 'sont' : 'est'} pas couverte
-                {absentes.length > 1 ? 's' : ''} : {couverture ? `Transactions incomplète avant le ${formaterDate(couverture)}` : 'aucune donnée'}, pas de point.
+                {accorder(absentes.length, 'semaine de la période n’est pas couverte', 'semaines de la période ne sont pas couvertes')} : {couverture ? `les ventes ne sont complètes que depuis le ${formaterJour(couverture)}` : 'aucune donnée'}, pas de point.
               </p>
             )}
             {ordre.map((k) => {
@@ -80,11 +80,11 @@ export default async function Historique() {
                   key={k}
                   id={`courbe-${k.replace(/[^a-zA-Z0-9]/g, '-')}`}
                   titre={titre}
-                  description="CA hebdomadaire sur 12 mois glissants (trait plein) et même semaine ISO de l’année précédente (tirets)."
+                  description="CA hebdomadaire sur 12 mois glissants (trait plein) et même semaine de l’année précédente (tirets)."
                   abscisses={s.map((x) => ({ cle: x.lundi, libelle: `S${x.semaineIso} ${x.anneeIso}${x.enCours ? ' (en cours)' : ''}` }))}
                   series={[
                     { nom: '12 mois glissants', valeurs: s.map((x) => x.ca) },
-                    { nom: 'N-1, même semaine ISO', valeurs: s.map((x) => x.caN1) },
+                    { nom: 'N-1, même semaine', valeurs: s.map((x) => x.caN1) },
                   ]}
                 />
               );

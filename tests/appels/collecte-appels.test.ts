@@ -161,7 +161,7 @@ describe('collecte Flunter', () => {
     const resultat = await flunter(api, '2026-12-10T21:00:00Z'); // 22:00 à Paris, incrémentale : la fenêtre relue couvre le matin
     expect(resultat).toMatchObject({ statut: 'succes' });
     const avertissement = (await executions()).at(-1)!.avertissement!;
-    expect(avertissement).toContain('flunter : la source rend 19 appels sur la fenêtre relue, la base en connaît déjà 40 (baisse brutale de volume)');
+    expect(avertissement).toContain('nombre d\'appels anormalement bas : 19 sur la période relue, contre 40 déjà connus');
     expect(await compte('flunter_calls')).toBe(40);
   });
 
@@ -196,7 +196,7 @@ describe('collecte Aircall', () => {
   it('sans clé (Q12) : « non configurée », en nommant les deux variables, aucune requête', async () => {
     const api = new AircallFactice();
     const resultat = await aircall(api, MATIN, { PHONE_HASH_SECRET: SECRET });
-    const message = 'collecte aircall : non configurée, variables d’environnement AIRCALL_API_ID et AIRCALL_API_TOKEN absentes (Q12)';
+    const message = 'collecte aircall : non configurée, variables d’environnement AIRCALL_API_ID et AIRCALL_API_TOKEN absentes';
     expect(resultat).toMatchObject({ statut: 'non_configuree', message });
     expect((await executions())[0]).toMatchObject({ source: 'aircall', status: 'non_configuree', error_message: message });
     expect(api.requetes).toEqual([]);

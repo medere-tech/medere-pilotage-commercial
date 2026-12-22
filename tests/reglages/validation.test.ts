@@ -106,14 +106,14 @@ describe('validation côté serveur', () => {
   });
 
   it('fenêtre du brief : la fin doit être après le début (égalité refusée)', () => {
-    expect(erreurs({ heure_fin_brief_matin: '09:00' }).heure_fin_brief_matin).toBe('La fin de la fenêtre du brief doit être après son heure de début (09:00).');
+    expect(erreurs({ heure_fin_brief_matin: '09:00' }).heure_fin_brief_matin).toBe('La fin de la fenêtre du brief doit être après son heure de début (9h 00).');
     expect(erreurs({ heure_brief_matin: '13:00', heure_fin_brief_matin: '15:00' })).toEqual({});
   });
 
   it('réglage d’unité inconnue ou champ absent : refus (fail-closed)', () => {
     const avecInconnu = [...REGLAGES, r('nouveau', '1.00', 'unité inconnue')];
     const v = validerSaisies(avecInconnu, { ...saisiesDepart(), nouveau: '1' });
-    expect(v).toMatchObject({ ok: false, erreurs: { nouveau: 'Unité « unité inconnue » inconnue de l’écran : réglage non modifiable ici.' } });
+    expect(v).toMatchObject({ ok: false, erreurs: { nouveau: 'Ce réglage n’est pas modifiable ici.' } });
     // Non envoyé (affiché en lecture seule) : il ne bloque pas les autres réglages et n'est pas modifié.
     const sansLui = validerSaisies(avecInconnu, saisiesDepart());
     expect(sansLui.ok).toBe(true);

@@ -1,3 +1,4 @@
+import { accorder } from '../../format/accords.ts';
 import { AIRTABLE } from '../../airtable/ids.ts';
 import { lireEnregistrements } from '../../airtable/lecture.ts';
 import { creerHacheurNumeros } from '../../appels/hachage.ts';
@@ -60,15 +61,16 @@ function compter<T extends string>(valeurs: T[]): Map<T, number> {
 
 type Anomalie = AnomalieCommercial | AnomalieTransaction | AnomalieInscription;
 
-const LIBELLES_ANOMALIES: Record<Anomalie, string> = {
-  perimetre_vide: 'commercial(aux) actif(s) au périmètre vide (CA en non attribué)',
-  perimetre_inconnu: 'commercial(aux) actif(s) au périmètre inconnu (CA en non attribué)',
-  date_ca_absente: 'transaction(s) sans date CA (hors de tout jour)',
-  montant_absent: 'transaction(s) sans montant (comptée(s) pour zéro)',
-  deal_closer_illisible: 'transaction(s) au deal_closer en erreur (non attribuée(s))',
-  format_inconnu: 'transaction(s) au format inconnu du code (comptée(s) en « inconnu »)',
-  inscription_sans_client: 'inscription(s) sans client lié',
-  inscription_plusieurs_clients: 'inscription(s) liée(s) à plusieurs clients (rattachée(s) à aucun)',
+/** Texte de l'écran, singulier puis pluriel. */
+const LIBELLES_ANOMALIES: Record<Anomalie, [string, string]> = {
+  perimetre_vide: ['commercial actif sans périmètre (CA en non attribué)', 'commerciaux actifs sans périmètre (CA en non attribué)'],
+  perimetre_inconnu: ['commercial actif au périmètre inconnu (CA en non attribué)', 'commerciaux actifs au périmètre inconnu (CA en non attribué)'],
+  date_ca_absente: ['vente sans date de comptabilisation (comptée dans aucun jour)', 'ventes sans date de comptabilisation (comptées dans aucun jour)'],
+  montant_absent: ['vente sans montant (comptée pour zéro)', 'ventes sans montant (comptées pour zéro)'],
+  deal_closer_illisible: ['vente au commercial illisible (non attribuée)', 'ventes au commercial illisible (non attribuées)'],
+  format_inconnu: ['vente au format inconnu (comptée en « inconnu »)', 'ventes au format inconnu (comptées en « inconnu »)'],
+  inscription_sans_client: ['inscription sans client lié', 'inscriptions sans client lié'],
+  inscription_plusieurs_clients: ['inscription liée à plusieurs clients (rattachée à aucun)', 'inscriptions liées à plusieurs clients (rattachées à aucun)'],
 };
 
 /**
@@ -250,15 +252,15 @@ export async function executerCollecteAirtable(entree: {
         else await depot.rapprocher(table, ids);
       }
     } else {
-      avertissementsRegle.push(`règle C17 en attente : ${regle.motif}`);
+      avertissementsRegle.push('la liste des clients et de leurs inscriptions n’a pas pu être vérifiée dans Airtable, elle n’est pas mise à jour');
     }
-    etape = 'enregistrement de la règle C17';
+    etape = 'enregistrement de la règle de réinscription';
     await depot.enregistrerRegleReinscription(regle, maintenant);
-    etape = 'enregistrement des liens transaction → client';
+    etape = 'enregistrement des liens entre transactions et clients';
     await depot.enregistrerRegleLiensClients(regleLiens, maintenant);
-    if (regleLiens.etat !== 'ok') avertissementsRegle.push(`liens transaction → client en attente : ${regleLiens.motif}`);
+    if (regleLiens.etat !== 'ok') avertissementsRegle.push('le lien entre les ventes et les clients n’a pas pu être vérifié dans Airtable');
     if (regle.etat === 'ok' && !hacherNumero) {
-      avertissementsRegle.push('PHONE_HASH_SECRET absent : numéros des clients non hachés, clients non appelés sans rapprochement d’appels');
+      avertissementsRegle.push('les numéros des clients ne sont pas exploitables : pas de rapprochement avec les appels');
     }
 
     const anomalies = compter<Anomalie>([
@@ -266,7 +268,7 @@ export async function executerCollecteAirtable(entree: {
       ...transactions.flatMap((t) => t.anomalies),
       ...inscriptions.flatMap((i) => (i.anomalie ? [i.anomalie] : [])),
     ]);
-    const morceaux = [...avertissementsRegle, ...[...anomalies].map(([anomalie, n]) => `${n} ${LIBELLES_ANOMALIES[anomalie]}`)];
+    const morceaux = [...avertissementsRegle, ...[...anomalies].map(([anomalie, n]) => accorder(n, ...LIBELLES_ANOMALIES[anomalie]))];
     const avertissement = morceaux.length === 0 ? null : morceaux.join(' ; ');
     const lignes = commerciaux.length + devis.length + transactions.length + clients.length + inscriptions.length + desinscriptions.length;
 

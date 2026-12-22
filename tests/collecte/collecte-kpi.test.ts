@@ -142,7 +142,7 @@ describe('collecte Airtable du lot 6', () => {
       { record_id: 'recTX00000000003', format: null, specialite: null, inscription_record_id: null, desinscription_record_id: null },
       { record_id: 'recTX00000000004', format: 'inconnu', specialite: null, inscription_record_id: null, desinscription_record_id: null },
     ]);
-    expect(resultat.avertissement).toContain('1 transaction(s) au format inconnu du code');
+    expect(resultat.avertissement).toContain('1 vente au format inconnu');
   });
 
   it('clients : tous lus, numéro haché pour TOUS les clients (lot 8, ADR-006 amendée), jamais en clair ; numéro national : non haché', async () => {
@@ -201,7 +201,7 @@ describe('collecte Airtable du lot 6', () => {
     expect(champs.has(T.champs.desinscriptions.id)).toBe(false);
     const { rows: tx } = await base.query<{ n: number }>('select count(*)::int as n from airtable_transactions where inscription_record_id is not null or desinscription_record_id is not null');
     expect(tx[0]!.n).toBe(0);
-    expect(resultat.avertissement).toContain('liens transaction → client en attente');
+    expect(resultat.avertissement).toContain('lien entre les ventes et les clients n’a pas pu être vérifié');
   });
 
   it('secret de hachage absent : aucun numéro stocké, avertissement explicite, le reste collecté', async () => {
@@ -210,7 +210,7 @@ describe('collecte Airtable du lot 6', () => {
       'select count(*) filter (where telephone_hache is not null)::int as n, count(*)::int as c from airtable_clients',
     );
     expect(rows[0]).toEqual({ n: 0, c: 3 });
-    expect(resultat.avertissement).toContain('PHONE_HASH_SECRET absent : numéros des clients non hachés');
+    expect(resultat.avertissement).toContain('les numéros des clients ne sont pas exploitables');
   });
 
   it('relancée : aucun doublon (upsert par identifiant)', async () => {

@@ -8,6 +8,10 @@ import { appelFlunter, devisFactice, insererCommerciauxAppels, utilisateurFlunte
 import { insererCommerciaux, insererTransactions, tx, viderDonneesCa } from '../aide/donnees-ca';
 import { rpcPglite } from '../aide/rpc-pglite';
 
+import { figerDate } from '../aide/horloge';
+
+figerDate();
+
 /*
  * Le lecteur des écrans appelle les fonctions SQL et met leurs lignes en forme,
  * sans rien calculer. Transport : PGlite sérialisé comme PostgREST.
@@ -100,14 +104,14 @@ describe('lecteur du tableau de bord', () => {
         values ('aircall', 'non_configuree', '2026-12-07T23:30:00Z', '2026-12-07T23:30:01Z', 'collecte aircall : non configurée (Q12)');`);
     const etat = await lecteur().etatCollectes();
     expect(etat.map((e) => [e.source, e.libelle, e.derniereReussite, e.enRetard, e.nonConfiguree, e.avertissement])).toEqual([
-      ['airtable', 'Airtable', '08/12/2026 00:31', true, false, null],
+      ['airtable', 'Airtable', 'mardi 08/12 à 0h 31', true, false, null],
       ['aircall', 'Aircall', null, true, true, null],
-      ['flunter', 'Flunter', '08/12/2026 00:31', true, false, 'flunter : 1 utilisateur sans correspondance'],
+      ['flunter', 'Flunter', 'mardi 08/12 à 0h 31', true, false, 'flunter : 1 utilisateur sans correspondance'],
     ]);
   });
 
   it('anomalies : actif au périmètre vide, avec un libellé lisible', async () => {
-    expect(await lecteur().anomalies()).toEqual([{ nom: 'Sans Perimetre V', motif: 'Périmètre dashboard vide ou inconnu' }]);
+    expect(await lecteur().anomalies()).toEqual([{ nom: 'Sans Perimetre V', motif: 'périmètre dans le dashboard vide ou inconnu' }]);
   });
 
   it('propage une erreur de la base avec le nom de la fonction', async () => {
@@ -136,8 +140,8 @@ describe('lecteur de l’activité téléphonique (lot 3)', () => {
       ligne: 'commercial',
       commercialRecordId: 'recCOMMERCIALA01',
       nom: 'Commercial A',
-      heurePremierAppel: '09:00',
-      heureDernierAppel: '09:10',
+      heurePremierAppel: '9h 00',
+      heureDernierAppel: '9h 10',
       nbAppels: 2,
       dureeTotaleSecondes: 55,
       nbDecroches: 1,
@@ -251,7 +255,7 @@ describe('lecteur des comparaisons, de la vue mois, de l’historique et des moy
       nom: 'Commercial A',
       appelsParJour: '0.2',
       dureeParJourSecondes: 9,
-      heureMoyennePremierAppel: '09:30',
+      heureMoyennePremierAppel: '9h 30',
       joursAvecAppel: 1,
       appelsHorsJoursOuvres: 0,
       dureeHorsJoursOuvresSecondes: 0,

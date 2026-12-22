@@ -124,7 +124,7 @@ describe('collecte Airtable : première exécution (reprise complète)', () => {
 
   it('signale l’actif sans périmètre dans l’avertissement du journal (fail-closed visible)', async () => {
     await collecter(source(), '2026-12-09T10:00:00Z');
-    expect((await executions())[0]?.avertissement).toBe('1 commercial(aux) actif(s) au périmètre vide (CA en non attribué)');
+    expect((await executions())[0]?.avertissement).toBe('1 commercial actif sans périmètre (CA en non attribué)');
   });
 
   it('écrit le montant au centime près, sans erreur de flottant', async () => {

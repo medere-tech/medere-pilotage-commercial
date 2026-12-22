@@ -47,6 +47,9 @@ beforeEach(async () => {
   await utilisateurAircall(base, '501', 'commercial.a.adresse-factice');
   await reglerRegleReinscription(base, 'ok');
   await regleLiensClients(base, 'ok');
+  // Lot 8 ter : la conversion exige les deux sources d'appels complètes dès le début de la période.
+  await appelAircall(base, { utilisateur: '501', debut: '2026-06-01T09:00:00Z', conversation: 60, numero: 'h-debut' });
+  await appelFlunter(base, { utilisateur: 'fl-a', debut: '2026-06-01T09:00:00Z', duree: 60, numero: 'h-debut' });
 });
 
 type Ligne = Record<string, unknown>;
@@ -236,23 +239,24 @@ describe('C26 : fail-closed et périodes', () => {
   it('liens transaction → client non vérifiés : non disponible, motif rendu', async () => {
     await regleLiensClients(base, 'en_attente', 'lien « Transactions › Inscriptions » absent du schéma');
     expect(await conversion('semaine', '2026-12-07', APRES)).toEqual([
-      expect.objectContaining({ disponible: false, motif: expect.stringContaining('Transactions › Inscriptions') }),
+      expect.objectContaining({ disponible: false, motif: expect.stringContaining('lien entre les ventes et les clients') }),
     ]);
   });
 
   it('règle C17 en attente (clients et inscriptions non collectés) : non disponible', async () => {
     await reglerRegleReinscription(base, 'en_attente', 'filtre du rollup illisible');
-    expect(await conversion('semaine', '2026-12-07', APRES)).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('filtre du rollup') })]);
+    expect(await conversion('semaine', '2026-12-07', APRES)).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('liste des clients') })]);
   });
 
   it('aucun numéro de client haché en base (PHONE_HASH_SECRET absent de la collecte) : non disponible, jamais « 0 % »', async () => {
     await joint('fl-a', '2026-12-07T09:00:00Z', 'h-1');
     await client(base, { id: 'recCLIENTCV0001', telephone: null });
-    expect(await conversion('semaine', '2026-12-07', APRES)).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('haché') })]);
+    expect(await conversion('semaine', '2026-12-07', APRES)).toEqual([expect.objectContaining({ disponible: false, motif: expect.stringContaining('aucun numéro de client utilisable') })]);
   });
 
-  it('semaine et mois seulement (pas de taux au jour ni sur 90 jours)', async () => {
-    await expect(conversion('90_jours', '2026-12-07', APRES)).rejects.toThrow(/période/);
+  it('90 jours acceptés depuis le lot 8 ter ; toujours pas de période « jour »', async () => {
+    await client(base, { id: 'recCLIENTCV0001', telephone: 'h-1' });
+    expect((await conversion('90_jours', '2026-12-07', APRES))[0]).toMatchObject({ disponible: true, debut: '2026-09-09', fin: '2026-12-07' });
     await expect(conversion('jour', '2026-12-07', APRES)).rejects.toThrow(/période/);
   });
 });

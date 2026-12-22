@@ -1,0 +1,195 @@
+import type { PGlite } from '@electric-sql/pglite';
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { executerAlertes } from '@/lib/alertes/executer-alertes';
+
+import { creerBaseMigree } from '../aide/base-test';
+import { creerDepotAlertesPglite } from '../aide/depot-alertes-pglite';
+import { appelAircall, appelFlunter, insererCommerciauxAppels, insererUtilisateursAircall, utilisateurFlunter } from '../aide/donnees-appels';
+import { devis, insererDevis, reglerRegleReinscription } from '../aide/donnees-devis-clients';
+import { client, inscription, regleLiensClients, transaction } from '../aide/donnees-kpi';
+import { figerDate } from '../aide/horloge';
+import { rpcPglite } from '../aide/rpc-pglite';
+import { defauts, texteVisible } from '../aide/textes';
+
+/*
+ * Lot 8 ter : les pages telles que Laura les reçoit, rendues depuis la vraie base (PGlite,
+ * migrations du dépôt) après de vrais passages du moteur d'alertes. Slack factice, données
+ * inventées, « maintenant » figé au mardi 22/12/2026 à 11h 00 (Paris).
+ */
+figerDate();
+
+let base: PGlite;
+vi.mock('@/lib/acces/garde', () => ({ exigerAcces: async () => ({ email: 'personne' }) }));
+vi.mock('@/lib/ca/transport-recette', () => ({ transportRecette: () => (f: string, a: Record<string, unknown>) => rpcPglite(base, f, a) }));
+
+const A = 'recCOMMERCIALA01';
+const messages: string[] = [];
+
+async function heure(instant: string, slack = true): Promise<void> {
+  for (const source of ['airtable', 'aircall', 'flunter']) {
+    await base.query(
+      `insert into collect_runs (source, started_at, finished_at, status, row_count, mode)
+       values ($1, $2::timestamptz - interval '6 minutes', $2::timestamptz - interval '5 minutes', 'succes', 1, 'incrementale')`,
+      [source, instant],
+    );
+  }
+  await executerAlertes({ depot: creerDepotAlertesPglite(base), slack: slack ? async (t) => void messages.push(t) : { absentes: ['SLACK_BOT_TOKEN'] }, maintenant: () => new Date(instant) });
+}
+
+beforeAll(async () => {
+  base = await creerBaseMigree();
+  await insererCommerciauxAppels(base);
+  await insererUtilisateursAircall(base);
+  await utilisateurFlunter(base, 'fl-a', 'commercial.a.adresse-factice');
+  await reglerRegleReinscription(base, 'ok');
+  await regleLiensClients(base, 'ok');
+  await appelAircall(base, { utilisateur: '501', debut: '2026-06-20T09:00:00Z', conversation: 60, numero: 'h-0' });
+  await appelFlunter(base, { utilisateur: 'fl-a', debut: '2026-06-19T09:00:00Z', duree: 60, numero: 'h-0' });
+  for (const jour of ['2026-11-02', '2026-11-30', '2026-12-10', '2026-12-21', '2026-12-22']) {
+    await appelFlunter(base, { utilisateur: 'fl-a', debut: `${jour}T10:00:00Z`, duree: 60, numero: `h-${jour}` });
+  }
+  await client(base, { id: 'recCLIENTPR0001', telephone: 'h-2026-11-30', type: 'Nouveau', montantN1: '100.00', proprietaire: 'Commercial A' });
+  await inscription(base, 'recINSPR000001', 'recCLIENTPR0001', '2026-12-01');
+  await transaction(base, { date_ca: '2026-12-01', montant: '500.00', deal_closer: 'Commercial A', inscription: 'recINSPR000001', format: 'e_learning', specialite: 'Spécialité X' });
+  await transaction(base, { date_ca: '2026-02-01', montant: '10.00', deal_closer: 'Commercial A' });
+  await transaction(base, { date_ca: '2026-03-12', montant: '1000.00', deal_closer: 'Commercial A' });
+  await transaction(base, { date_ca: '2026-03-12', montant: '-250.00', deal_closer: 'Commercial A', type: 'desinscription' });
+  await transaction(base, { date_ca: '2026-12-22', montant: '10358.10', deal_closer: 'Commercial A' });
+  await transaction(base, { date_ca: '2026-12-22', montant: '-1085.81', deal_closer: 'Commercial A', type: 'desinscription' });
+  await insererDevis(base, [devis('envoye', '2026-12-14T09:00:00Z', '300.00', A)]);
+  await heure('2026-12-16T19:05:00Z'); // mercredi soir : alerte envoyée seule
+  await heure('2026-12-17T08:10:00Z');
+  await heure('2026-12-22T08:10:00Z'); // mardi : brief et ses alertes
+  await heure('2026-12-22T09:10:00Z');
+});
+afterAll(async () => {
+  await base.close();
+});
+
+type Page = (p: { searchParams: Promise<Record<string, string>> }) => Promise<ReactElement>;
+async function rendre(charger: () => Promise<{ default: unknown }>, parametres: Record<string, string> = {}): Promise<string> {
+  const { default: page } = await charger();
+  return renderToStaticMarkup(await (page as Page)({ searchParams: Promise.resolve(parametres) }));
+}
+const kpi = (parametres: Record<string, string>) => rendre(() => import('@/app/kpi/page'), parametres);
+const alertes = () => rendre(() => import('@/app/alertes/page'));
+
+describe('aucun texte interdit dans ce que Laura reçoit', () => {
+  const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string>][] = [
+    ['jour', () => import('@/app/page'), {}],
+    ['semaine', () => import('@/app/semaine/page'), {}],
+    ['mois', () => import('@/app/mois/page'), {}],
+    ['historique', () => import('@/app/historique/page'), {}],
+    ['devis et clients', () => import('@/app/devis-clients/page'), {}],
+    ['alertes', () => import('@/app/alertes/page'), {}],
+    ['réglages', () => import('@/app/reglages/page'), {}],
+    ['connexion', () => import('@/app/connexion/page'), { motif: 'refuse' }],
+    ['vue détaillée, mois précédent', () => import('@/app/kpi/page'), { periode: 'mois_precedent' }],
+    ['vue détaillée, 90 jours', () => import('@/app/kpi/page'), { periode: '90_jours' }],
+    ['vue détaillée, printemps', () => import('@/app/kpi/page'), { periode: 'personnalisee', du: '2026-03-01', au: '2026-03-31' }],
+    ['vue détaillée, période refusée', () => import('@/app/kpi/page'), { periode: 'personnalisee', du: '2025-01-01', au: '2026-03-31' }],
+  ];
+  it.each(PAGES)('page %s', async (_nom, charger, parametres) => {
+    const texte = texteVisible(await rendre(charger, parametres));
+    expect(texte.length).toBeGreaterThan(100);
+    expect(texte).not.toMatch(/indisponible : la base/i); // la page a vraiment lu ses données
+    expect(texte.split('\n').flatMap((l) => defauts(l))).toEqual([]);
+  });
+
+  it('messages Slack', () => {
+    expect(messages.length).toBeGreaterThanOrEqual(3);
+    // L'adresse d'un lien (devis dans Airtable) n'est pas du texte rédigé.
+    expect(messages.flatMap((m) => m.split('\n')).flatMap((l) => defauts(l.replace(/https:\/\/\S+/g, 'lien')))).toEqual([]);
+  });
+});
+
+describe('partie A : page Alertes', () => {
+  it('un bloc par message reçu, une seule fois chacun, avec la date et l’heure d’envoi', async () => {
+    const html = await alertes();
+    const visible = html.slice(0, html.indexOf('<details>'));
+    expect(messages).toHaveLength(3);
+    expect(visible.match(/<pre class="message">/g)).toHaveLength(3);
+    const texte = texteVisible(html);
+    // Chaque ligne d'alerte d'un brief : dans son bloc, et nulle part ailleurs sur la page.
+    const lignes = messages.flatMap((m) => m.split('\n').filter((l) => l.startsWith('• ')).map((l) => l.slice(2)));
+    expect(lignes.length).toBeGreaterThan(0);
+    for (const l of new Set(lignes)) expect(texte.split(l).length - 1).toBe(lignes.filter((x) => x === l).length);
+    expect(texte).toContain('Brief du mardi 22/12 : envoyé sur Slack à 9h 10');
+    expect(texte).toContain('Alerte du mercredi 16/12 : envoyée sur Slack à 20h 05');
+  });
+
+  it('« Détail des évaluations » : fermé à l’ouverture ; aucune évaluation sans alerte au-dessus', async () => {
+    const html = await alertes();
+    expect(html.match(/<details/g)).toHaveLength(1);
+    expect(html).toContain('<details><summary>Détail des évaluations</summary>');
+    expect(texteVisible(html.slice(0, html.indexOf('<details>')))).not.toMatch(/sans alerte|non déclenchée/i);
+  });
+});
+
+describe('partie C : vue détaillée', () => {
+  /** Blocs de période seulement : de « Taux de désinscription » à « Jours sans vente ». */
+  const blocs = (html: string) => texteVisible(html.slice(html.indexOf('<h2>Taux de désinscription'), html.indexOf('<h2>Jours sans vente')));
+
+  it('cinq périodes et un calendrier du/au, borné, dans l’adresse', async () => {
+    const html = await kpi({});
+    for (const cle of ['semaine', 'semaine_precedente', 'mois', 'mois_precedent', '90_jours']) expect(html).toContain(`href="/kpi?periode=${cle}"`);
+    expect(html).toMatch(/<form(?=[^>]*action="\/kpi")(?=[^>]*method="get")/);
+    expect(html).toMatch(/<input[^>]*type="date"[^>]*min="2026-02-01"[^>]*max="2026-12-22"[^>]*name="du"|<input[^>]*name="du"[^>]*type="date"[^>]*min="2026-02-01"[^>]*max="2026-12-22"/);
+    expect(texteVisible(html)).toContain('366 jours au plus');
+  });
+
+  it('novembre par « Mois précédent » et par dates : mêmes blocs à l’écran', async () => {
+    const parMois = blocs(await kpi({ periode: 'mois_precedent' }));
+    expect(parMois).toMatch(/50,0 %/); // 2 contacts, 1 converti
+    expect(blocs(await kpi({ periode: 'personnalisee', du: '2026-11-01', au: '2026-11-30' }))).toBe(parMois);
+  });
+
+  it('désinscription : taux visible sur toute période, avec la mention « Provisoire » si des ventes ont moins de 120 jours', async () => {
+    const bloc = async (parametres: Record<string, string>) => {
+      const html = await kpi(parametres);
+      return texteVisible(html.slice(html.indexOf('<h2>Taux de désinscription'), html.indexOf('<h2>CA par format')));
+    };
+    const mars = await bloc({ periode: 'personnalisee', du: '2026-03-01', au: '2026-03-31' });
+    expect(mars).toMatch(/25,0 %/);
+    expect(mars).not.toMatch(/provisoire/i);
+    const aout = await bloc({ periode: 'personnalisee', du: '2026-08-01', au: '2026-08-31' });
+    expect(aout).toContain('Provisoire : 7 jours de ventes sur 31 ont moins de 120 jours, des désinscriptions peuvent encore arriver.');
+    expect(await bloc({ periode: 'personnalisee', du: '2026-08-01', au: '2026-08-25' })).toContain('Provisoire : 1 jour de ventes sur 25 a moins de 120 jours');
+    // Décembre : 500,00 € et 10 358,10 € inscrits, 1 085,81 € désinscrits.
+    const decembre = await bloc({ periode: 'mois' });
+    expect(decembre).toContain('Provisoire : toutes les ventes de la période ont moins de 120 jours, des désinscriptions peuvent encore arriver.');
+    expect(decembre).toMatch(/10,0 %/);
+    for (const periode of ['semaine', 'semaine_precedente', 'mois_precedent', '90_jours']) {
+      const texte = await bloc({ periode });
+      expect(texte).toMatch(/Provisoire/);
+      expect(texte).toContain('Taux en montant (pilotage)');
+      expect(texte).toContain('Taux en nombre');
+    }
+  });
+
+  it('appels incomplets sur la période : message clair, jamais « 0 % »', async () => {
+    const mars = blocs(await kpi({ periode: 'personnalisee', du: '2026-03-01', au: '2026-03-31' }));
+    expect(mars).toMatch(/Non disponible : .*complets que depuis le/);
+    expect(mars).not.toMatch(/Contacts joints\n/);
+  });
+
+  it('variable : au mois seulement, sinon message', async () => {
+    expect(blocs(await kpi({ periode: '90_jours' }))).toMatch(/Le variable se calcule par mois/);
+    expect(blocs(await kpi({ periode: 'mois_precedent' }))).not.toMatch(/Le variable se calcule par mois/);
+  });
+
+  it.each([
+    ['début avant l’historique', { du: '2025-01-01', au: '2026-03-31' }],
+    ['fin après aujourd’hui', { du: '2026-12-01', au: '2026-12-23' }],
+    ['début après la fin', { du: '2026-12-10', au: '2026-12-01' }],
+    ['date illisible', { du: '2026-02-30', au: '2026-03-01' }],
+  ])('période refusée (%s) : message, aucun bloc de période', async (_cas, dates) => {
+    const html = await kpi({ periode: 'personnalisee', ...dates });
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('<h2>Taux de désinscription');
+    expect(html).toContain('<h2>Jours sans vente (à ce jour)');
+  });
+});

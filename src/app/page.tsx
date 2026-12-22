@@ -12,7 +12,7 @@ import {
   type LigneDevisJour,
 } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
-import { formaterJourLong } from '@/lib/format/affichage';
+import { formaterJour } from '@/lib/format/affichage';
 import { decalerJour } from '@/lib/temps/paris';
 
 // Lu à chaque requête : jamais de chiffre figé au build.
@@ -57,7 +57,7 @@ export default async function EcranJour({ searchParams }: { searchParams: Promis
           </>
         ) : (
           <>
-            <h1>CA du {formaterJourLong(ecran.jour)}</h1>
+            <h1>CA du {formaterJour(ecran.jour)}</h1>
             <p className="sous-titre">CA net (inscriptions moins désinscriptions) daté par la date de comptabilisation, heure de Paris.</p>
             <NavigationPeriode
               chemin="/"
@@ -80,11 +80,11 @@ export default async function EcranJour({ searchParams }: { searchParams: Promis
           <>
             <p className="sous-titre">
               Appels sortants Aircall et Flunter, heure de Paris, doublons retirés (même commercial, même numéro, même minute). Décroché : plus de{' '}
-              {activite.seuilDecrocheSecondes} secondes de conversation (réglage modifiable au lot 7). Seuls comptent les appels des
-              utilisateurs Aircall et Flunter rattachés à un commercial actif de la table Commerciaux (C25).
+              {activite.seuilDecrocheSecondes} secondes de conversation (modifiable dans la page Réglages). Seuls comptent les appels des
+              utilisateurs Aircall et Flunter rattachés à un commercial actif.
             </p>
             <p className="alerte" role="note">
-              Durée Flunter non confirmée (Q2) : la durée d’un appel Flunter est prise telle que Flunter la donne ; on ne sait pas encore si elle
+              Durée Flunter non confirmée : la durée d’un appel Flunter est prise telle que Flunter la donne ; on ne sait pas encore si elle
               inclut la sonnerie. Décrochés et durées Flunter sont à lire avec cette réserve.
             </p>
             <TableauActivite id="titre-activite-equipe" titre="Équipe (hors « CA seulement »)" lignes={activite.lignes} bloc="equipe" libelleTotal="Total équipe" />
@@ -96,7 +96,7 @@ export default async function EcranJour({ searchParams }: { searchParams: Promis
           <p role="alert">Devis indisponibles : la base n’a pas répondu.</p>
         ) : (
           <>
-            <p className="sous-titre">Devis créés ce jour-là (heure de Paris) et devis signés ce jour-là, table Devis d’Airtable.</p>
+            <p className="sous-titre">Devis créés ce jour-là (heure de Paris) et devis signés ce jour-là, d’après Airtable.</p>
             <TableauDevis id="titre-devis-equipe" titre="Équipe" lignes={devis.lignes} bloc="equipe" libelleTotal="Total équipe" />
             <TableauDevis id="titre-devis-freelances" titre="Freelances" lignes={devis.lignes} bloc="freelances" libelleTotal="Total freelances" />
           </>

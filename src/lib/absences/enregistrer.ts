@@ -16,7 +16,7 @@ function refus(saisies: Record<string, string>, erreurs: Record<string, string>)
   return { statut: 'refuse', message: 'Rien n’a été enregistré : corrigez la saisie signalée.', erreurs, saisies };
 }
 
-/** La base refait chaque contrôle ; un refus de sa part est rendu tel quel, rien n'est modifié. */
+/** La base refait chaque contrôle ; un refus de sa part ne modifie rien, son détail technique va dans les journaux du serveur. */
 async function ecrire(quoi: string, saisies: Record<string, string>, ok: string, action: () => Promise<unknown>): Promise<EtatAbsence> {
   try {
     await action();
@@ -24,7 +24,7 @@ async function ecrire(quoi: string, saisies: Record<string, string>, ok: string,
   } catch (erreur) {
     const texte = erreur instanceof Error ? erreur.message : String(erreur);
     console.error(`absences : ${quoi} refusé par la base : ${texte}`);
-    return { statut: 'refuse', message: `La base a refusé l’enregistrement, rien n’a été modifié (${texte}).`, erreurs: {}, saisies };
+    return { statut: 'refuse', message: 'La base a refusé l’enregistrement, rien n’a été modifié.', erreurs: {}, saisies };
   }
 }
 

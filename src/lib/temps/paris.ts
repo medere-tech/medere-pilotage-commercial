@@ -1,17 +1,9 @@
-const FORMAT_PARIS = new Intl.DateTimeFormat('fr-FR', {
-  timeZone: 'Europe/Paris',
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
+const FORMAT_HEURE_PARIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-/** « JJ/MM/AAAA HH:mm » à l'heure de Paris, quel que soit le fuseau de la machine (règle C5). */
-export function formaterDateHeureParis(instant: Date): string {
-  const parties = Object.fromEntries(FORMAT_PARIS.formatToParts(instant).map((p) => [p.type, p.value]));
-  return `${parties.day}/${parties.month}/${parties.year} ${parties.hour}:${parties.minute}`;
+/** Heure de Paris d'un instant, « HH:MM » (règle C5) ; mise en forme pour l'écran : formaterInstant. */
+export function heureParis(instant: Date): string {
+  const parties = Object.fromEntries(FORMAT_HEURE_PARIS.formatToParts(instant).map((p) => [p.type, p.value]));
+  return `${parties.hour}:${parties.minute}`;
 }
 
 const FORMAT_JOUR_PARIS = new Intl.DateTimeFormat('en-CA', {

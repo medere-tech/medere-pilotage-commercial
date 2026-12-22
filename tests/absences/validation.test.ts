@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { validerAbsence } from '@/lib/absences/validation';
 
+import { figerDate } from '../aide/horloge';
+
+figerDate();
+
 /*
  * Lot 8 bis (C27) : validation serveur d'une absence, identique aux contraintes de la base
  * (absences_dates_check, absences_chevauchement, commercial éligible). Données inventées.
@@ -27,7 +31,7 @@ describe('validerAbsence', () => {
   it('chevauchement pour le même commercial, bornes incluses : refusée', () => {
     expect(validerAbsence({ commercial: 'recCOMMERCIALA01', du: '2026-12-24', au: '2026-12-28' }, ELIGIBLES, EXISTANTES)).toEqual({
       ok: false,
-      erreurs: { du: 'Chevauche l’absence du 21/12/2026 au 24/12/2026 de ce commercial.' },
+      erreurs: { du: 'Chevauche l’absence du lundi 21/12 au jeudi 24/12 de ce commercial.' },
     });
   });
 

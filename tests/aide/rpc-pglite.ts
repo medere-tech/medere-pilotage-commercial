@@ -35,6 +35,8 @@ export const FONCTIONS_ECRANS = [
   'reglages_kpi',
   // Lot 8 (src/lib/kpi/lecteur-kpi.ts)
   'conversion_appels',
+  // Lot 8 ter (src/lib/kpi/lecteur-kpi.ts)
+  'historique_kpi',
   // Lot 7 (src/lib/reglages/depot-reglages.ts)
   'liste_reglages',
   'journal_reglages',

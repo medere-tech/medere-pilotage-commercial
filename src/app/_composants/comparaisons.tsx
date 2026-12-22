@@ -1,5 +1,6 @@
 import type { Comparaison, LigneComparaison, MoyenneActivite } from '@/lib/ca/lecteur';
-import { formaterDate, formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJourCourt, formaterJourLong } from '@/lib/format/affichage';
+import { accorder } from '@/lib/format/accords';
+import { formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJour } from '@/lib/format/affichage';
 
 /*
  * Comparaisons à périmètre égal (règle C15) et moyennes d'activité (lot 4). Aucun
@@ -8,11 +9,12 @@ import { formaterDate, formaterDecimale, formaterDuree, formaterEcartEuros, form
  * mettre en forme.
  */
 
-const tiret = '—';
+/** Case sans valeur. */
+const tiret = '-';
 
 const LIBELLES: Record<Comparaison['reference'], { titre: string; n1: boolean }> = {
   semaine_precedente: { titre: 'Face à la semaine précédente', n1: false },
-  semaine_n1: { titre: 'Face à la même semaine ISO de l’année précédente (N-1)', n1: true },
+  semaine_n1: { titre: 'Face à la même semaine de l’année précédente (N-1)', n1: true },
   mois_precedent: { titre: 'Face au mois précédent (M-1)', n1: false },
   mois_n1: { titre: 'Face au même mois de l’année précédente (N-1)', n1: true },
 };
@@ -24,25 +26,24 @@ function Explication({ c }: { c: Comparaison }) {
     return <p className="note">Aucun jour ouvré terminé dans la période : pas encore de comparaison (la journée en cours n’est pas comptée).</p>;
   }
   if (c.motif === 'semaine_absente_n1') {
-    return <p className="alerte">N-1 non disponible : cette semaine ISO n’existe pas l’année précédente (semaine 53).</p>;
+    return <p className="alerte">N-1 non disponible : cette semaine n’existe pas l’année précédente (semaine 53).</p>;
   }
   if (c.motif === 'reference_non_couverte') {
     return (
       <p className="alerte">
         {n1 ? 'N-1 non disponible' : 'Référence non disponible'} :{' '}
-        {c.couverture ? `Transactions incomplète avant le ${formaterDate(c.couverture)}` : 'début de couverture des données inconnu'}, et la période de
-        référence commence {c.refDebut ? `le ${formaterJourLong(c.refDebut)}` : 'avant'}. Jamais de comparaison sur une référence incomplète.
+        {c.couverture ? `les ventes ne sont complètes que depuis le ${formaterJour(c.couverture)}` : 'début de couverture des données inconnu'}, et la période de
+        référence commence {c.refDebut ? `le ${formaterJour(c.refDebut)}` : 'avant'}. Jamais de comparaison sur une référence incomplète.
       </p>
     );
   }
   return (
     <p className="note">
-      {c.k} jour{c.k > 1 ? 's' : ''} ouvré{c.k > 1 ? 's' : ''} terminé{c.k > 1 ? 's' : ''} (du {formaterJourCourt(c.debut)} au{' '}
-      {c.dernierJour ? formaterJourCourt(c.dernierJour) : tiret}) face aux {c.kReference} premier{c.kReference > 1 ? 's' : ''} jour
-      {c.kReference > 1 ? 's' : ''} ouvré{c.kReference > 1 ? 's' : ''} de la référence (du {c.refDebut ? formaterJourCourt(c.refDebut) : tiret} au{' '}
-      {c.refDernierJour ? formaterJourCourt(c.refDernierJour) : tiret}). Week-end, fériés et journée en cours exclus des deux côtés.
+      {accorder(c.k, 'jour ouvré terminé', 'jours ouvrés terminés')} (du {formaterJour(c.debut)} au {c.dernierJour ? formaterJour(c.dernierJour) : tiret}) face{' '}
+      {c.kReference > 1 ? `aux ${c.kReference} premiers jours ouvrés` : 'au premier jour ouvré'} de la référence (du{' '}
+      {c.refDebut ? formaterJour(c.refDebut) : tiret} au {c.refDernierJour ? formaterJour(c.refDernierJour) : tiret}). Week-end, fériés et journée en cours exclus des deux côtés.
       {c.kReference < c.k && (
-        <strong> La référence n’a que {c.kReference} jours ouvrés : elle est comparée en entier.</strong>
+        <strong> La référence n’a que {accorder(c.kReference, 'jour ouvré', 'jours ouvrés')} : elle est comparée en entier.</strong>
       )}
     </p>
   );
@@ -150,7 +151,7 @@ export function TableauMoyennes(props: { id: string; titre: string; lignes: Moye
                 {l.joursAbsence > 0 && (
                   <small className="note">
                     {' '}
-                    (absent {l.joursAbsence} jour{l.joursAbsence > 1 ? 's' : ''}, exclu{l.joursAbsence > 1 ? 's' : ''} des moyennes)
+                    (absent {accorder(l.joursAbsence, 'jour, exclu', 'jours, exclus')} des moyennes)
                   </small>
                 )}
               </th>
@@ -158,7 +159,7 @@ export function TableauMoyennes(props: { id: string; titre: string; lignes: Moye
               <td className="nombre">{l.dureeParJourSecondes === null ? tiret : formaterDuree(l.dureeParJourSecondes)}</td>
               <td className="nombre">
                 {l.heureMoyennePremierAppel ?? tiret}
-                <small className="note"> ({l.joursAvecAppel} jour{l.joursAvecAppel > 1 ? 's' : ''})</small>
+                <small className="note"> ({accorder(l.joursAvecAppel, 'jour', 'jours')})</small>
               </td>
               <td className="nombre">{l.appelsHorsJoursOuvres}</td>
               <td className="nombre">{formaterDuree(l.dureeHorsJoursOuvresSecondes)}</td>
@@ -175,7 +176,7 @@ export function TableauMoyennes(props: { id: string; titre: string; lignes: Moye
  * juste pour une semaine ou un mois à venir comme pour un lundi férié.
  */
 export function SansProjection({ disponibleLe }: { disponibleLe: string | null }) {
-  return disponibleLe === null ? <>Aucun jour ouvré dans la période : pas de projection</> : <>Projection disponible à partir du {formaterJourLong(disponibleLe)}</>;
+  return disponibleLe === null ? <>Aucun jour ouvré dans la période : pas de projection</> : <>Projection disponible à partir du {formaterJour(disponibleLe)}</>;
 }
 
 /** Réserves sur les données d'appels, tant que Q2 et la clé Aircall (Q12) sont ouvertes. */
@@ -184,11 +185,11 @@ export function ReservesAppels({ aircallNonConfiguree }: { aircallNonConfiguree:
     <>
       {aircallNonConfiguree && (
         <p className="alerte" role="note">
-          Aircall non configurée (clé API absente, Q12) : les appels Aircall récents manquent, les moyennes sont donc incomplètes.
+          Aircall n’est pas encore branché : les appels Aircall récents manquent, les moyennes sont donc incomplètes.
         </p>
       )}
       <p className="alerte" role="note">
-        Durée Flunter non confirmée (Q2) : la durée d’un appel Flunter est prise telle que Flunter la donne ; on ne sait pas encore si elle inclut la
+        Durée Flunter non confirmée : la durée d’un appel Flunter est prise telle que Flunter la donne ; on ne sait pas encore si elle inclut la
         sonnerie.
       </p>
     </>

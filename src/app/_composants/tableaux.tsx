@@ -84,7 +84,7 @@ export function TableauHorsEquipe(props: { id: string; lignes: LigneCa[]; libell
   const rangees: { bloc: LigneCa['bloc']; libelle: string; detail: string }[] = [
     { bloc: 'non_attribue', libelle: 'Non attribué', detail: 'Direct DPC, nom inconnu, ancien commercial, hors dashboard, périmètre manquant' },
     ...(avecEnAttente
-      ? [{ bloc: 'en_attente' as const, libelle: 'En attente d’attribution', detail: 'deal_closer encore vide aujourd’hui ; rattaché par la reprise de nuit' }]
+      ? [{ bloc: 'en_attente' as const, libelle: 'En attente d’attribution', detail: 'commercial pas encore renseigné aujourd’hui ; rattaché la nuit suivante' }]
       : []),
   ];
   const total = ligne('total');
@@ -128,7 +128,7 @@ export function TableauHorsEquipe(props: { id: string; lignes: LigneCa[]; libell
         {total && (
           <tfoot>
             <tr>
-              <th scope="row">Toutes les ventes de la période (somme Airtable)</th>
+              <th scope="row">Toutes les ventes de la période (total d’Airtable)</th>
               <td className="nombre">{formaterEuros(total.ca)}</td>
               {avecWeekEnd && <td className="nombre">{formaterEuros(total.caWeekEnd)}</td>}
               <td className="nombre">{total.nbTransactions}</td>

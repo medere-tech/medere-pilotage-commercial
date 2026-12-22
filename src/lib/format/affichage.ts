@@ -2,6 +2,7 @@
  * Mise en forme pour l'écran, en français. Aucun calcul d'indicateur : les
  * montants arrivent exacts de la base, en texte à deux décimales.
  */
+import { heureParis, jourParis } from '../temps/paris.ts';
 
 const EUROS = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -19,26 +20,32 @@ function midiUtc(jour: string): Date {
   return new Date(`${jour}T12:00:00Z`);
 }
 
-const JOUR_LONG = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit' });
+const JOUR = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: '2-digit', month: '2-digit' });
 
-const JOUR_ET_DATE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: '2-digit', month: '2-digit' });
-
-const DATE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
-
-/** « 2026-02-01 » → « 01/02/2026 ». */
-export function formaterDate(jour: string): string {
-  return DATE.format(midiUtc(jour));
+/** Année en cours à Paris : les dates de cette année s'affichent sans année. */
+export function anneeCourante(): string {
+  return jourParis(new Date()).slice(0, 4);
 }
 
-/** « 2026-11-23 » → « lundi 23 novembre 2026 ». */
-export function formaterJourLong(jour: string): string {
-  return JOUR_LONG.format(midiUtc(jour));
+/** « 2026-12-21 » → « lundi 21/12 » ; l'année est écrite quand ce n'est pas l'année en cours (« lundi 22/12/2025 »). */
+export function formaterJour(jour: string, annee: string = anneeCourante()): string {
+  const texte = JOUR.format(midiUtc(jour));
+  return jour.slice(0, 4) === annee ? texte : `${texte}/${jour.slice(0, 4)}`;
 }
 
-/** « 2026-12-11 » → « vendredi 11/12 » (C21, libellé du brief du matin). */
-export function formaterJourEtDate(jour: string): string {
-  return JOUR_ET_DATE.format(midiUtc(jour));
+const HEURE = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/;
+
+/** « 11:41 » ou « 11:41:05 » → « 11h 41 » (jamais de secondes). */
+export function formaterHeure(heure: string): string {
+  const m = HEURE.exec(heure);
+  if (!m) throw new Error(`formaterHeure : heure « ${heure} » illisible`);
+  return `${Number(m[1])}h ${m[2]}`;
+}
+
+/** Instant → « mardi 22/12 à 9h 10 », heure de Paris (règle C5), quel que soit le fuseau de la machine. */
+export function formaterInstant(instant: Date, annee: string = anneeCourante()): string {
+  return `${formaterJour(jourParis(instant), annee)} à ${formaterHeure(heureParis(instant))}`;
 }
 
 /** « 2026-11-23 » → « lun. 23/11 ». */
