@@ -226,7 +226,7 @@ describe('autres états', () => {
     expect(rangee(html, 'Commercial A')).toMatch(/1\s234,50\s€/);
     const texte = texteVisible(html);
     expect(texte).toContain('Liste non lue');
-    expect(texte).toContain('Constat du jour non lu');
+    expect(texte).toContain('Constat non lu');
     expect(texte.match(/Chiffre non lu/g)).toHaveLength(2);
     expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/écran aujourd’hui, activité : activite_jour : panne simulée/));
   });

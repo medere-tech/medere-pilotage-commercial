@@ -30,7 +30,7 @@ export function Icone({ nom, taille = 20, trait = 1.6 }: { nom: NomIcone; taille
 }
 
 /** Étiquette d'état : une icône et un mot, jamais la couleur seule. */
-export function Etiquette({ ton, icone, children }: { ton: 'succes' | 'alerte' | 'erreur' | 'neutre'; icone: NomIcone; children: string }) {
+export function Etiquette({ ton, icone, children }: { ton: 'succes' | 'alerte' | 'erreur' | 'neutre' | 'marque'; icone: NomIcone; children: string }) {
   return (
     <span className={`etiquette etiquette-${ton}`}>
       <Icone nom={icone} taille={12} trait={3} />

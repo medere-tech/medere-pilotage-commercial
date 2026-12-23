@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { noteSaisonnalite, phraseHistorique, phrasePeriode, raisonN1, type DisponibiliteN1 } from '@/lib/constats/phrases-periodes';
 
-import { creerBaseMigree } from '../aide/base-test';
+import { appliquerMigration, creerBaseMigree } from '../aide/base-test';
 import { appelAircall, insererCommerciauxAppels, insererUtilisateursAircall, viderAppels } from '../aide/donnees-appels';
 import { insererTransactions, tx } from '../aide/donnees-ca';
 
@@ -34,7 +34,7 @@ beforeEach(async () => {
   await insererUtilisateursAircall(base);
   await base.exec(`update reglages set valeur = case cle when 'objectif_equipe_hebdo' then 1000 when 'retard_collecte_heures' then 2 when 'debut_couverture_n1' then 20260201
     when 'heure_debut_journee' then 700 when 'heure_brief_matin' then 900 when 'heure_fin_brief_matin' then 1200 when 'seuil_mi_mois_pct' then 50 when 'seuil_statut_retard_pct' then 75
-    when 'seuil_ecart_net_pct' then 20 when 'seuil_jour_decroche_pct' then 70 else valeur end`);
+    when 'seuil_ecart_net_pct' then 20 when 'heure_limite_premier_appel' then 1100 when 'seuil_jour_decroche_pct' then 70 else valeur end`);
 });
 
 type Ligne = Record<string, unknown>;
@@ -254,14 +254,31 @@ describe('avancement par personne (C35, C37)', () => {
     expect((await de('semaine', A, '2026-12-21', '2026-12-21')).projection).toBeNull(); // premier jour ouvré
   });
 
-  it('statut : atteint, dans le rythme, un peu en retard, décroche ; bornes incluses', async () => {
-    await objectifs('2026-12-01', 2200); // 400 par personne pour la semaine ; repère du mardi : 50 %, soit 200
+  it('statut : jours ouvrés terminés seulement ; atteint, dans le rythme, un peu en retard, décroche ; bornes incluses', async () => {
+    await objectifs('2026-12-01', 2200); // 400 par personne pour la semaine ; mardi, un jour terminé sur 4 : repère 25 %, soit 100
     await vente('2026-12-21', '400.00', 'Commercial A');
-    await vente('2026-12-21', '200.00', 'Commercial B');
-    await vente('2026-12-21', '150.00', 'Commercial C');
+    await vente('2026-12-21', '100.00', 'Commercial B');
+    await vente('2026-12-21', '75.00', 'Commercial C');
     expect([(await de('semaine', A)).statut, (await de('semaine', B)).statut, (await de('semaine', C)).statut]).toEqual(['atteint', 'dans_le_rythme', 'un_peu_en_retard']);
     await vente('2026-12-22', '-0.01', 'Commercial C', 'desinscription');
-    expect(await de('semaine', C)).toMatchObject({ statut: 'decroche', objectif: 400, reste_a_faire: 250.01, repere_pct: 50 });
+    expect(await de('semaine', C)).toMatchObject({ statut: 'decroche', objectif: 400, reste_a_faire: 325.01, repere_pct: 25 });
+  });
+
+  it('le matin, sans vente du jour, une personne à l’heure hier soir reste « Dans le rythme » ; le lendemain, la journée terminée compte', async () => {
+    await objectifs('2026-12-01', 2200);
+    await vente('2026-12-21', '100.00');
+    expect(await de('semaine', A)).toMatchObject({ statut: 'dans_le_rythme', repere_pct: 25 });
+    expect(await de('semaine', A, '2026-12-23', '2026-12-23')).toMatchObject({ statut: 'decroche', repere_pct: 50 });
+    // Mois : mardi 22/12, 15 jours terminés sur 22 ; journée en cours hors du repère.
+    expect((await de('mois', A)).repere_pct).toBe(68.2);
+  });
+
+  it('l’équipe garde son repère : journée en cours comprise, comme sur KPI du jour', async () => {
+    await objectifs('2026-12-01', 2200);
+    await vente('2026-12-21', '300.00');
+    const equipe = (await lignes('semaine')).find((l) => l.bloc === 'equipe' && l.ligne === 'total')!;
+    expect(equipe).toMatchObject({ repere_pct: 50, statut: 'decroche' }); // 300 sur 1000, 60 % du repère
+    expect(equipe.repere_pct).toBe((await une(`avancement_equipe('semaine', $1::date, $1::date)`, MARDI)).repere_pct);
   });
 
   it('aucun jugement avant un premier jour ouvré terminé ; période finie : atteint ou non atteint', async () => {
@@ -273,13 +290,16 @@ describe('avancement par personne (C35, C37)', () => {
     expect((await de('semaine', B, '2026-12-14')).statut).toBe('atteint');
   });
 
-  it('congé : aucun statut si la personne n’a travaillé aucun jour écoulé ; retour affiché', async () => {
+  it('congé : aucun statut si la personne n’a travaillé aucun jour terminé ; retour affiché', async () => {
     await objectifs('2026-12-01', 2200);
-    await absence(A, '2026-12-21', '2026-12-24');
-    await absence(B, '2026-12-22', '2026-12-22');
-    expect(await de('semaine', A)).toMatchObject({ statut: null, objectif: 400, jours_absence: 2, conge_jusquau: '2026-12-24', retour: '2026-12-28' });
-    expect(await de('semaine', B)).toMatchObject({ statut: 'decroche', jours_absence: 1, conge_jusquau: '2026-12-22', retour: '2026-12-23' });
+    await absence(A, '2026-12-21', '2026-12-21'); // seul jour terminé : absente, revenue aujourd'hui
+    await absence(B, '2026-12-22', '2026-12-24'); // présente hier, en congé aujourd'hui
+    await absence(C, '2026-12-21', '2026-12-24');
+    expect(await de('semaine', A)).toMatchObject({ statut: null, objectif: 400, jours_absence: 1, conge_jusquau: null, retour: null });
+    expect(await de('semaine', B)).toMatchObject({ statut: 'decroche', jours_absence: 1, conge_jusquau: '2026-12-24', retour: '2026-12-28' });
+    expect(await de('semaine', C)).toMatchObject({ statut: null, jours_absence: 2 });
     expect((await de('mois', A)).statut).toBe('decroche');
+    expect((await de('semaine', C, '2026-12-22', '2026-12-28')).statut).toBeNull(); // semaine finie, absente tout du long
   });
 
   it('ordre de l’écran, freelances et non attribué à part, sans objectif ; période inconnue refusée', async () => {
@@ -306,11 +326,29 @@ describe('rythme d’appels : moyenne de l’équipe et « à surveiller » (C38
     const [a, b, m] = [l.find((x) => x.commercial_record_id === A)!, l.find((x) => x.commercial_record_id === B)!, l.find((x) => x.ligne === 'moyenne')!];
     expect(m).toMatchObject({ appels_par_jour: 10, duree_par_jour_secondes: 600, premier_appel: '09:30' });
     expect(b).toMatchObject({ appels_a_surveiller: true, duree_a_surveiller: true }); // 8 = 10 − 20 %
-    // Premier appel compté depuis 7 h : moyenne 150 min, seuil 180 min, soit 10 h 00 pile.
-    expect(b.premier_appel_a_surveiller).toBe(true);
-    expect(a).toMatchObject({ appels_a_surveiller: false, duree_a_surveiller: false, premier_appel_a_surveiller: false });
+    expect(a).toMatchObject({ appels_a_surveiller: false, duree_a_surveiller: false });
     await base.exec(`update reglages set valeur = 20.01 where cle = 'seuil_ecart_net_pct'`);
-    expect((await rythme()).find((x) => x.commercial_record_id === B)).toMatchObject({ appels_a_surveiller: false, premier_appel_a_surveiller: false });
+    expect((await rythme()).find((x) => x.commercial_record_id === B)).toMatchObject({ appels_a_surveiller: false });
+  });
+
+  it('premier appel à surveiller : heure moyenne strictement après l’heure limite de l’alerte, à la seconde, sans regarder l’équipe', async () => {
+    await appels('501', '2026-12-21T10:00:00Z', 1); // A : 11 h 00 pile
+    await appels('502', '2026-12-21T10:00:01Z', 1); // B : 11 h 00 min 01 s
+    await appels('504', '2026-12-21T12:00:00Z', 1); // freelance : jamais jugée
+    const vus = async (jour = MARDI) => Object.fromEntries((await rythme(jour)).filter((x) => x.ligne === 'commercial').map((x) => [x.nom, x.premier_appel_a_surveiller]));
+    expect(await vus()).toEqual({ 'Commercial A': false, 'Commercial B': true, 'Freelance F': null });
+    // 20 % plus tard que l'équipe mais avant 11 h : rien à signaler (l'ancienne lecture l'aurait signalé).
+    await viderAppels(base);
+    await insererCommerciauxAppels(base);
+    await insererUtilisateursAircall(base);
+    await appels('501', '2026-12-21T06:00:00Z', 1); // 7 h 00
+    await appels('502', '2026-12-21T09:30:00Z', 1); // 10 h 30
+    expect(await vus()).toMatchObject({ 'Commercial A': false, 'Commercial B': false });
+    await base.exec(`update reglages set valeur = 1029 where cle = 'heure_limite_premier_appel'`);
+    expect(await vus()).toMatchObject({ 'Commercial A': false, 'Commercial B': true });
+    // C'est bien la moyenne de la semaine : lundi 10 h 30, mardi 9 h 00, donc 9 h 45.
+    await appels('502', '2026-12-22T08:00:00Z', 1);
+    expect(await vus('2026-12-23')).toMatchObject({ 'Commercial B': false });
   });
 
   it('absent toute la période : hors de la moyenne, sans mention ; freelance jamais comparé', async () => {
@@ -518,5 +556,34 @@ describe('alerte de mi-mois (C42)', () => {
     await base.exec(`update reglages set valeur = 45 where cle = 'seuil_mi_mois_pct'`);
     await brief('2026-12-16T08:10:00Z');
     expect((await alertes())[0]!.declenchee).toBe(false);
+  });
+});
+
+describe('migration de la tranche 9.2b : applicable sur la base actuelle', () => {
+  const MIGRATION = '20261223170000_statut_premier_appel.sql';
+  it('données, réglages modifiés, colonnes et droits conservés ; seuls trois libellés changent', async () => {
+    const avant = await creerBaseMigree({ avant: MIGRATION });
+    try {
+      await avant.exec(`insert into airtable_commerciaux (record_id, hubspot_name, statut, perimetre) values ('recX', 'Commercial X', 'actif', 'equipe')`);
+      await avant.query(`select enregistrer_objectif($1, 'recX', '2026-12-01', 2200)`, [AUTEUR]);
+      await avant.exec(`update reglages set valeur = 1030 where cle = 'heure_limite_premier_appel'`);
+      const etat = async () => {
+        const q = async (sql: string) => (await avant.query<Ligne>(sql)).rows;
+        return {
+          objectifs: await q('select * from objectifs_mensuels'),
+          valeurs: await q('select cle, valeur, unite, modifie_le from reglages order by cle'),
+          journal: await q('select * from reglages_journal order by id'),
+          signatures: await q(`select p.proname, pg_get_function_result(p.oid) as r, p.proacl::text as droits from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by p.oid::regprocedure::text`),
+        };
+      };
+      const libelles = async () => Object.fromEntries((await avant.query<{ cle: string; libelle: string }>('select cle, libelle from reglages')).rows.map((r) => [r.cle, r.libelle]));
+      const [e, l] = [await etat(), await libelles()];
+      await appliquerMigration(avant, MIGRATION);
+      expect(await etat()).toEqual(e);
+      const l2 = await libelles();
+      expect(Object.keys(l).filter((c) => l[c] !== l2[c]).sort()).toEqual(['heure_limite_premier_appel', 'seuil_ecart_net_pct', 'seuil_statut_retard_pct']);
+    } finally {
+      await avant.close();
+    }
   });
 });

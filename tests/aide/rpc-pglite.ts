@@ -66,6 +66,19 @@ export const FONCTIONS_ECRANS = [
   'supprimer_journee_speciale',
   'devis_archives',
   'devis_archives_liste',
+  // Lot 9.2b (src/lib/periodes/lecteur.ts, src/lib/objectifs/depot-objectifs.ts)
+  'constat_periode',
+  'constat_historique',
+  'avancement_par_personne',
+  'ca_semaine_par_jour',
+  'courbe_mois',
+  'rythme_appels_semaine',
+  'historique_statistiques',
+  'disponibilite_n1',
+  'liste_objectifs',
+  'objectif_equipe_mois',
+  'enregistrer_objectif',
+  'supprimer_objectif',
 ] as const;
 
 const NOM_PARAMETRE = /^p_[a-z_]+$/;

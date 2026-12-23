@@ -220,7 +220,7 @@ describe('lot 9.1b : devis archivés et journées spéciales', () => {
     expect(html).toMatch(/<input(?=[^>]*id="journee-libelle")(?=[^>]*required)/);
     expect(html).toContain('value="Rencontres factices"');
     expect(html).toContain('Supprimer la journée spéciale du jeudi 17/12');
-    expect(texteVisible(html)).toContain('Réglage, absence ou journée spéciale');
+    expect(texteVisible(html)).toContain('Réglage, absence, journée spéciale ou objectif');
   });
 });
 

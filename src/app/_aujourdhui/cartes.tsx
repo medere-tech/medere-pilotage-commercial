@@ -1,69 +1,23 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 
-import { Icone } from '@/app/_composants/icones';
+import { Chiffre, Ecart, Jauge, projection } from '@/app/_composants/chiffres';
 import type { Avancement } from '@/lib/aujourdhui/lecteur';
 import type { LignePersonne } from '@/lib/aujourdhui/journee';
 import type { Comparaison, LigneCa } from '@/lib/ca/lecteur';
 import { accorder } from '@/lib/format/accords';
-import { formaterDecimale, formaterEcartPct, formaterEuros, formaterJour } from '@/lib/format/affichage';
+import { formaterDecimale, formaterEuros, formaterJour } from '@/lib/format/affichage';
 
 import { Calcul } from './calcul';
 
 /* Cartes de synthèse. Affichage seul : la largeur d'une jauge est le pourcentage rendu par la base. */
 
 const MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long' });
-const MOIS_ANNEE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 
 /** « CA de décembre », « CA d’avril ». */
 export function titreMois(debut: string): string {
   const mois = MOIS.format(new Date(`${debut}T12:00:00Z`));
   return `CA ${/^[ao]/.test(mois) ? 'd’' : 'de '}${mois}`;
 }
-
-function Jauge({ a, fine = false }: { a: Avancement; fine?: boolean }) {
-  if (a.atteintPct === null) return null;
-  const repere = a.reperePct === null ? '' : `, repère de ce soir : ${formaterDecimale(a.reperePct)} %`;
-  return (
-    <div className={fine ? 'jauge jauge-fine' : 'jauge'} role="img" aria-label={`${formaterDecimale(a.atteintPct)} % de l’objectif atteint${repere}`}>
-      <span className="jauge-plein" style={{ width: `${Math.min(100, Math.max(0, Number(a.atteintPct)))}%` }} />
-      {a.reperePct !== null && <span className="jauge-repere" style={{ left: `${Number(a.reperePct)}%` }} />}
-    </div>
-  );
-}
-
-/** Écart avec une période passée, ou la raison de son absence : jamais un pourcentage sur une référence incomplète. */
-function Ecart({ comparaison: c }: { comparaison: Comparaison | null }) {
-  if (c === null) return <b className="attente">non lu</b>;
-  const pct = c.lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'total')?.ecartPct ?? null;
-  if (pct !== null) {
-    const n = Number(pct);
-    return (
-      <b className={n > 0 ? 'hausse' : n < 0 ? 'baisse' : undefined}>
-        {n !== 0 && <Icone nom={n > 0 ? 'hausse' : 'baisse'} taille={12} trait={2.6} />}
-        {formaterEcartPct(pct)}
-      </b>
-    );
-  }
-  if (c.motif === 'reference_non_couverte' && c.couverture !== null) {
-    const [annee, reste] = [Number(c.couverture.slice(0, 4)), c.couverture.slice(4)];
-    return <b className="attente">Disponible à partir de {MOIS_ANNEE.format(new Date(`${annee + 1}${reste}T12:00:00Z`))}</b>;
-  }
-  if (c.motif === 'aucun_jour_ecoule') return <b className="attente">Après le premier jour ouvré terminé</b>;
-  return <b className="attente">Pas de période comparable</b>;
-}
-
-function Chiffre({ nom, children }: { nom: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt>{nom}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
-
-const projection = (a: Avancement) =>
-  a.projection !== null ? formaterEuros(a.projection) : <span className="attente">{a.projectionDisponibleLe ? `À partir du ${formaterJour(a.projectionDisponibleLe)}` : 'Pas encore disponible'}</span>;
 
 export function CarteSemaine({ a, precedente, anDernier }: { a: Avancement; precedente: Comparaison | null; anDernier: Comparaison | null }) {
   const feries = a.feries.map((f) => `${formaterJour(f.jour)} férié`).join(', ');
@@ -185,8 +139,8 @@ export function CarteMois({ a }: { a: Avancement }) {
   );
 }
 
-/** Le reste du CA du jour, pour que le total se retrouve dans Airtable. */
-export function HorsEquipe({ lignes }: { lignes: readonly LigneCa[] }) {
+/** Le reste du CA de la période, pour que le total se retrouve dans Airtable. */
+export function HorsEquipe({ lignes, total }: { lignes: readonly Pick<LigneCa, 'bloc' | 'ligne' | 'ca'>[]; total: string }) {
   const ca = (bloc: LigneCa['bloc']) => {
     const l = lignes.find((x) => x.bloc === bloc && x.ligne === 'total');
     return l ? formaterEuros(l.ca) : 'non lu';
@@ -211,7 +165,7 @@ export function HorsEquipe({ lignes }: { lignes: readonly LigneCa[] }) {
         </div>
         <div>
           <dt>
-            <b>Total du jour</b>
+            <b>{total}</b>
           </dt>
           <dd>{ca('total')}</dd>
         </div>

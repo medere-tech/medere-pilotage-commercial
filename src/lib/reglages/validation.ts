@@ -66,7 +66,7 @@ const DATE_SAISIE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 type Resultat = { ok: true; valeur: number } | { ok: false; erreur: string };
 
-function nombre(saisie: string): Resultat {
+export function lireNombre(saisie: string): Resultat {
   const t = saisie.replace(/[\s  ]/g, '').replace(',', '.');
   if (!NOMBRE.test(t) || Number(t) >= 1e10) return { ok: false, erreur: 'Nombre positif ou nul, deux décimales au plus.' };
   return { ok: true, valeur: Number(t) };
@@ -85,7 +85,7 @@ function valider(unite: string, saisie: string): Resultat {
     return reelle ? { ok: true, valeur: a * 10000 + mo * 100 + j } : { ok: false, erreur: 'Date réelle attendue (jour, mois, année).' };
   }
   if (champDuReglage({ unite }) === null) return { ok: false, erreur: 'Ce réglage n’est pas modifiable ici.' };
-  const n = nombre(saisie);
+  const n = lireNombre(saisie);
   if (!n.ok) return n;
   if (unite === '%' && n.valeur > 100) return { ok: false, erreur: 'Entre 0 et 100 %.' };
   if ((unite === 'jours' || unite === 'jours ouvrés') && (!Number.isInteger(n.valeur) || n.valeur < 1)) {

@@ -25,16 +25,23 @@ describe('contrastes des jetons', () => {
   });
   it.each([
     ...['texte', 'texte-second', 'texte-discret', 'marque', 'marque-fonce', 'erreur', 'succes', 'alerte'].flatMap((t) => [[t, 'surface'], [t, 'fond'], [t, 'survol']]),
-    ['texte-second', 'trait-doux'], ['texte', 'trait-doux'], ['succes', 'succes-fond'], ['alerte', 'alerte-fond'], ['erreur', 'erreur-fond'], ['marque', 'marque-fond'], ['surface', 'texte'], ['surface', 'marque'],
+    ['texte-second', 'trait-doux'], ['texte', 'trait-doux'], ['succes', 'succes-fond'], ['alerte', 'alerte-fond'], ['erreur', 'erreur-fond'], ['marque', 'marque-fond'], ['marque-fonce', 'marque-fond'], ['surface', 'texte'], ['surface', 'marque'],
   ])('texte %s sur %s : 4,5 au moins', (texte, fond) => {
     expect(contraste(jeton(texte!), jeton(fond!))).toBeGreaterThanOrEqual(4.5);
   });
-  it.each([['champ', 'surface'], ['champ', 'fond'], ['marque', 'fond'], ['marque', 'trait-doux'], ['serie-1', 'surface']])('élément %s sur %s : 3 au moins', (a, b) => {
+  it.each([['champ', 'surface'], ['champ', 'fond'], ['marque', 'fond'], ['marque', 'trait-doux'], ['serie-1', 'surface'], ['serie-2', 'surface'], ['texte-second', 'surface'], ['erreur', 'surface'],
+    ...['succes', 'alerte', 'erreur'].map((t) => [t, 'trait-doux'])] as [string, string][])('élément %s sur %s : 3 au moins', (a, b) => {
     expect(contraste(jeton(a), jeton(b))).toBeGreaterThanOrEqual(3);
   });
 });
 
 describe('feuille de style', () => {
+  it('une seule courbe par taille d’écran : aucune règle ne réaffiche celle qui est masquée', () => {
+    expect(css).toMatch(/\.hors-ordinateur[^{]*\{[^}]*display:\s*none/);
+    expect(css).toMatch(/\.hors-telephone[^{]*\{[^}]*display:\s*none/);
+    expect(css).not.toMatch(/\.courbe svg[^{]*\{[^}]*display:/);
+  });
+
   it('cible tactile de 44 px, focus visible, mouvement réduit respecté', () => {
     expect(css).toMatch(/--cible:\s*44px/);
     expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--marque\)/);
