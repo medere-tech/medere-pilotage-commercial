@@ -63,6 +63,11 @@ export function ligneAlerte(regle: string, v: Valeurs, devisRecordId: string | n
       return `${typeof v.nom === 'string' ? v.nom : 'Commercial'} : premier appel à ${formaterHeure(texte(v, 'heure_premier_appel'))} le ${formaterJour(texte(v, 'jour'))} (après ${formaterHeure(texte(v, 'heure_limite'))}).`;
     case 'activite_en_baisse':
       return `${typeof v.nom === 'string' ? v.nom : 'Commercial'} : ${accorder(nombre(v.nb_appels, 'nb_appels'), 'appel passé', 'appels passés')} le ${formaterJour(texte(v, 'jour'))} contre ${decimale(v.moyenne_appels, 'moyenne_appels')} en moyenne sur ${accorder(nombre(v.jours_retenus, 'jours_retenus'), 'jour retenu', 'jours retenus')} des 28 jours précédents (seuil : baisse de ${decimale(v.seuil_pct, 'seuil_pct')} %).`;
+    // Lot 9.2a (C42) : évaluée une fois par mois, une fois la moitié des jours ouvrés terminée.
+    case 'objectif_mi_mois': {
+      const absents = nombre(v.jours_absence, 'jours_absence');
+      return `${typeof v.nom === 'string' ? v.nom : 'Commercial'} : ${euros(v, 'ca')} de CA à mi-mois sur un objectif de ${euros(v, 'objectif')}, soit ${decimale(v.atteint_pct, 'atteint_pct')} % (seuil ${decimale(v.seuil_pct, 'seuil_pct')} %)${absents > 0 ? ` ; ${accorder(absents, 'jour ouvré', 'jours ouvrés')} d’absence depuis le début du mois` : ''}.`;
+    }
     default:
       throw new Error(`message d'alerte : règle « ${regle} » inconnue`);
   }
