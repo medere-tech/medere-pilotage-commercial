@@ -2,23 +2,16 @@ import { EnTete } from '@/app/_composants/navigation';
 import type { Absence, CommercialAbsence } from '@/lib/absences/depot-absences';
 import { creerDepotAbsencesSupabase } from '@/lib/absences/depot-absences-supabase';
 import { exigerAcces } from '@/lib/acces/garde';
-import { afficherValeurReglage } from '@/lib/reglages/affichage';
+import { afficherJournal } from '@/lib/reglages/affichage';
 import type { LigneJournalReglage } from '@/lib/reglages/depot-reglages';
 import { creerDepotReglagesSupabase } from '@/lib/reglages/depot-reglages-supabase';
 import type { Reglage } from '@/lib/reglages/validation';
-import { formaterInstant, formaterJour } from '@/lib/format/affichage';
+import { formaterInstant } from '@/lib/format/affichage';
 
 import { Absences } from './absences';
 import { FormulaireReglages } from './formulaire';
 
 export const dynamic = 'force-dynamic';
-
-/** Absence du journal : « du lundi 21/12 au mardi 22/12 » ; « aucune » quand il n'y a rien (ajout, suppression). */
-function periode(a: LigneJournalReglage['absenceAvant']): string {
-  return a ? `du ${formaterJour(a.du)} au ${formaterJour(a.au)}` : 'aucune';
-}
-const avant = (l: LigneJournalReglage) => (l.objet === 'absence' ? periode(l.absenceAvant) : afficherValeurReglage(l.ancienneValeur ?? '', l.unite));
-const apres = (l: LigneJournalReglage) => (l.objet === 'absence' ? periode(l.absenceApres) : afficherValeurReglage(l.nouvelleValeur ?? '', l.unite));
 
 const TAILLE_JOURNAL = 50;
 
@@ -99,8 +92,8 @@ export default async function Reglages() {
                     <td>{formaterInstant(new Date(l.modifieLe))}</td>
                     <td>{l.auteur.startsWith('SQL :') ? 'mise à jour technique' : l.auteur}</td>
                     <td>{l.libelle}</td>
-                    <td className="nombre">{avant(l)}</td>
-                    <td className="nombre">{apres(l)}</td>
+                    <td className="nombre">{afficherJournal(l).avant}</td>
+                    <td className="nombre">{afficherJournal(l).apres}</td>
                   </tr>
                 ))}
               </tbody>

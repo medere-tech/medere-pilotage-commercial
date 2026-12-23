@@ -138,8 +138,8 @@ describe('droits', () => {
     await expect(sousRole(base, 'service_role', () => base.query(`delete from reglages_journal`))).rejects.toThrow('permission denied');
   });
 
-  it('liste_reglages() rend tous les réglages, dans un ordre stable', async () => {
-    const { rows } = await sousRole(base, 'service_role', () => base.query<{ cle: string }>(`select cle from liste_reglages()`));
+  it('liste_reglages(true) rend tous les réglages, dans un ordre stable', async () => {
+    const { rows } = await sousRole(base, 'service_role', () => base.query<{ cle: string }>(`select cle from liste_reglages(true)`));
     const { rows: tous } = await base.query<{ n: number }>(`select count(*)::int as n from reglages`);
     expect(rows).toHaveLength(tous[0]!.n);
     expect(rows[0]!.cle).toBe('objectif_equipe_hebdo');

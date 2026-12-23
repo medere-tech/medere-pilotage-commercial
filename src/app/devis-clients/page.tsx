@@ -36,7 +36,7 @@ function TableauDevis({ lignes }: { lignes: LigneDevisEnAttente[] }) {
   return (
     <div className="defilement" role="region" aria-labelledby="t-devis" tabIndex={0}>
       <table>
-        <caption id="t-devis">Devis au statut « Envoyé », par commercial</caption>
+        <caption id="t-devis">Devis envoyés et pas encore signés, par commercial, sans les devis trop anciens (archivés)</caption>
         <thead>
           <tr>
             <th scope="col">Commercial</th>
