@@ -1,7 +1,7 @@
 /** Une alerte ou un brief pris en charge pour l'envoi (fonction SQL alertes_a_envoyer). */
 export type AlerteAEnvoyer = {
   id: number;
-  regle: 'brief_matin' | 'equipe_mercredi' | 'baisse_n1' | 'devis_non_signe' | 'jours_sans_vente' | 'premier_appel_tardif' | 'activite_en_baisse';
+  regle: 'brief_matin' | 'equipe_mercredi' | 'baisse_n1' | 'devis_non_signe' | 'jours_sans_vente' | 'premier_appel_tardif' | 'activite_en_baisse' | 'objectif_mi_mois';
   cle: string;
   commercial_record_id: string | null;
   valeurs: Record<string, unknown>;

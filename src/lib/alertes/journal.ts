@@ -17,6 +17,7 @@ const REGLES: Record<string, string> = {
   jours_sans_vente: 'Jours sans vente',
   premier_appel_tardif: 'Premier appel tardif',
   activite_en_baisse: 'Activité du jour en baisse',
+  objectif_mi_mois: 'Objectif du mois à mi-mois',
 };
 
 /** Envois réels ou attendus : ces lignes sont des messages, pas du détail. */

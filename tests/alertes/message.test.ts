@@ -21,6 +21,12 @@ describe('messages Slack', () => {
     );
   });
 
+  it('mi-mois (C42) : CA, objectif, part atteinte ; les absences sont dites, jamais déduites', () => {
+    const v = { nom: 'Commercial A', ca: 400, objectif: 1000, atteint_pct: 40, seuil_pct: 50, jours_absence: 0 };
+    expect(ligneAlerte('objectif_mi_mois', v)).toBe('Commercial A : 400,00\u00a0€ de CA à mi-mois sur un objectif de 1\u202f000,00\u00a0€, soit 40 % (seuil 50 %).');
+    expect(ligneAlerte('objectif_mi_mois', { ...v, jours_absence: 2 })).toContain('(seuil 50 %) ; 2 jours ouvrés d’absence depuis le début du mois.');
+  });
+
   it('brief : reprend les valeurs du journal, projection non disponible et alertes du jour', () => {
     const texte = formaterMessage({
       id: 1,
