@@ -49,6 +49,15 @@ describe('enregistrerReglages', () => {
     expect((await depot().lire()).find((r) => r.cle === 'objectif_equipe_hebdo')?.valeur).toBe('14000.00');
   });
 
+  it('réglages du lot 9.1 : affichés, modifiables, et la fin de journée reste après le début', async () => {
+    const cles = (await depot().lire()).map((r) => r.cle);
+    for (const cle of ['heure_debut_journee', 'heure_fin_journee', 'seuil_hausse_ca_pct', 'seuil_devis_archive_jours']) expect(cles).toContain(cle);
+    const saisies = await saisiesActuelles();
+    expect(await enregistrerReglages({ auteur: AUTEUR, saisies: { ...saisies, heure_debut_journee: '20:00' }, depot: depot() })).toMatchObject({ statut: 'refuse', erreurs: { heure_fin_journee: expect.stringContaining('après son début') } });
+    expect(await enregistrerReglages({ auteur: AUTEUR, saisies: { ...saisies, heure_debut_journee: '20:00', heure_fin_journee: '21:00', seuil_devis_archive_jours: '60' }, depot: depot() })).toMatchObject({ statut: 'enregistre', message: '3 réglages enregistrés.' });
+    expect(await enregistrerReglages({ auteur: AUTEUR, saisies, depot: depot() })).toMatchObject({ statut: 'enregistre' });
+  });
+
   it('aucune valeur changée : rien n’est écrit', async () => {
     const avant = (await depot().journal(100)).length;
     expect(await enregistrerReglages({ auteur: AUTEUR, saisies: await saisiesActuelles(), depot: depot() })).toMatchObject({ statut: 'inchange' });

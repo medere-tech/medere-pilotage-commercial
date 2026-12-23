@@ -48,7 +48,10 @@ export function Courbe(props: { id: string; titre: string; description: string; 
   const x = (i: number) => MARGE.gauche + (abscisses.length <= 1 ? largeurUtile / 2 : (i * largeurUtile) / (abscisses.length - 1));
   const y = (v: number) => MARGE.haut + hauteurUtile - ((v - min) / etendue) * hauteurUtile;
   const graduations = [0, 1, 2, 3, 4].map((i) => min + (etendue * i) / 4);
-  const pas = Math.max(1, Math.ceil(abscisses.length / 8));
+  const pas = Math.max(1, Math.ceil(abscisses.length / 5));
+  // Libellés de l'axe : assez espacés pour des dates entières, le dernier toujours écrit, calé à droite.
+  const dernier = abscisses.length - 1;
+  const ecrit = (i: number) => i === dernier || (i % pas === 0 && dernier - i >= pas);
 
   return (
     <figure className="courbe" aria-labelledby={`${id}-titre`}>
@@ -63,8 +66,8 @@ export function Courbe(props: { id: string; titre: string; description: string; 
           </g>
         ))}
         {abscisses.map((a, i) =>
-          i % pas === 0 || i === abscisses.length - 1 ? (
-            <text key={a.cle} className="axe" x={x(i)} y={HAUTEUR - 8} textAnchor="middle">
+          ecrit(i) ? (
+            <text key={a.cle} className="axe" x={x(i)} y={HAUTEUR - 8} textAnchor={i === dernier && i > 0 ? 'end' : 'middle'}>
               {a.libelle}
             </text>
           ) : null,

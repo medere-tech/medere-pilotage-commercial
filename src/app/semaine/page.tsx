@@ -1,13 +1,14 @@
 import { exigerAcces } from '@/lib/acces/garde';
 import { ReservesAppels, SansProjection, TableauComparaison, TableauMoyennes } from '@/app/_composants/comparaisons';
 import { AnomaliesCommerciaux, EtatSources } from '@/app/_composants/etat';
+import { titreEcran } from '@/app/_composants/menu';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
 import { TableauBloc, TableauHorsEquipe } from '@/app/_composants/tableaux';
 import { jourDemande, type AnomalieCommercial, type Comparaison, type EtatSource, type LecteurTableauDeBord } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
 import { accorder } from '@/lib/format/accords';
 import { formaterEuros, formaterJour } from '@/lib/format/affichage';
-import { decalerJour } from '@/lib/temps/paris';
+import { decalerJour, jourParis } from '@/lib/temps/paris';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,21 +46,24 @@ export default async function VueSemaine({ searchParams }: { searchParams: Promi
   }
   const aircallNonConfiguree = sources?.some((s) => s.source === 'aircall' && s.nonConfiguree) ?? false;
 
+  // « En cours » seulement pour la semaine qui contient aujourd'hui ; une autre porte ses dates.
+  const aujourdhui = jourParis(new Date());
+  const enCours = vue !== null && vue.lundi <= aujourdhui && aujourdhui <= vue.dimanche;
+
   return (
     <>
       <EnTete actif="semaine" />
       <main id="contenu">
         {vue === null ? (
           <>
-            <h1>CA de la semaine</h1>
+            <h1>{demande === null ? titreEcran('semaine') : 'Semaine choisie'}</h1>
             <p role="alert">Chiffres indisponibles : la base n’a pas répondu. Réessayer dans quelques minutes.</p>
           </>
         ) : (
           <>
-            <h1>
-              Semaine du {formaterJour(vue.lundi)} au {formaterJour(vue.dimanche)}
-            </h1>
+            <h1>{enCours ? titreEcran('semaine') : `Semaine du ${formaterJour(vue.lundi)} au ${formaterJour(vue.dimanche)}`}</h1>
             <p className="sous-titre">
+              {enCours && `Du ${formaterJour(vue.lundi)} au ${formaterJour(vue.dimanche)}. `}
               Heure de Paris. Les ventes du samedi et du dimanche
               comptent dans la semaine.
             </p>

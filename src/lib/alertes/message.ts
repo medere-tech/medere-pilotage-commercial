@@ -130,7 +130,7 @@ function lignesBrief(v: Valeurs, adresseDashboard?: string): string[] {
     const f = v.devis_franchis as Valeurs;
     const nb = nombre(f.nb, 'devis_franchis.nb');
     const titre = `Devis passés au-delà de ${accorder(nombre(f.seuil_jours, 'devis_franchis.seuil_jours'), 'jour', 'jours')} depuis le dernier brief`;
-    const lien = adresseDashboard ? `, liste : ${adresseDashboard.replace(/\/$/, '')}/devis-clients` : ', liste dans la page « Devis et clients »';
+    const lien = adresseDashboard ? `, liste : ${adresseDashboard.replace(/\/$/, '')}/devis-clients` : ', liste dans la page « Devis »';
     lignes.push(nb === 0 ? `${titre} : aucun` : `${titre} : ${nb} pour ${euros(f, 'montant')}${lien}`);
   }
   lignes.push(...lignesActivite(v.activite));

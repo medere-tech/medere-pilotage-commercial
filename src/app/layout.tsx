@@ -1,6 +1,7 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 
+import { aileron, dmSerif } from './_polices';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -9,9 +10,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+export const viewport: Viewport = { themeColor: '#f9f5f2' };
+
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="fr">
+    <html lang="fr" className={`${aileron.variable} ${dmSerif.variable}`}>
       <body>
         <a className="evitement" href="#contenu">
           Aller au contenu

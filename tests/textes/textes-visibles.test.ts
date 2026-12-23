@@ -56,14 +56,16 @@ describe('l’instrument voit les défauts', () => {
   });
 
   it.each([
-    ['2:05', 'à 11:41'], ['secondes', 'à 11:41:05'], ['date nue', 'le 21/12'], ['date ISO', 'le 2026-12-21'], ['montant', '12345.60 €'],
+    ['2:05', 'à 11:41'], ['secondes', 'à 11:41:05'], ['heure collée', 'à 11h41'], ['ancien format', 'à 11h 41'],
+    ['espaces ordinaires', 'à 11 h 41'], ['seconde espace ordinaire', 'à 11\u00a0h 41'], ['première espace ordinaire', 'à 11 h\u00a041'], ['heure seule collée', 'dès 7h'],
+    ['durée à espaces ordinaires', '1 h 02 min'], ['jour abrégé', 'lun. 21/12'], ['date nue', 'le 21/12'], ['date ISO', 'le 2026-12-21'], ['montant', '12345.60 €'],
     ['double ponctuation', 'fin. ; suite'], ['deux points', 'fin. .'], ['nom technique', 'table collect_runs'], ['flèche', 'appel → vente'],
   ])('texte rendu, %s', (_nom, texte) => {
     expect(defauts(texte)).not.toEqual([]);
   });
 
   it('un texte conforme passe', () => {
-    expect(defauts('Lundi : 25 appels passés, dernier à 11h 41 le lundi 21/12. Total 12 345,60 € (lun. 21/12)... fin.', INTERDITS_RENDUS)).toEqual([]);
+    expect(defauts('Lundi : 25 appels passés, dernier à 11\u00a0h\u00a041 le lundi 21/12. Total 12 345,60 €, 1\u00a0h\u00a002\u00a0min au téléphone... fin.', INTERDITS_RENDUS)).toEqual([]);
     expect(texteVisible('<p aria-label="Jour &amp; nuit">a<strong>b</strong></p>').split('\n').filter(Boolean)).toEqual(['ab', 'Jour & nuit']);
   });
 });

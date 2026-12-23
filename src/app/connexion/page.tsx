@@ -1,3 +1,4 @@
+import { Marque } from '@/app/_composants/menu';
 import { FormulairesConnexion } from './formulaires';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,7 @@ export default async function Connexion({ searchParams }: { searchParams: Promis
   return (
     <>
       <header className="entete">
-        <p className="marque">Pilotage commercial</p>
+        <Marque />
       </header>
       <main id="contenu">
         <h1>Connexion</h1>

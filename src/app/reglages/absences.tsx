@@ -8,22 +8,9 @@ import type { EtatAbsence } from '@/lib/absences/enregistrer';
 import { formaterJour } from '@/lib/format/affichage';
 
 import { ajouterAbsenceAction, modifierAbsenceAction, supprimerAbsenceAction } from './actions-absences';
+import { Message } from './message';
 
 const INITIAL: EtatAbsence = { statut: 'initial', message: null, erreurs: {}, saisies: {} };
-
-function Message({ etat }: { etat: EtatAbsence }) {
-  if (!etat.message) return null;
-  return (
-    <div className={etat.statut === 'refuse' ? 'alerte' : 'message-ok'} role={etat.statut === 'refuse' ? 'alert' : 'status'}>
-      <p>{etat.message}</p>
-      {Object.values(etat.erreurs).map((e) => (
-        <p className="message-erreur" key={e}>
-          {e}
-        </p>
-      ))}
-    </div>
-  );
-}
 
 /** Ajout d'une absence (C27) : commercial, du, au, dates incluses. Validation qui fait foi : serveur puis base. */
 function Ajout({ commerciaux }: { commerciaux: CommercialAbsence[] }) {

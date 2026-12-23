@@ -160,6 +160,10 @@ export type LigneActivite = {
   tauxDecrochePct: string | null;
   contactsUniques: number;
   plusLongTrouSecondes: number | null;
+  /** Début du plus long trou (C29), « 11 h 41 ». */
+  plusLongTrouDebut: string | null;
+  /** Mêmes heures telles que la base les rend (« HH:MM »), pour placer la barre de la journée. */
+  heuresBrutes: { premier: string | null; dernier: string | null; trouDebut: string | null };
 };
 
 export type LigneDevisJour = {
@@ -182,7 +186,7 @@ const MOTIFS: Record<string, string> = {
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Heure de la base (« HH:MM ») → « 11h 41 » ; null si absente. */
+/** Heure de la base (« HH:MM ») → « 11 h 41 » ; null si absente. */
 const heure = (v: unknown): string | null => (typeof v === 'string' ? formaterHeure(v) : null);
 
 /** Valeur du paramètre « jour » de l'adresse : un jour AAAA-MM-JJ valide, sinon null (le jour de Paris). */
@@ -463,6 +467,12 @@ export function creerLecteurTableauDeBord(rpc: AppelRpc) {
             tauxDecrochePct: taux(l.taux_decroche_pct, 'activite_jour'),
             contactsUniques: Number(l.contacts_uniques),
             plusLongTrouSecondes: entierOuNull(l.plus_long_trou_secondes),
+            plusLongTrouDebut: heure(l.plus_long_trou_debut),
+            heuresBrutes: {
+              premier: (l.heure_premier_appel as string | null) ?? null,
+              dernier: (l.heure_dernier_appel as string | null) ?? null,
+              trouDebut: (l.plus_long_trou_debut as string | null) ?? null,
+            },
           }),
         ),
       };

@@ -55,10 +55,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 /*
- * Tout passe par le proxy, sauf les fichiers de Next et les deux routes de pg_cron,
+ * Tout passe par le proxy, sauf les fichiers de Next, les icônes et les deux routes de pg_cron,
  * protégées par CRON_SECRET seul (ADR-003) : elles ne doivent jamais être redirigées
- * vers une page de connexion. Exclusion exacte, pas par préfixe.
+ * vers une page de connexion (une icône non plus). Exclusion exacte, pas par préfixe.
  */
 export const config = {
-  matcher: ['/((?!_next/static/|_next/image/|favicon\.ico$|api/collecte/[^/]+$|api/alertes$).*)'],
+  matcher: ['/((?!_next/static/|_next/image/|favicon\\.ico$|icon\\.png$|apple-icon\\.png$|api/collecte/[^/]+$|api/alertes$).*)'],
 };

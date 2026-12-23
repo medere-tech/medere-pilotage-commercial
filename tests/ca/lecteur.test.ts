@@ -104,9 +104,9 @@ describe('lecteur du tableau de bord', () => {
         values ('aircall', 'non_configuree', '2026-12-07T23:30:00Z', '2026-12-07T23:30:01Z', 'collecte aircall : non configurée (Q12)');`);
     const etat = await lecteur().etatCollectes();
     expect(etat.map((e) => [e.source, e.libelle, e.derniereReussite, e.enRetard, e.nonConfiguree, e.avertissement])).toEqual([
-      ['airtable', 'Airtable', 'mardi 08/12 à 0h 31', true, false, null],
+      ['airtable', 'Airtable', 'mardi 08/12 à 0\u00a0h\u00a031', true, false, null],
       ['aircall', 'Aircall', null, true, true, null],
-      ['flunter', 'Flunter', 'mardi 08/12 à 0h 31', true, false, 'flunter : 1 utilisateur sans correspondance'],
+      ['flunter', 'Flunter', 'mardi 08/12 à 0\u00a0h\u00a031', true, false, 'flunter : 1 utilisateur sans correspondance'],
     ]);
   });
 
@@ -140,14 +140,16 @@ describe('lecteur de l’activité téléphonique (lot 3)', () => {
       ligne: 'commercial',
       commercialRecordId: 'recCOMMERCIALA01',
       nom: 'Commercial A',
-      heurePremierAppel: '9h 00',
-      heureDernierAppel: '9h 10',
+      heurePremierAppel: '9\u00a0h\u00a000',
+      heureDernierAppel: '9\u00a0h\u00a010',
       nbAppels: 2,
       dureeTotaleSecondes: 55,
       nbDecroches: 1,
       tauxDecrochePct: '50.0',
       contactsUniques: 1,
       plusLongTrouSecondes: 555,
+      plusLongTrouDebut: '9\u00a0h\u00a000',
+      heuresBrutes: { premier: '09:00', dernier: '09:10', trouDebut: '09:00' },
     });
     expect(activite.lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'total')).toMatchObject({ nbAppels: 2, plusLongTrouSecondes: null });
     expect(activite.lignes.find((l) => l.commercialRecordId === 'recCOMMERCIALB01')).toMatchObject({ nbAppels: 0, tauxDecrochePct: null, heurePremierAppel: null });
@@ -255,7 +257,7 @@ describe('lecteur des comparaisons, de la vue mois, de l’historique et des moy
       nom: 'Commercial A',
       appelsParJour: '0.2',
       dureeParJourSecondes: 9,
-      heureMoyennePremierAppel: '9h 30',
+      heureMoyennePremierAppel: '9\u00a0h\u00a030',
       joursAvecAppel: 1,
       appelsHorsJoursOuvres: 0,
       dureeHorsJoursOuvresSecondes: 0,

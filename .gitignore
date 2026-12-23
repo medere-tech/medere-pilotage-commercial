@@ -38,3 +38,6 @@ Thumbs.db
 # convertis, leurs licences et les logos utilisés sont livrés
 design/maquette-pilotage/
 design/Polices/
+
+# Captures de la vérification visuelle (données inventées) : comparées en local, jamais livrées
+design/captures/

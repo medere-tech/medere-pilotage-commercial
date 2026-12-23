@@ -1,4 +1,5 @@
 import { jourOuNull, montant, uneDecimale, type AppelRpc } from '../ca/lecteur.ts';
+import { jourParis } from '../temps/paris.ts';
 
 /*
  * Lecture des écrans du lot 5 (devis en attente, signature C16, clients à réinscrire
@@ -20,6 +21,9 @@ export type LigneDevisEnAttente = {
 };
 
 export type DevisEnAttente = { devisRecordId: string; commercialRecordId: string | null; nom: string | null; bloc: string; montant: string; ancienneteJours: number };
+
+/** Devis envoyés trop anciens pour être relancés (C33) : hors des devis en attente et des relances. */
+export type DevisArchives = { nb: number; montant: string; seuilJours: number; liste: (DevisEnAttente & { creeLe: string })[] };
 
 export type PeriodeSignature = 'semaine' | 'mois' | '90_jours';
 
@@ -119,6 +123,26 @@ export function creerLecteurPilotage(rpc: AppelRpc) {
         montant: montant(l.montant ?? 0, 'devis_en_attente_liste'),
         ancienneteJours: entier(l.anciennete_jours),
       }));
+    },
+
+    async devisArchives(maintenant: Date | null = null): Promise<DevisArchives> {
+      const [synthese, liste] = await Promise.all([appeler('devis_archives', instant(maintenant)), appeler('devis_archives_liste', instant(maintenant))]);
+      const total = synthese.find((l) => l.bloc === 'total');
+      if (!total) throw new Error('devis_archives : ligne total absente');
+      return {
+        nb: entier(total.nb_devis),
+        montant: montant(total.montant, 'devis_archives'),
+        seuilJours: entier(total.seuil_jours),
+        liste: liste.map((l) => ({
+          devisRecordId: String(l.devis_record_id),
+          commercialRecordId: (l.commercial_record_id as string | null) ?? null,
+          nom: (l.nom as string | null) ?? null,
+          bloc: String(l.bloc),
+          montant: montant(l.montant ?? 0, 'devis_archives_liste'),
+          creeLe: jourParis(new Date(String(l.cree_le))),
+          ancienneteJours: entier(l.anciennete_jours),
+        })),
+      };
     },
 
     async anomaliesDevis(): Promise<{ motif: string; nb: number }[]> {

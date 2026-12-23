@@ -2,13 +2,14 @@ import { exigerAcces } from '@/lib/acces/garde';
 import { SansProjection, TableauComparaison } from '@/app/_composants/comparaisons';
 import { Courbe } from '@/app/_composants/courbe';
 import { AnomaliesCommerciaux, EtatSources } from '@/app/_composants/etat';
+import { titreEcran } from '@/app/_composants/menu';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
 import { TableauHorsEquipe } from '@/app/_composants/tableaux';
 import { jourDemande, type AnomalieCommercial, type Comparaison, type EtatSource, type LecteurTableauDeBord, type LigneMois } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
 import { accorder } from '@/lib/format/accords';
-import { formaterEuros, formaterJour, formaterJourCourt } from '@/lib/format/affichage';
-import { decalerJour } from '@/lib/temps/paris';
+import { formaterEuros, formaterJour } from '@/lib/format/affichage';
+import { decalerJour, jourParis } from '@/lib/temps/paris';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,18 +101,21 @@ export default async function VueMois({ searchParams }: { searchParams: Promise<
   const joursOuvres = vue?.jours.filter((j) => j.ouvre) ?? [];
   const horsOuvres = vue?.jours.filter((j) => !j.ouvre && j.caEquipe !== null) ?? [];
 
+  // « En cours » seulement pour le mois qui contient aujourd'hui ; un autre porte son nom.
+  const enCours = vue !== null && vue.debut.slice(0, 7) === jourParis(new Date()).slice(0, 7);
+
   return (
     <>
       <EnTete actif="mois" />
       <main id="contenu">
         {vue === null ? (
           <>
-            <h1>CA du mois</h1>
+            <h1>{demande === null ? titreEcran('mois') : 'Mois choisi'}</h1>
             <p role="alert">Chiffres indisponibles : la base n’a pas répondu. Réessayer dans quelques minutes.</p>
           </>
         ) : (
           <>
-            <h1>CA de {MOIS.format(new Date(`${vue.debut}T12:00:00Z`))}</h1>
+            <h1>{enCours ? titreEcran('mois') : `CA de ${MOIS.format(new Date(`${vue.debut}T12:00:00Z`))}`}</h1>
             <p className="sous-titre">
               Du {formaterJour(vue.debut)} au {formaterJour(vue.fin)}, heure de Paris, à date (aujourd’hui compris).
             </p>
@@ -175,7 +179,7 @@ export default async function VueMois({ searchParams }: { searchParams: Promise<
               id="courbe-mois"
               titre="CA de l’équipe, jour ouvré par jour ouvré"
               description="Un point par jour ouvré du mois ; les jours à venir n’ont pas de point ; la journée en cours est partielle."
-              abscisses={joursOuvres.map((j) => ({ cle: j.jour, libelle: formaterJourCourt(j.jour) + (j.termine ? '' : j.caEquipe === null ? '' : ' (en cours)') }))}
+              abscisses={joursOuvres.map((j) => ({ cle: j.jour, libelle: formaterJour(j.jour) + (j.termine ? '' : j.caEquipe === null ? '' : ' (en cours)') }))}
               series={[{ nom: 'CA de l’équipe', valeurs: joursOuvres.map((j) => j.caEquipe) }]}
             />
             <h3 id="titre-hors-ouvres">Week-end et fériés (hors courbe)</h3>

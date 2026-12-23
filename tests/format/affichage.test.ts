@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJourCourt, formaterReglage } from '@/lib/format/affichage';
+import { formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterReglage } from '@/lib/format/affichage';
 
 // Intl fr-FR sépare les milliers par une espace fine insécable (U+202F) et place
 // une espace insécable (U+00A0) avant le symbole ; on les normalise pour lire le test.
@@ -22,36 +22,15 @@ describe('formaterEuros', () => {
   });
 });
 
-describe('formaterJourCourt (axes des courbes)', () => {
-  it.each([
-    ['2026-11-23', 'lun. 23/11'],
-    ['2026-03-29', 'dim. 29/03'],
-    ['2026-10-25', 'dim. 25/10'],
-    ['2027-01-01', 'ven. 01/01'],
-  ])('%s', (jour, court) => {
-    expect(formaterJourCourt(jour)).toBe(court);
-  });
-
-  it('ne dépend pas du fuseau de la machine', () => {
-    const avant = process.env.TZ;
-    try {
-      process.env.TZ = 'Pacific/Honolulu';
-      expect(formaterJourCourt('2026-11-23')).toBe('lun. 23/11');
-    } finally {
-      process.env.TZ = avant;
-    }
-  });
-});
-
 describe('formaterDuree : secondes → texte lisible, sans calcul d’indicateur', () => {
   it.each([
-    [0, '0 s'],
-    [45, '45 s'],
-    [60, '1 min 00 s'],
-    [555, '9 min 15 s'],
-    [3600, '1 h 00 min'],
-    [3725, '1 h 02 min'],
-    [36_000, '10 h 00 min'],
+    [0, '0\u00a0s'],
+    [45, '45\u00a0s'],
+    [60, '1\u00a0min\u00a000\u00a0s'],
+    [555, '9\u00a0min\u00a015\u00a0s'],
+    [3600, '1\u00a0h\u00a000\u00a0min'],
+    [3725, '1\u00a0h\u00a002\u00a0min'],
+    [36_000, '10\u00a0h\u00a000\u00a0min'],
   ])('%i → %s', (secondes, attendu) => {
     expect(formaterDuree(secondes)).toBe(attendu);
   });

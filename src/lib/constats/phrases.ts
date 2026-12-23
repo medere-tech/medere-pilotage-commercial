@@ -34,39 +34,44 @@ function texte(v: Valeurs, cle: string): string {
   return t;
 }
 
-export function phraseConstat({ code, valeurs: v }: LigneConstat, annee: string = anneeCourante()): { titre: string; suite: string | null } {
+/** `accent` : le passage du titre à mettre en valeur, toujours contenu tel quel dans `titre`. */
+export function phraseConstat({ code, valeurs: v }: LigneConstat, annee: string = anneeCourante()): { titre: string; accent: string | null; suite: string | null } {
   const a = v.avancement as Valeurs;
   const depuis = (cle: string) => formaterInstant(new Date(texte(v, cle)), annee);
   switch (code) {
     case 'donnees_en_retard': {
       const prochaine = formaterHeure(heureParis(new Date(texte(v, 'prochaine_mise_a_jour'))));
       if (v.ventes_en_retard === true && v.appels_en_retard === true) {
-        return { titre: 'Les ventes, les devis et les appels ne sont pas à jour.', suite: `Ne tirez pas de conclusion avant la prochaine mise à jour, vers ${prochaine}.` };
+        return { titre: 'Les ventes, les devis et les appels ne sont pas à jour.', accent: null, suite: `Ne tirez pas de conclusion avant la prochaine mise à jour, vers ${prochaine}.` };
       }
       const [sujet, cle, reste] = v.ventes_en_retard === true ? ['Les ventes et les devis', 'ventes_le', 'Les appels'] : ['Les appels', 'appels_le', 'Le CA et les devis'];
       return {
         titre: v[cle!] === null ? `${sujet} ne sont pas encore disponibles.` : `${sujet} ne sont pas à jour depuis le ${depuis(cle!)}.`,
+        accent: null,
         suite: `${reste} sont justes. Prochaine mise à jour vers ${prochaine}.`,
       };
     }
     case 'objectif_atteint':
       return {
         titre: Number(a.depassement) > 0 ? `L’objectif de la semaine est atteint, avec ${euros(a, 'depassement')} de plus.` : 'L’objectif de la semaine est atteint.',
+        accent: Number(a.depassement) > 0 ? `${euros(a, 'depassement')} de plus` : 'atteint',
         suite: `CA de la semaine : ${euros(a, 'ca_equipe')}, pour un objectif de ${euros(a, 'objectif')}.`,
       };
     case 'projection_suffisante':
       return {
         titre: `La semaine tient son cap : ${Number(a.avance) > 0 ? `${euros(a, 'avance')} d’avance` : 'l’objectif serait atteint tout juste'} si le rythme se maintient.`,
+        accent: Number(a.avance) > 0 ? `${euros(a, 'avance')} d’avance` : 'atteint tout juste',
         suite: `Il reste ${euros(a, 'reste_a_faire')} à faire pour atteindre l’objectif de ${euros(a, 'objectif')}.`,
       };
     case 'projection_insuffisante': {
       if (entier(a, 'jours_ouvres_restants') === 0) {
-        return { titre: `Il manque ${euros(a, 'reste_a_faire')} pour atteindre l’objectif de la semaine.`, suite: 'Il ne reste plus de jour ouvré cette semaine.' };
+        return { titre: `Il manque ${euros(a, 'reste_a_faire')} pour atteindre l’objectif de la semaine.`, accent: euros(a, 'reste_a_faire'), suite: 'Il ne reste plus de jour ouvré cette semaine.' };
       }
       const fin = formaterJour(texte(a, 'dernier_jour_ouvre'), annee);
       const apres = entier(a, 'jours_ouvres_apres');
       return {
         titre: `Au rythme actuel, la semaine finirait à ${euros(a, 'avance').replace(/^-/, '')} sous l’objectif.`,
+        accent: `${euros(a, 'avance').replace(/^-/, '')} sous l’objectif`,
         suite:
           apres > 1
             ? `Pour l’atteindre, il faut ${euros(a, 'manque_par_jour')} par jour ouvré, de demain au ${fin}.`
@@ -76,6 +81,7 @@ export function phraseConstat({ code, valeurs: v }: LigneConstat, annee: string 
     case 'ca_du_jour':
       return {
         titre: `CA du jour : ${euros(v, 'ca_jour')}.`,
+        accent: euros(v, 'ca_jour'),
         suite: a.objectif === null ? null : `Il reste ${euros(a, 'reste_a_faire')} à faire cette semaine, sur ${accorder(entier(a, 'jours_ouvres_restants'), 'jour ouvré', 'jours ouvrés')}.`,
       };
     default:

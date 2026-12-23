@@ -92,7 +92,7 @@ describe('regrouperJournal', () => {
     const { messages, details } = regrouperJournal(lignes, ANNEE);
 
     expect(messages.map((m) => m.titre)).toEqual(['Alerte du mercredi 09/12', 'Brief du mercredi 09/12', 'Brief du mardi 08/12']);
-    expect(messages.map((m) => m.statut)).toEqual(['envoyée sur Slack à 20h 10', 'envoyé sur Slack à 9h 10', 'envoyé sur Slack à 9h 10']);
+    expect(messages.map((m) => m.statut)).toEqual(['envoyée sur Slack à 20\u00a0h\u00a010', 'envoyé sur Slack à 9\u00a0h\u00a010', 'envoyé sur Slack à 9\u00a0h\u00a010']);
     expect(messages[0]!.contenu).toBe(seule);
     expect(messages[1]!.contenu.split('\n').slice(0, 3)).toEqual(brief!.split('\n').slice(0, 3));
     // Le brief ne donne que le compte des devis : le bloc les détaille, avec leur statut exact.
