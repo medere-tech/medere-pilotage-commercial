@@ -13,6 +13,7 @@ export type Fraicheur = { donnee: Donnee; derniereMiseAJour: string | null; enRe
 /** Avancement de l'équipe sur la semaine ou le mois (avancement_equipe, C12 et C28). */
 export type Avancement = {
   debut: string;
+  fin: string;
   caEquipe: string;
   objectif: string | null;
   atteintPct: string | null;
@@ -71,12 +72,14 @@ export function creerLecteurAujourdhui(rpc: AppelRpc) {
       return { code: String(l.code), valeurs: l.valeurs as LigneConstat['valeurs'] };
     },
 
-    async avancement(periode: 'semaine' | 'mois'): Promise<Avancement> {
+    /** `jourChoisi` : un jour de la période voulue ; null, la période en cours. */
+    async avancement(periode: 'semaine' | 'mois', jourChoisi: string | null = null): Promise<Avancement> {
       const f = 'avancement_equipe';
-      const [l] = await appeler(f, { p_periode: periode });
+      const [l] = await appeler(f, jourChoisi === null ? { p_periode: periode } : { p_periode: periode, p_jour: jourChoisi });
       if (!l) throw new Error(`${f} : aucune ligne`);
       return {
         debut: jour(l.debut, f),
+        fin: jour(l.fin, f),
         caEquipe: montant(l.ca_equipe, f),
         objectif: montantOuNull(l.objectif, f),
         atteintPct: uneDecimale(l.atteint_pct, f),

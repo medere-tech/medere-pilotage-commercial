@@ -14,6 +14,14 @@ export function formaterEuros(montant: string): string {
   return EUROS.format(Number(montant));
 }
 
+const EUROS_RONDS = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+
+/** « 3610.10 » → « 3 610 € » : graphiques étroits seulement, le montant exact est toujours donné à côté. */
+export function formaterEurosRonds(montant: string): string {
+  if (!MONTANT.test(montant)) throw new Error(`formaterEurosRonds : montant « ${montant} » illisible`);
+  return EUROS_RONDS.format(Number(montant));
+}
+
 // Un jour AAAA-MM-JJ n'a pas d'heure : on le place à midi UTC et on formate en UTC,
 // pour qu'aucun fuseau ne le fasse glisser d'un jour.
 function midiUtc(jour: string): Date {

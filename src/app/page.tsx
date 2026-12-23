@@ -3,23 +3,25 @@ import Link from 'next/link';
 import { ATraiter, QuiVaBien } from '@/app/_aujourdhui/a-traiter';
 import { Calcul } from '@/app/_aujourdhui/calcul';
 import { CarteJour, CarteMois, CarteSemaine, HorsEquipe } from '@/app/_aujourdhui/cartes';
-import { Constat } from '@/app/_aujourdhui/constat';
-import { BandeauFraicheur, DetailOutils, enRetard, quand } from '@/app/_aujourdhui/fraicheur';
+import { DetailOutils, enRetard, quand } from '@/app/_aujourdhui/fraicheur';
 import { CartesJournee, LegendeBarre, TableauJournee, type Bornes } from '@/app/_aujourdhui/journee';
-import { AlertesDuJour } from '@/app/_composants/alertes-du-jour';
 import { CarteErreur } from '@/app/_composants/carte-erreur';
+import { Constat } from '@/app/_composants/constat';
 import { AnomaliesCommerciaux } from '@/app/_composants/etat';
 import { Icone } from '@/app/_composants/icones';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
+import { TetePage } from '@/app/_composants/tete';
 import { creerDepotAbsencesSupabase } from '@/lib/absences/depot-absences-supabase';
 import { exigerAcces } from '@/lib/acces/garde';
 import { composerGroupe } from '@/lib/aujourdhui/journee';
 import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
 import { jourDemande } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
+import { phraseConstat } from '@/lib/constats/phrases';
 import { formaterHeure, formaterJour } from '@/lib/format/affichage';
 import { creerDepotJourneesSupabase } from '@/lib/journees/depot-journees-supabase';
+import { creerLire } from '@/lib/lecture';
 import { creerDepotReglagesSupabase } from '@/lib/reglages/depot-reglages-supabase';
 import { valeurFormulaire } from '@/lib/reglages/validation';
 import { decalerJour, heureParis, jourParis } from '@/lib/temps/paris';
@@ -27,15 +29,7 @@ import { decalerJour, heureParis, jourParis } from '@/lib/temps/paris';
 // Lu à chaque requête : jamais de chiffre figé au build.
 export const dynamic = 'force-dynamic';
 
-/** Chaque lecture a son propre sort : une fonction en panne rend null, est journalisée, et n'efface pas les autres. */
-async function lire<T>(quoi: string, lecture: () => Promise<T>): Promise<T | null> {
-  try {
-    return await lecture();
-  } catch (erreur) {
-    console.error(`écran aujourd’hui, ${quoi} : ${(erreur as Error).message}`);
-    return null;
-  }
-}
+const lire = creerLire('écran aujourd’hui');
 
 /** Début et fin de la journée de travail (réglages), pour placer les barres. */
 async function lireBornes(): Promise<Bornes> {
@@ -89,23 +83,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
     lire('mises à jour', () => ca.etatCollectes()),
   ]);
 
-  const tete = (
-    <header className="page-tete">
-      <div>
-        <h1>{titreEcran('jour')}</h1>
-        <p>
-          {formaterJour(jour)}
-          {present && `, ${formaterHeure(heureParis(maintenant))}`}
-        </p>
-      </div>
-      <Link href="/alertes" className="cloche hors-ordinateur">
-        <Icone nom="cloche" taille={22} />
-        <span className="lecture">{titreEcran('alertes')}</span>
-        <AlertesDuJour />
-      </Link>
-      <BandeauFraicheur fraicheur={fraicheur} />
-    </header>
-  );
+  const tete = <TetePage titre={titreEcran('jour')} precision={present ? `${formaterJour(jour)}, ${formaterHeure(heureParis(maintenant))}` : formaterJour(jour)} fraicheur={fraicheur} />;
 
   if (caJour === null) {
     return (
@@ -145,7 +123,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
             libelleChoix="Autre jour"
           />
         )}
-        {present && <Constat constat={constat} reessayer={fraicheur !== null && enRetard(fraicheur) !== null} />}
+        {present && <Constat phrase={constat === null ? null : phraseConstat(constat)} reessayer={fraicheur !== null && enRetard(fraicheur) !== null} />}
         {anomalies !== null && <AnomaliesCommerciaux anomalies={anomalies} />}
         {speciale && (
           <p className="alerte" role="note">
@@ -214,7 +192,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
 
         <details className="carte discret">
           <summary>Ventes hors équipe et total du jour</summary>
-          <HorsEquipe lignes={caJour.lignes} />
+          <HorsEquipe lignes={caJour.lignes} total="Total du jour" />
         </details>
         <details className="carte discret">
           <summary>Détail des mises à jour, outil par outil</summary>

@@ -52,11 +52,15 @@ describe('enregistrerReglages', () => {
   it('réglages du lot 9.1 : affichés, modifiables, et la fin de journée reste après le début', async () => {
     const cles = (await depot().lire()).map((r) => r.cle);
     for (const cle of ['heure_debut_journee', 'heure_fin_journee', 'seuil_hausse_ca_pct', 'seuil_devis_archive_jours']) expect(cles).toContain(cle);
-    // Tranche 9.2a, sans effet visible : ces quatre réglages arrivent à l’écran avec la 9.2b.
-    for (const cle of ['seuil_mi_mois_pct', 'seuil_statut_retard_pct', 'seuil_ecart_net_pct', 'seuil_jour_decroche_pct']) expect(cles).not.toContain(cle);
+    // Lot 9.2b : les quatre seuils des pages Semaine et Mois et de l’alerte de mi-mois.
+    for (const cle of ['seuil_mi_mois_pct', 'seuil_statut_retard_pct', 'seuil_ecart_net_pct', 'seuil_jour_decroche_pct']) expect(cles).toContain(cle);
     const saisies = await saisiesActuelles();
     expect(await enregistrerReglages({ auteur: AUTEUR, saisies: { ...saisies, heure_debut_journee: '20:00' }, depot: depot() })).toMatchObject({ statut: 'refuse', erreurs: { heure_fin_journee: expect.stringContaining('après son début') } });
     expect(await enregistrerReglages({ auteur: AUTEUR, saisies: { ...saisies, heure_debut_journee: '20:00', heure_fin_journee: '21:00', seuil_devis_archive_jours: '60' }, depot: depot() })).toMatchObject({ statut: 'enregistre', message: '3 réglages enregistrés.' });
+    expect(await enregistrerReglages({ auteur: AUTEUR, saisies, depot: depot() })).toMatchObject({ statut: 'enregistre' });
+    const seuils = { seuil_mi_mois_pct: '45', seuil_statut_retard_pct: '80', seuil_ecart_net_pct: '25', seuil_jour_decroche_pct: '60' };
+    expect(await enregistrerReglages({ auteur: AUTEUR, saisies: { ...saisies, ...seuils }, depot: depot() })).toMatchObject({ statut: 'enregistre', message: '4 réglages enregistrés.' });
+    expect(await enregistrerReglages({ auteur: AUTEUR, saisies: { ...saisies, seuil_mi_mois_pct: '101' }, depot: depot() })).toMatchObject({ statut: 'refuse' });
     expect(await enregistrerReglages({ auteur: AUTEUR, saisies, depot: depot() })).toMatchObject({ statut: 'enregistre' });
   });
 

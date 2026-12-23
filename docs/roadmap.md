@@ -18,7 +18,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 8 | Année glissante des clients (C17, C23 amendées) et conversion appel décroché → vente (C26) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 | 8 bis | Absences des commerciaux (C27) et alertes d'activité : premier appel tardif, activité en baisse (C18 amendée) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 | 8 ter | Qualité de ce que voit la directrice commerciale : page Alertes sans doublon, textes propres, période personnalisée dans la vue détaillée (C18, C22, C24 et C26 amendées) | **En cours (22/12/2026)** — livré pour revue ; recette locale à 0 écart |
-| 9 | Intégration de la maquette ; partie A : dépôt public nettoyé et contrôlé (montants, emails, noms) | **En cours (23/12/2026)** — partie A et 9.1 fusionnées ; 9.2a livrée pour revue |
+| 9 | Intégration de la maquette ; partie A : dépôt public nettoyé et contrôlé (montants, emails, noms) | **En cours (23/12/2026)** — partie A, 9.1 et 9.2a fusionnées ; 9.2b livrée pour revue |
 
 ---
 
@@ -333,7 +333,13 @@ en deux PR : **a** (base et règles, sans effet visible), puis **b** (écrans).
 **Reporté** : activation alerte par alerte ; comparaison d'activité à la même heure. **Attend la directrice commerciale** :
 CA par heure, Direct DPC, type de client 2027 (« pas encore disponible »).
 
-**9.2a terminée quand** : chaque règle cassée une fois ; aucun écran ne change ; `npm run recette:lot9-2a` donne 0 écart
+**9.2b terminée quand** : les trois écrans (ordinateur et téléphone, états normal, sans objectif, congé, retard, panne,
+passé, à venir) n'affichent que des chiffres rendus par les fonctions de la base ; sans objectif saisi, « pas encore disponible »,
+jamais zéro ; objectifs saisis, modifiés et supprimés dans les Réglages, avec le journal ; réponses à Q36 appliquées par une
+migration ; chaque règle cassée une fois ; tests d'accès du lot 7 inchangés et verts ; `npm run recette:lot9-2b` donne 0 écart
+et montre l'effet des réponses à Q36.
+
+**9.2a terminée quand** : chaque règle cassée une fois ; aucun écran ne change ; `npm run recette:lot9-2a` (devenue `recette:lot9-2b`) donne 0 écart
 sur une semaine et un mois réels, dont la somme des jours égale la semaine et le mois.
 
 **9.1b terminée quand** : l'écran Aujourd'hui (ordinateur et téléphone, états matin, retard, panne, chargement)

@@ -1,16 +1,17 @@
 /*
- * Recette du lot 9.2a (Semaine en cours, Mois en cours, Historique, côté base), sans rien écrire
+ * Recette des lots 9.2a et 9.2b (Semaine en cours, Mois en cours, Historique, côté base), sans rien écrire
  * ailleurs que dans une base locale jetable.
  *
- *   npm run recette:lot9-2a
- *   npm run recette:lot9-2a -- --lundi 2026-12-14 --mois 2026-11-01
+ *   npm run recette:lot9-2b
+ *   npm run recette:lot9-2b -- --lundi 2026-12-14 --mois 2026-11-01
  *
  * 1. Base PGlite migrée comme la production, VRAIES collectes en lecture seule : Airtable,
  *    Flunter et Aircall (GET /v1/calls seulement).
  * 2. Les mêmes sources relues BRUTES ; règles du cadrage réécrites ici (centimes entiers).
  * 3. Une semaine et un mois réels, jour par jour et par personne ; projections comme si l'on
  *    était au milieu de la période ; chiffres clés de l'Historique ; rythme d'appels ; enfin,
- *    objectifs INVENTÉS saisis dans la base locale : prorata, statuts, alerte de mi-mois.
+ *    objectifs INVENTÉS saisis dans la base locale : prorata, statuts, alerte de mi-mois ;
+ *    et l'effet des trois réponses à Q36, ancienne règle face à la nouvelle.
  * N'affiche que des comptes, des montants et « commercial n°1 » : jamais un nom, un email ni un numéro.
  */
 import { AIRTABLE } from '../src/lib/airtable/ids.ts';
@@ -24,7 +25,7 @@ import { creerDepotAirtablePglite, creerDepotAppelsPglite, creerDepotCollectesPg
 
 function exiger(nom: string): string {
   const valeur = process.env[nom]?.trim();
-  if (!valeur) throw new Error(`recette lot 9.2a : variable d’environnement ${nom} absente (lancer avec --env-file=.env.local)`);
+  if (!valeur) throw new Error(`recette lot 9.2b : variable d’environnement ${nom} absente (lancer avec --env-file=.env.local)`);
   return valeur;
 }
 const option = (nom: string, defaut: string) => {
@@ -92,7 +93,7 @@ async function lireBrut(table: string, champs: string[]): Promise<Brut[]> {
     for (const c of champs) url.searchParams.append('fields[]', c);
     if (offset) url.searchParams.set('offset', offset);
     const reponse = await fetch(url, { headers: { authorization: `Bearer ${jeton}` } });
-    if (!reponse.ok) throw new Error(`recette lot 9.2a, lecture brute : réponse ${reponse.status}`);
+    if (!reponse.ok) throw new Error(`recette lot 9.2b, lecture brute : réponse ${reponse.status}`);
     const page = (await reponse.json()) as { records: Brut[]; offset?: string };
     tout.push(...page.records);
     offset = page.offset;
@@ -245,6 +246,7 @@ const moyenne = (l: number[]) => l.reduce((s, x) => s + x, 0) / l.length;
 const m = { appels: moyenne(mesures.map((x) => x.appels)), duree: moyenne(mesures.map((x) => x.duree)), premier: moyenne(mesures.flatMap((x) => (x.premier === null ? [] : [x.premier]))) };
 const hm = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
 const depart = Math.floor(R.heure_debut_journee! / 100) * 3600 + (R.heure_debut_journee! % 100) * 60;
+const limite = Math.floor(R.heure_limite_premier_appel! / 100) * 3600 + (R.heure_limite_premier_appel! % 100) * 60;
 const net = R.seuil_ecart_net_pct! / 100;
 type A = { id: string | null; appels: string; duree: number; premier: string | null; a: boolean; d: boolean; p: boolean | null };
 const vus2 = await un<A>(`select commercial_record_id as id, appels_par_jour::text as appels, duree_par_jour_secondes as duree, premier_appel as premier, appels_a_surveiller as a, duree_a_surveiller as d, premier_appel_a_surveiller as p from rythme_appels_semaine($1::date, $2::date) where bloc = 'equipe'`, [LUNDI, AUJ]);
@@ -253,9 +255,13 @@ ligne('moyenne de l’équipe', dire({ appels: (arrondi(m.appels * 10) / 10).toF
 for (const x of mesures.sort((a, b) => numero.get(a.id)!.localeCompare(numero.get(b.id)!))) {
   const v = vus2.find((y) => y.id === x.id)!;
   const drapeaux = (l: (boolean | null)[]) => ['appels', 'temps', 'premier appel'].filter((_, i) => l[i]).join(' + ') || 'rien';
-  ligne(numero.get(x.id)!, `${dire({ appels: (arrondi(x.appels * 10) / 10).toFixed(1), duree: arrondi(x.duree), premier: x.premier === null ? null : hm(x.premier) })} ; à surveiller : ${drapeaux([x.appels <= m.appels * (1 - net) + 1e-9, x.duree <= m.duree * (1 - net) + 1e-9, x.premier === null ? null : x.premier - depart >= (m.premier - depart) * (1 + net) - 1e-9])}`,
+  ligne(numero.get(x.id)!, `${dire({ appels: (arrondi(x.appels * 10) / 10).toFixed(1), duree: arrondi(x.duree), premier: x.premier === null ? null : hm(x.premier) })} ; à surveiller : ${drapeaux([x.appels <= m.appels * (1 - net) + 1e-9, x.duree <= m.duree * (1 - net) + 1e-9, x.premier === null ? null : x.premier > limite])}`,
     `${dire(v)} ; à surveiller : ${drapeaux([v.a, v.d, v.p])}`);
 }
+
+const ancienne = mesures.filter((x) => x.premier !== null && x.premier - depart >= (m.premier - depart) * (1 + net) - 1e-9);
+const nouvelle = mesures.filter((x) => x.premier !== null && x.premier > limite);
+console.log(`effet Q36-3, premier appel à surveiller : ${ancienne.length} personne(s) avant (20 % depuis le début de journée), ${nouvelle.length} après (moyenne après ${hm(limite)})`);
 
 // ---------- objectifs inventés, base locale seulement ----------
 console.log('\n=== objectifs INVENTÉS, base locale (règle réécrite | base | écart) ===');
@@ -274,7 +280,23 @@ if (plusJours(LUNDI, 6) <= finMois) {
     const but = arrondi((vise.get(p.id)! * nbSemaine) / ouvresMois.length);
     const l = semaine.find((x) => x.commercial_record_id === p.id)!;
     ligne(`${numero.get(p.id)} : objectif de la semaine`, euros(but), l.objectif);
-    ligne(`${numero.get(p.id)} : statut vu du ${auj}`, statut(ca(new Set([p.id]), LUNDI, plusJours(LUNDI, 6)), but, ouvresS.filter((j) => j <= auj).length, ouvresS.length), l.statut);
+    ligne(`${numero.get(p.id)} : statut vu du ${auj}`, statut(ca(new Set([p.id]), LUNDI, plusJours(LUNDI, 6)), but, ouvresS.filter((j) => j < auj).length, ouvresS.length), l.statut);
+  }
+}
+// Effet Q36-2, sur les ventes connues le soir de chaque jour : source brute, objectifs inventés.
+for (const [nom, du, au, but] of [['semaine', LUNDI, plusJours(LUNDI, 6), (id: string) => arrondi((vise.get(id)! * nbSemaine) / ouvresMois.length)], ['mois', moisSemaine, finMois, (id: string) => vise.get(id)!]] as const) {
+  const o = jours(du, au).filter(ouvre);
+  for (const auj of o.filter((j) => j <= AUJ).slice(0, 5)) {
+    const compte = (inclus: boolean) => {
+      const r: Record<string, number> = {};
+      for (const p of equipe) {
+        const n = o.filter((j) => (inclus ? j <= auj : j < auj)).length;
+        const s = n === 0 ? 'sans statut' : statut(ca(new Set([p.id]), du, auj), but(p.id), n, o.length);
+        r[s] = (r[s] ?? 0) + 1;
+      }
+      return Object.entries(r).sort().map(([s, x]) => `${s} ${x}`).join(', ');
+    };
+    console.log(`effet Q36-2, ${nom}, ${auj} : avant [${compte(true)}] | après [${compte(false)}]`);
   }
 }
 ligne('objectif du mois de l’équipe', euros([...vise.values()].reduce((s, x) => s + x, 0)), (await un<{ x: string }>(`select objectif::text as x from avancement_equipe('mois', $1::date, $2::date)`, [LUNDI, AUJ]))[0]!.x);

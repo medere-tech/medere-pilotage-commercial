@@ -1,151 +1,190 @@
-import { exigerAcces } from '@/lib/acces/garde';
-import { ReservesAppels, SansProjection, TableauComparaison, TableauMoyennes } from '@/app/_composants/comparaisons';
-import { AnomaliesCommerciaux, EtatSources } from '@/app/_composants/etat';
+import { enRetard, quand } from '@/app/_aujourdhui/fraicheur';
+import { CarteErreur } from '@/app/_composants/carte-erreur';
+import { Chiffre, Ecart, totalEquipe } from '@/app/_composants/chiffres';
+import { TableauComparaison, TableauMoyennes } from '@/app/_composants/comparaisons';
+import { Constat } from '@/app/_composants/constat';
+import { AnomaliesCommerciaux } from '@/app/_composants/etat';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
-import { TableauBloc, TableauHorsEquipe } from '@/app/_composants/tableaux';
-import { jourDemande, type AnomalieCommercial, type Comparaison, type EtatSource, type LecteurTableauDeBord } from '@/lib/ca/lecteur';
+import { TetePage } from '@/app/_composants/tete';
+import { CarteEquipe } from '@/app/_periodes/equipe';
+import { Freelances, Personnes } from '@/app/_periodes/personnes';
+import { PiedPeriode } from '@/app/_periodes/pied';
+import { JourParJour, RythmeAppels } from '@/app/_periodes/semaine';
+import { exigerAcces } from '@/lib/acces/garde';
+import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
+import { jourDemande, type Comparaison } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
+import { phrasePeriode, raisonN1 } from '@/lib/constats/phrases-periodes';
 import { accorder } from '@/lib/format/accords';
 import { formaterEuros, formaterJour } from '@/lib/format/affichage';
+import { creerLire } from '@/lib/lecture';
+import { creerLecteurPeriodesSupabase } from '@/lib/periodes/lecteur-supabase';
+import { creerDepotReglagesSupabase } from '@/lib/reglages/depot-reglages-supabase';
+import { valeurFormulaire } from '@/lib/reglages/validation';
 import { decalerJour, jourParis } from '@/lib/temps/paris';
 
 export const dynamic = 'force-dynamic';
 
-type Vue = Awaited<ReturnType<LecteurTableauDeBord['caSemaine']>>;
-type Moyennes = Awaited<ReturnType<LecteurTableauDeBord['moyennesActivite']>>;
+const lire = creerLire('écran semaine');
 
-/** Vue semaine (lundi à dimanche) : CA de l'équipe face à l'objectif, reste à faire, projection en jours ouvrés. */
-export default async function VueSemaine({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** Seuils « à surveiller », pour les écrire en toutes lettres. */
+async function lireSeuils() {
+  const reglages = await creerDepotReglagesSupabase().lire();
+  const de = (cle: string) => {
+    const r = reglages.find((x) => x.cle === cle);
+    if (!r) throw new Error(`réglage « ${cle} » absent`);
+    return r;
+  };
+  return { ecart: de('seuil_ecart_net_pct').valeur, limite: valeurFormulaire(de('heure_limite_premier_appel')) };
+}
+
+const montantAlors = (c: Comparaison | null) => {
+  const reference = c?.disponible ? (totalEquipe(c)?.caReference ?? null) : null;
+  return reference === null ? null : <small>{formaterEuros(reference)} au même stade</small>;
+};
+
+/**
+ * Semaine en cours (lot 9.2b, maquette) : le constat, l'équipe face à son objectif, jour par jour, puis
+ * par personne, et le rythme d'appels. « ?jour= » montre la semaine de ce jour. Aucun calcul :
+ * chaque chiffre vient de la base (C28, C35 à C40).
+ */
+export default async function Semaine({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
   await exigerAcces();
-  const lecteur = creerLecteurSupabase();
-  const demande = jourDemande((await searchParams).jour);
-
-  let vue: Vue | null = null;
-  let sources: EtatSource[] | null = null;
-  let anomalies: AnomalieCommercial[] = [];
-  try {
-    [vue, sources, anomalies] = await Promise.all([lecteur.caSemaine(demande), lecteur.etatCollectes(), lecteur.anomalies()]);
-  } catch (erreur) {
-    console.error(`vue semaine : ${(erreur as Error).message}`);
-  }
-
-  // Chaque bloc a son propre état : une fonction en panne n'efface pas les autres.
-  let comparaisons: Comparaison[] | null = null;
-  try {
-    comparaisons = await Promise.all([lecteur.comparaison('semaine_precedente', demande), lecteur.comparaison('semaine_n1', demande)]);
-  } catch (erreur) {
-    console.error(`vue semaine, comparaisons : ${(erreur as Error).message}`);
-  }
-  let moyennes: Moyennes | null = null;
-  try {
-    moyennes = await lecteur.moyennesActivite(demande);
-  } catch (erreur) {
-    console.error(`vue semaine, moyennes d’activité : ${(erreur as Error).message}`);
-  }
-  const aircallNonConfiguree = sources?.some((s) => s.source === 'aircall' && s.nonConfiguree) ?? false;
-
-  // « En cours » seulement pour la semaine qui contient aujourd'hui ; une autre porte ses dates.
+  const ca = creerLecteurSupabase();
+  const ecran = creerLecteurAujourdhuiSupabase();
+  const periodes = creerLecteurPeriodesSupabase();
   const aujourdhui = jourParis(new Date());
-  const enCours = vue !== null && vue.lundi <= aujourdhui && aujourdhui <= vue.dimanche;
+  const demande = jourDemande((await searchParams).jour);
+  const jour = demande ?? aujourdhui;
+
+  const [a, lignes, fraicheur, constat, jours, precedente, anDernier] = await Promise.all([
+    lire('équipe', () => ecran.avancement('semaine', jour)),
+    lire('par personne', () => periodes.parPersonne('semaine', jour)),
+    lire('fraîcheur', () => ecran.fraicheur()),
+    lire('constat', () => periodes.constat('semaine', jour)),
+    lire('jour par jour', () => periodes.joursSemaine(jour)),
+    lire('semaine précédente', () => ca.comparaison('semaine_precedente', jour)),
+    lire('an dernier', () => ca.comparaison('semaine_n1', jour)),
+  ]);
+  if (a === null || lignes === null) {
+    return (
+      <>
+        <EnTete actif="semaine" />
+        <main id="contenu" className="aujourdhui">
+          <TetePage titre={demande === null ? titreEcran('semaine') : 'Semaine choisie'} precision={null} fraicheur={fraicheur} />
+          <CarteErreur action="/semaine" jour={demande} />
+        </main>
+      </>
+    );
+  }
+  const [rythme, seuils, moyennes, disponibilite, anomalies, sources] = await Promise.all([
+    lire('rythme d’appels', () => periodes.rythme(jour)),
+    lire('seuils', lireSeuils),
+    lire('appels du week-end', () => ca.moyennesActivite(jour)),
+    lire('disponibilité de l’an dernier', () => periodes.disponibiliteN1()),
+    lire('anomalies', () => ca.anomalies()),
+    lire('mises à jour', () => ca.etatCollectes()),
+  ]);
+
+  const enCours = a.debut <= aujourdhui && aujourdhui <= a.fin;
+  const finie = a.fin < aujourdhui;
+  const dates = `du ${formaterJour(a.debut)} au ${formaterJour(a.fin)}`;
+  const duree = accorder(a.joursOuvres, 'jour ouvré', 'jours ouvrés');
+  const equipe = lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'total') ?? null;
+  const phrase = constat === null ? null : phrasePeriode(constat);
+  const appels = enCours ? (fraicheur?.find((f) => f.donnee === 'appels' && f.enRetard) ?? null) : null;
+  const navigation = (
+    <NavigationPeriode
+      chemin="/semaine"
+      jourChoisi={a.debut}
+      precedent={{ jour: decalerJour(a.debut, -7), libelle: 'Semaine précédente' }}
+      suivant={{ jour: decalerJour(a.debut, 7), libelle: 'Semaine suivante' }}
+      libelleChoix="Semaine contenant le"
+    />
+  );
+  const tete = <TetePage titre={enCours ? titreEcran('semaine') : `Semaine ${dates}`} precision={enCours ? `${dates}, ${duree}` : duree} fraicheur={fraicheur} />;
+
+  if (a.debut > aujourdhui) {
+    return (
+      <>
+        <EnTete actif="semaine" />
+        <main id="contenu" className="aujourdhui">
+          {tete}
+          {navigation}
+          <section className="carte pas-commencee">
+            <h2>Cette semaine n’a pas commencé.</h2>
+            <p>Ses chiffres arriveront à partir du {formaterJour(a.debut)}.</p>
+          </section>
+        </main>
+      </>
+    );
+  }
 
   return (
     <>
       <EnTete actif="semaine" />
-      <main id="contenu">
-        {vue === null ? (
-          <>
-            <h1>{demande === null ? titreEcran('semaine') : 'Semaine choisie'}</h1>
-            <p role="alert">Chiffres indisponibles : la base n’a pas répondu. Réessayer dans quelques minutes.</p>
-          </>
-        ) : (
-          <>
-            <h1>{enCours ? titreEcran('semaine') : `Semaine du ${formaterJour(vue.lundi)} au ${formaterJour(vue.dimanche)}`}</h1>
-            <p className="sous-titre">
-              {enCours && `Du ${formaterJour(vue.lundi)} au ${formaterJour(vue.dimanche)}. `}
-              Heure de Paris. Les ventes du samedi et du dimanche
-              comptent dans la semaine.
-            </p>
-            <NavigationPeriode
-              chemin="/semaine"
-              jourChoisi={vue.lundi}
-              precedent={{ jour: decalerJour(vue.lundi, -7), libelle: 'Semaine précédente' }}
-              suivant={{ jour: decalerJour(vue.lundi, 7), libelle: 'Semaine suivante' }}
-              libelleChoix="Semaine contenant le"
-            />
-            <AnomaliesCommerciaux anomalies={anomalies} />
-            <h2 id="titre-objectif">Objectif de l’équipe</h2>
-            <dl className="synthese" aria-labelledby="titre-objectif">
-              <div>
-                <dt>CA de l’équipe</dt>
-                <dd>{formaterEuros(vue.synthese.caEquipe)}</dd>
-              </div>
-              <div>
-                <dt>Objectif de la semaine</dt>
-                <dd>
-                  {vue.synthese.objectif === null ? 'non défini' : formaterEuros(vue.synthese.objectif)}
-                  <small>minimum, modifiable dans la page Réglages</small>
-                </dd>
-              </div>
-              <div>
-                <dt>Reste à faire</dt>
-                <dd>{vue.synthese.resteAFaire === null ? 'non calculable' : formaterEuros(vue.synthese.resteAFaire)}</dd>
-              </div>
-              <div>
-                <dt>Projection de fin de semaine</dt>
-                <dd>
-                  {vue.synthese.projection === null || vue.synthese.rythme === null ? (
-                    <SansProjection disponibleLe={vue.synthese.projectionDisponibleLe} />
-                  ) : (
-                    <>
-                      {formaterEuros(vue.synthese.projection)}
-                      <small>
-                        {formaterEuros(vue.synthese.caJoursTermines)} sur les jours terminés, puis {formaterEuros(vue.synthese.rythme)} par
-                        jour ouvré (rythme de {accorder(vue.synthese.joursOuvresTermines, 'jour ouvré terminé', 'jours ouvrés terminés')}) sur{' '}
-                        {accorder(vue.synthese.joursOuvresRestants, 'jour ouvré restant', 'jours ouvrés restants')}. La journée en cours n’entre pas dans le rythme.
-                      </small>
-                    </>
-                  )}
-                </dd>
-              </div>
-            </dl>
-            <h2>Par commercial</h2>
-            <TableauBloc id="titre-equipe" titre="Équipe" lignes={vue.lignes} bloc="equipe" libelleCa="CA de la semaine" libelleTotal="Total équipe" avecWeekEnd />
-            <h2>Hors équipe</h2>
-            <TableauBloc id="titre-freelances" titre="Freelances (hors CA et objectif de l’équipe)" lignes={vue.lignes} bloc="freelances" libelleCa="CA de la semaine" libelleTotal="Total freelances" avecWeekEnd />
-            <TableauHorsEquipe id="titre-hors-equipe" lignes={vue.lignes} libelleCa="CA de la semaine" avecEnAttente avecWeekEnd />
-          </>
+      <main id="contenu" className="aujourdhui">
+        {tete}
+        {!enCours && navigation}
+        <Constat phrase={phrase} reessayer={constat?.code === 'donnees_en_retard' || (enCours && fraicheur !== null && enRetard(fraicheur) !== null)} action="/semaine" jour={demande} />
+        {anomalies !== null && <AnomaliesCommerciaux anomalies={anomalies} />}
+        <div className="cartes">
+          <CarteEquipe a={a} periode="semaine" statut={equipe?.statut ?? null} finie={finie}>
+            <Chiffre nom="Face à la semaine précédente">
+              <Ecart comparaison={precedente} />{' '}
+              {montantAlors(precedente)}
+            </Chiffre>
+            <Chiffre nom="Face à l’an dernier">
+              <Ecart comparaison={anDernier} aPartirDu={disponibilite?.semaines_a_partir_du} />{' '}
+              {montantAlors(anDernier)}
+            </Chiffre>
+          </CarteEquipe>
+          <JourParJour jours={jours} caWeekEnd={equipe?.caWeekEnd ?? null} />
+        </div>
+        <Personnes
+          lignes={lignes}
+          periode="semaine"
+          debut={a.debut}
+          finie={finie}
+          titre="CA de la semaine, par commercial"
+          comparaisons={[
+            { titre: 'Semaine précédente', comparaison: precedente },
+            { titre: 'An dernier', comparaison: anDernier },
+          ]}
+          joursEcoules={a.joursOuvresEcoules}
+          notes={
+            <>
+              {(precedente === null || anDernier === null) && <p role="alert">Comparaisons non lues : la base n’a pas répondu.</p>}
+              {precedente?.disponible && <p>Comparaisons sur le même nombre de jours ouvrés terminés, sans la journée en cours ni le week-end.</p>}
+              {anDernier?.motif === 'reference_non_couverte' && disponibilite !== null && <p>{raisonN1(disponibilite, 'semaine')}</p>}
+            </>
+          }
+        />
+        <Freelances lignes={lignes} />
+        <RythmeAppels lignes={rythme} seuils={seuils} arretes={appels === null ? null : quand(appels.derniereMiseAJour)} />
+        {precedente !== null && anDernier !== null && precedente.k > 0 && (
+          <details className="carte discret">
+            <summary>Détail des comparaisons, en euros</summary>
+            <TableauComparaison id="detail-precedente" comparaison={precedente} />
+            <TableauComparaison id="detail-an-dernier" comparaison={anDernier} />
+          </details>
         )}
-        <h2 id="comparaisons">Comparaisons à périmètre égal</h2>
-        {comparaisons === null ? (
-          <p role="alert">Comparaisons indisponibles : la base n’a pas répondu.</p>
-        ) : (
-          <>
-            <p className="sous-titre">
-              Même nombre de jours ouvrés terminés de chaque côté (lundi au vendredi hors fériés, journée en cours exclue). Le CA du week-end reste
-              dans sa colonne « dont week-end » ci-dessus.
-            </p>
-            <TableauComparaison id="titre-comparaison-s1" comparaison={comparaisons[0]!} />
-            <TableauComparaison id="titre-comparaison-n1" comparaison={comparaisons[1]!} />
-          </>
+        {moyennes !== null && (
+          <details className="carte discret">
+            <summary>Appels du week-end et des jours fériés</summary>
+            <TableauMoyennes id="detail-moyennes" titre="Équipe" lignes={moyennes.lignes} bloc="equipe" />
+            <TableauMoyennes id="detail-moyennes-freelances" titre="Freelances" lignes={moyennes.lignes} bloc="freelances" />
+          </details>
         )}
-        <h2 id="moyennes">Moyennes d’activité de la semaine</h2>
-        {moyennes === null ? (
-          <p role="alert">Moyennes d’activité indisponibles : la base n’a pas répondu.</p>
-        ) : (
-          <>
-            <p className="sous-titre">
-              Sur {accorder(moyennes.joursOuvresTermines, 'jour ouvré terminé', 'jours ouvrés terminés')} de la semaine (appels sortants Aircall et
-              Flunter, doublons retirés) : total ÷ nombre de jours ouvrés terminés. L’heure moyenne du premier appel ne porte que sur les jours avec au
-              moins un appel (nombre entre parenthèses). Les appels du week-end et des fériés sont comptés à part. « CA seulement » exclu.
-            </p>
-            <ReservesAppels aircallNonConfiguree={aircallNonConfiguree} />
-            <TableauMoyennes id="titre-moyennes-equipe" titre="Équipe (hors « CA seulement »)" lignes={moyennes.lignes} bloc="equipe" />
-            <TableauMoyennes id="titre-moyennes-freelances" titre="Freelances" lignes={moyennes.lignes} bloc="freelances" />
-          </>
+        <PiedPeriode lignes={lignes} total="Total de la semaine" sources={sources} />
+        {enCours && (
+          <details className="carte discret">
+            <summary>Voir une autre semaine</summary>
+            {navigation}
+          </details>
         )}
-        <EtatSources sources={sources} />
       </main>
     </>
   );
