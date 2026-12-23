@@ -1,0 +1,44 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+/* WCAG 2.1 AA : contrastes calculés sur les jetons réellement écrits dans globals.css, et cibles de 44 px. */
+const css = readFileSync('src/app/globals.css', 'utf8');
+const jeton = (nom: string): string => {
+  const m = new RegExp(`--${nom}:\\s*(#[0-9a-f]{6})\\b`).exec(css);
+  if (!m) throw new Error(`jeton --${nom} absent`);
+  return m[1]!;
+};
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+function contraste(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
+  return (x! + 0.05) / (y! + 0.05);
+}
+
+describe('contrastes des jetons', () => {
+  it('l’instrument : noir sur blanc 21, gris clair refusé', () => {
+    expect(contraste('#000000', '#ffffff')).toBeCloseTo(21, 5);
+    expect(contraste('#aaaaaa', '#ffffff')).toBeLessThan(4.5);
+  });
+  it.each([
+    ...['texte', 'texte-second', 'texte-discret', 'marque', 'marque-fonce', 'erreur', 'succes', 'alerte'].flatMap((t) => [[t, 'surface'], [t, 'fond'], [t, 'survol']]),
+    ['texte-second', 'trait-doux'], ['texte', 'trait-doux'], ['succes', 'succes-fond'], ['alerte', 'alerte-fond'], ['erreur', 'erreur-fond'], ['marque', 'marque-fond'], ['surface', 'texte'], ['surface', 'marque'],
+  ])('texte %s sur %s : 4,5 au moins', (texte, fond) => {
+    expect(contraste(jeton(texte!), jeton(fond!))).toBeGreaterThanOrEqual(4.5);
+  });
+  it.each([['champ', 'surface'], ['champ', 'fond'], ['marque', 'fond'], ['marque', 'trait-doux'], ['serie-1', 'surface']])('élément %s sur %s : 3 au moins', (a, b) => {
+    expect(contraste(jeton(a), jeton(b))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('feuille de style', () => {
+  it('cible tactile de 44 px, focus visible, mouvement réduit respecté', () => {
+    expect(css).toMatch(/--cible:\s*44px/);
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--marque\)/);
+    expect(css).toContain('prefers-reduced-motion');
+    expect(css).not.toMatch(/outline:\s*(?:0|none)/);
+  });
+});

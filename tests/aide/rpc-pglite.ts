@@ -47,6 +47,25 @@ export const FONCTIONS_ECRANS = [
   'ajouter_absence',
   'modifier_absence',
   'supprimer_absence',
+  // Lot 9.1b (src/lib/aujourdhui/lecteur.ts, src/lib/journees/depot-journees.ts, src/lib/alertes/lecteur-pilotage.ts)
+  'fraicheur_ecran',
+  'avancement_equipe',
+  'ca_jour_ouvre_precedent',
+  'plus_long_trou_jour',
+  'soir_week_end',
+  'a_traiter',
+  'ce_qui_va_bien',
+  'constat_aujourdhui',
+  'ordre_personnes',
+  'nb_alertes_du_jour',
+  'jours_ouvres_activite',
+  'alertes_activite',
+  'liste_journees_speciales',
+  'ajouter_journee_speciale',
+  'modifier_journee_speciale',
+  'supprimer_journee_speciale',
+  'devis_archives',
+  'devis_archives_liste',
 ] as const;
 
 const NOM_PARAMETRE = /^p_[a-z_]+$/;

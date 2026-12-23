@@ -12,23 +12,23 @@ export type EtatAbsence = {
 
 type Entree = { auteur: string; saisies: Record<string, string>; depot: DepotAbsences };
 
-function refus(saisies: Record<string, string>, erreurs: Record<string, string>): EtatAbsence {
+export function refus(saisies: Record<string, string>, erreurs: Record<string, string>): EtatAbsence {
   return { statut: 'refuse', message: 'Rien n’a été enregistré : corrigez la saisie signalée.', erreurs, saisies };
 }
 
 /** La base refait chaque contrôle ; un refus de sa part ne modifie rien, son détail technique va dans les journaux du serveur. */
-async function ecrire(quoi: string, saisies: Record<string, string>, ok: string, action: () => Promise<unknown>): Promise<EtatAbsence> {
+export async function ecrire(quoi: string, saisies: Record<string, string>, ok: string, action: () => Promise<unknown>): Promise<EtatAbsence> {
   try {
     await action();
     return { statut: 'enregistre', message: ok, erreurs: {}, saisies: {} };
   } catch (erreur) {
     const texte = erreur instanceof Error ? erreur.message : String(erreur);
-    console.error(`absences : ${quoi} refusé par la base : ${texte}`);
+    console.error(`réglages : ${quoi} refusé par la base : ${texte}`);
     return { statut: 'refuse', message: 'La base a refusé l’enregistrement, rien n’a été modifié.', erreurs: {}, saisies };
   }
 }
 
-function identifiant(saisie: string | undefined): number | null {
+export function identifiant(saisie: string | undefined): number | null {
   const n = Number(saisie);
   return saisie && Number.isSafeInteger(n) && n > 0 ? n : null;
 }

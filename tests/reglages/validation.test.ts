@@ -106,8 +106,15 @@ describe('validation côté serveur', () => {
   });
 
   it('fenêtre du brief : la fin doit être après le début (égalité refusée)', () => {
-    expect(erreurs({ heure_fin_brief_matin: '09:00' }).heure_fin_brief_matin).toBe('La fin de la fenêtre du brief doit être après son heure de début (9h 00).');
+    expect(erreurs({ heure_fin_brief_matin: '09:00' }).heure_fin_brief_matin).toBe('La fin de la fenêtre du brief doit être après son heure de début (9\u00a0h\u00a000).');
     expect(erreurs({ heure_brief_matin: '13:00', heure_fin_brief_matin: '15:00' })).toEqual({});
+  });
+
+  it('journée de travail : la fin doit être après le début (égalité refusée)', () => {
+    const journee = [r('heure_debut_journee', '700.00', 'heure (HHMM)'), r('heure_fin_journee', '1900.00', 'heure (HHMM)')];
+    const v = (debut: string, fin: string) => validerSaisies(journee, { heure_debut_journee: debut, heure_fin_journee: fin });
+    expect(v('08:00', '19:30')).toEqual({ ok: true, valeurs: { heure_debut_journee: 800, heure_fin_journee: 1930 } });
+    for (const fin of ['08:00', '07:59']) expect(v('08:00', fin)).toEqual({ ok: false, erreurs: { heure_fin_journee: 'La fin de la journée doit être après son début (8\u00a0h\u00a000).' } });
   });
 
   it('réglage d’unité inconnue ou champ absent : refus (fail-closed)', () => {

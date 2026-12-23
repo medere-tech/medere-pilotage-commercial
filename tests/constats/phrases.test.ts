@@ -26,6 +26,9 @@ const valeurs = {
 const constat = (code: string, v: object = {}, a: object = {}) => {
   const p = phraseConstat({ code, valeurs: { ...valeurs, ...v, avancement: { ...avancement, ...a } } }, '2026');
   controler(p.titre, p.suite);
+  // Le passage mis en valeur est une partie du titre, avec un chiffre ou un mot de résultat ; aucun quand les données sont en retard.
+  if (code === 'donnees_en_retard') expect(p.accent).toBeNull();
+  else expect(p.titre.split(p.accent!)).toHaveLength(2);
   return [lisible(p.titre), p.suite && lisible(p.suite)];
 };
 
@@ -46,10 +49,10 @@ describe('constat du jour', () => {
   });
 
   it.each([
-    ['appels', { appels_en_retard: true }, 'Les appels ne sont pas à jour depuis le mardi 22/12 à 13h 02.', 'Le CA et les devis sont justes. Prochaine mise à jour vers 17h 00.'],
-    ['ventes', { ventes_en_retard: true }, 'Les ventes et les devis ne sont pas à jour depuis le mardi 22/12 à 16h 01.', 'Les appels sont justes. Prochaine mise à jour vers 17h 00.'],
-    ['tout', { ventes_en_retard: true, appels_en_retard: true }, 'Les ventes, les devis et les appels ne sont pas à jour.', 'Ne tirez pas de conclusion avant la prochaine mise à jour, vers 17h 00.'],
-    ['jamais mis à jour', { appels_en_retard: true, appels_le: null }, 'Les appels ne sont pas encore disponibles.', 'Le CA et les devis sont justes. Prochaine mise à jour vers 17h 00.'],
+    ['appels', { appels_en_retard: true }, 'Les appels ne sont pas à jour depuis le mardi 22/12 à 13 h 02.', 'Le CA et les devis sont justes. Prochaine mise à jour vers 17 h 00.'],
+    ['ventes', { ventes_en_retard: true }, 'Les ventes et les devis ne sont pas à jour depuis le mardi 22/12 à 16 h 01.', 'Les appels sont justes. Prochaine mise à jour vers 17 h 00.'],
+    ['tout', { ventes_en_retard: true, appels_en_retard: true }, 'Les ventes, les devis et les appels ne sont pas à jour.', 'Ne tirez pas de conclusion avant la prochaine mise à jour, vers 17 h 00.'],
+    ['jamais mis à jour', { appels_en_retard: true, appels_le: null }, 'Les appels ne sont pas encore disponibles.', 'Le CA et les devis sont justes. Prochaine mise à jour vers 17 h 00.'],
   ])('en retard : %s', (_n, v, titre, suite) => {
     expect(constat('donnees_en_retard', v)).toEqual([titre, suite]);
   });
@@ -78,7 +81,7 @@ describe('à traiter', () => {
 
   it('premier appel tardif, puis baisse seule, et retour de congé', () => {
     expect(ligne([TARDIF, BAISSE])).toMatchObject({
-      titre: 'Commercial A a passé son premier appel à 11h 24 le lundi 21/12', details: ['L’heure limite est 11h 00.', '29 appels le lundi 21/12, contre 44,2 en moyenne.'],
+      titre: 'Commercial A a passé son premier appel à 11 h 24 le lundi 21/12', details: ['L’heure limite est 11 h 00.', '29 appels le lundi 21/12, contre 44,2 en moyenne.'],
     });
     expect(ligne([BAISSE], { retour: '2026-12-28' })).toMatchObject({
       titre: 'Commercial A a passé 29 appels le lundi 21/12', details: ['Sa moyenne est de 44,2 appels par jour.', 'En congé aujourd’hui, retour le lundi 28/12.'],

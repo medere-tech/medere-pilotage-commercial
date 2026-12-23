@@ -35,7 +35,7 @@ function message(erreur: unknown): string {
 export async function executerAlertes(entree: {
   depot: DepotAlertes;
   slack: EnvoiSlack | VariablesAbsentes;
-  /** Origine du dashboard (ex. « https://… »), pour le lien du brief vers la page Devis et clients. */
+  /** Origine du dashboard (ex. « https://… »), pour le lien du brief vers la page Devis. */
   adresseDashboard?: string;
   maintenant?: () => Date;
 }): Promise<ResultatAlertes> {

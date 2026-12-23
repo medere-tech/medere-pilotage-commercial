@@ -11,7 +11,7 @@ figerDate();
 describe('messages Slack', () => {
   it('alerte du mercredi', () => {
     expect(ligneAlerte('equipe_mercredi', { seuil_pct: 50, heure: '20:00', ca_equipe: 6000, objectif: 13000, seuil_montant: 6500 })).toBe(
-      'Équipe sous 50 % de l’objectif ce mercredi à 20h 00 : 6\u202f000,00\u00a0€ sur 13\u202f000,00\u00a0€ (seuil 6\u202f500,00\u00a0€).',
+      'Équipe sous 50 % de l’objectif ce mercredi à 20\u00a0h\u00a000 : 6\u202f000,00\u00a0€ sur 13\u202f000,00\u00a0€ (seuil 6\u202f500,00\u00a0€).',
     );
   });
 
@@ -106,7 +106,7 @@ describe('messages Slack', () => {
     expect(texte.split('\n')[1]).toBe('CA d’hier (équipe) : 3\u202f000,00\u00a0€');
   });
 
-  it('C19 : les devis qui franchissent les 7 jours forment un seul bloc, avec le lien vers la page Devis et clients', () => {
+  it('C19 : les devis qui franchissent les 7 jours forment un seul bloc, avec le lien vers la page Devis', () => {
     const texte = formaterMessage(
       {
         id: 2,
@@ -169,7 +169,7 @@ describe('lot 8 bis : alertes d’appels et absences dans le brief (C18 amendée
 
   it('premier appel tardif : heure à la minute, heure limite et jour évalué', () => {
     expect(ligneAlerte('premier_appel_tardif', { nom: 'Commercial B', jour: '2026-12-14', heure_premier_appel: '11:00:01', heure_limite: '11:00', nb_appels: 3 })).toBe(
-      'Commercial B : premier appel à 11h 00 le lundi 14/12 (après 11h 00).',
+      'Commercial B : premier appel à 11\u00a0h\u00a000 le lundi 14/12 (après 11\u00a0h\u00a000).',
     );
   });
 
@@ -194,7 +194,7 @@ describe('lot 8 bis : alertes d’appels et absences dans le brief (C18 amendée
       'En congé : Commercial A, retour le lundi 21/12',
       'Sans appel ce jour-là : Commercial B, Commercial D',
       'Alertes du jour :',
-      '• Commercial E : premier appel à 11h 20 le lundi 14/12 (après 11h 00).',
+      '• Commercial E : premier appel à 11\u00a0h\u00a020 le lundi 14/12 (après 11\u00a0h\u00a000).',
     ]);
   });
 
@@ -220,7 +220,7 @@ describe('lot 8 bis : alertes d’appels et absences dans le brief (C18 amendée
     expect(lignes.slice(6, 9)).toEqual([
       'Activité du lundi 14/12 :',
       'En congé : Commercial A, retour le lundi 21/12',
-      'Alertes d’appels non évaluées : collecte Flunter en retard (dernière réussite : mardi 15/12 à 6h 10 ; seuil : 2 h)',
+      'Alertes d’appels non évaluées : collecte Flunter en retard (dernière réussite : mardi 15/12 à 6\u00a0h\u00a010 ; seuil : 2 h)',
     ]);
   });
 

@@ -12,7 +12,7 @@ const CODES: Record<string, string> = {
 };
 
 const deux = (n: number) => String(n).padStart(2, '0');
-/** Heure stockée HHMM (900, 1200) → « 9h 00 ». */
+/** Heure stockée HHMM (900, 1200) → « 9 h 00 ». */
 const heureHhmm = (hhmm: string) => formaterHeure(`${deux(Math.trunc(Number(hhmm) / 100))}:${deux(Number(hhmm) % 100)}`);
 
 /** Accorde chaque « (s) » avec le dernier nombre qui le précède. */

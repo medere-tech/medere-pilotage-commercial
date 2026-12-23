@@ -1,4 +1,5 @@
 import { exigerAcces } from '@/lib/acces/garde';
+import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import { regrouperJournal, type JournalRegroupe } from '@/lib/alertes/journal';
 import type { ExecutionAlertes, ReglageAlerte } from '@/lib/alertes/lecteur-pilotage';
@@ -36,7 +37,7 @@ function Details({ journal, executions }: { journal: JournalRegroupe; executions
       {journal.stockDevis > 0 && (
         <p className="note">
           {accorder(journal.stockDevis, 'devis déjà ancien', 'devis déjà anciens')} à la mise en service des alertes : jamais envoyé
-          {journal.stockDevis > 1 ? 's' : ''}, à suivre dans la page Devis et clients.
+          {journal.stockDevis > 1 ? 's' : ''}, à suivre dans la page Devis.
         </p>
       )}
       {journal.details.length === 0 ? (
@@ -86,7 +87,7 @@ export default async function Alertes() {
     <>
       <EnTete actif="alertes" />
       <main id="contenu">
-        <h1>Alertes</h1>
+        <h1>{titreEcran('alertes')}</h1>
         <p className="sous-titre">
           Évaluées chaque heure, heure de Paris. Aucune alerte ni brief si la collecte Airtable est en retard ; aucune alerte d’appels (premier appel tardif,
           activité en baisse) si la collecte Aircall ou Flunter est en retard.

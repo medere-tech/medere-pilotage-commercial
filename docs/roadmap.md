@@ -18,7 +18,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 8 | Année glissante des clients (C17, C23 amendées) et conversion appel décroché → vente (C26) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 | 8 bis | Absences des commerciaux (C27) et alertes d'activité : premier appel tardif, activité en baisse (C18 amendée) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 | 8 ter | Qualité de ce que voit la directrice commerciale : page Alertes sans doublon, textes propres, période personnalisée dans la vue détaillée (C18, C22, C24 et C26 amendées) | **En cours (22/12/2026)** — livré pour revue ; recette locale à 0 écart |
-| 9 | Intégration de la maquette ; partie A : dépôt public nettoyé et contrôlé (montants, emails, noms) | **En cours (22/12/2026)** — partie A fusionnée ; 9.1a livrée pour revue |
+| 9 | Intégration de la maquette ; partie A : dépôt public nettoyé et contrôlé (montants, emails, noms) | **En cours (22/12/2026)** — partie A et 9.1a fusionnées ; 9.1b livrée pour revue |
 
 ---
 
@@ -305,7 +305,7 @@ connaître le projet, et que la vue détaillée accepte n'importe quelle périod
 seulement à l'intérieur, statuts exacts, évaluations sans alerte dans « Détail des évaluations »,
 fermé à l'ouverture ; le journal en base n'est pas réécrit, ses anciens textes sont remis en
 français courant à l'affichage. (B) ni tiret long, ni référence de règle, ni nom technique, ni
-« (s) » dans l'écran, Slack et l'email de connexion ; heures « 11h 41 », dates « lundi 21/12 »,
+« (s) » dans l'écran, Slack et l'email de connexion ; heures « 11 h 41 », dates « lundi 21/12 »,
 montants « 1 234,56 € » ; un test automatique le garde (code, base, pages rendues, messages,
 email). (C) cinq périodes prêtes et une période du/au avec calendrier, dans l'adresse de la page,
 bornée par l'historique disponible ; un indicateur qui ne sait pas traiter la période le dit.
@@ -332,6 +332,13 @@ en deux PR : **a** (base et règles, sans effet visible), puis **b** (écrans).
 
 **Reporté** : activation alerte par alerte ; comparaison d'activité à la même heure. **Attend la directrice commerciale** :
 CA par heure, Direct DPC, type de client 2027 (« pas encore disponible »).
+
+**9.1b terminée quand** : l'écran Aujourd'hui (ordinateur et téléphone, états matin, retard, panne, chargement)
+n'affiche que des chiffres rendus par les fonctions de la base ; toutes les adresses existantes marchent ; tests d'accès du lot 7
+inchangés et verts ; icônes servies sans connexion ; contrastes AA et cibles de 44 px gardés par un test ; aucune
+police ni image chargée depuis un tiers. Onglets et titres de page : les titres du brief,
+mot pour mot (KPI du jour, Semaine en cours, Mois en cours, Historique, Vue détaillée, Alertes), plus Devis, Réglages et Plus
+(décision de Déthié du 23/12/2026). « Commerciaux » arrive en 9.3 avec les fiches.
 
 **9.1a terminée quand** : chaque règle cassée une fois ; seuls changements visibles : les devis en attente (brief, page Devis et
 clients) sans les devis archivés, et le plus long trou mesuré de 7:00 à 19:00 ; `npm run recette:lot9a`

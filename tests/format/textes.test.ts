@@ -4,7 +4,7 @@ import { accorder } from '@/lib/format/accords';
 import { formaterHeure, formaterInstant, formaterJour } from '@/lib/format/affichage';
 import { motifLisible } from '@/lib/format/motifs';
 
-/* Lot 8 ter, partie B : accords réels, heures « 11h 41 », dates « lundi 21/12 ». */
+/* Lot 8 ter, partie B : accords réels, heures « 11 h 41 », dates « lundi 21/12 ». */
 
 describe('accorder', () => {
   it.each([
@@ -19,10 +19,10 @@ describe('accorder', () => {
 
 describe('formaterHeure', () => {
   it.each([
-    ['11:41', '11h 41'],
-    ['11:41:05', '11h 41'],
-    ['09:10', '9h 10'],
-    ['00:05:59', '0h 05'],
+    ['11:41', '11\u00a0h\u00a041'],
+    ['11:41:05', '11\u00a0h\u00a041'],
+    ['09:10', '9\u00a0h\u00a010'],
+    ['00:05:59', '0\u00a0h\u00a005'],
   ])('%s → %s (jamais de secondes)', (entree, attendu) => {
     expect(formaterHeure(entree)).toBe(attendu);
   });
@@ -41,11 +41,11 @@ describe('formaterJour', () => {
 
 describe('formaterInstant : heure de Paris', () => {
   it.each([
-    ['2026-12-22T08:10:00Z', 'mardi 22/12 à 9h 10'],
-    ['2026-07-15T10:05:59Z', 'mercredi 15/07 à 12h 05'],
-    ['2026-12-21T23:30:00Z', 'mardi 22/12 à 0h 30'],
-    ['2025-12-31T23:30:00Z', 'jeudi 01/01 à 0h 30'],
-    ['2025-12-31T22:30:00Z', 'mercredi 31/12/2025 à 23h 30'],
+    ['2026-12-22T08:10:00Z', 'mardi 22/12 à 9\u00a0h\u00a010'],
+    ['2026-07-15T10:05:59Z', 'mercredi 15/07 à 12\u00a0h\u00a005'],
+    ['2026-12-21T23:30:00Z', 'mardi 22/12 à 0\u00a0h\u00a030'],
+    ['2025-12-31T23:30:00Z', 'jeudi 01/01 à 0\u00a0h\u00a030'],
+    ['2025-12-31T22:30:00Z', 'mercredi 31/12/2025 à 23\u00a0h\u00a030'],
   ])('%s → %s', (utc, attendu) => {
     expect(formaterInstant(new Date(utc), '2026')).toBe(attendu);
   });
@@ -54,7 +54,7 @@ describe('formaterInstant : heure de Paris', () => {
     const avant = process.env.TZ;
     try {
       process.env.TZ = 'Pacific/Honolulu';
-      expect(formaterInstant(new Date('2026-12-08T14:05:00Z'), '2026')).toBe('mardi 08/12 à 15h 05');
+      expect(formaterInstant(new Date('2026-12-08T14:05:00Z'), '2026')).toBe('mardi 08/12 à 15\u00a0h\u00a005');
     } finally {
       process.env.TZ = avant;
     }
@@ -72,7 +72,7 @@ describe('motifLisible', () => {
     ['absent ce jour-là (absence du 14/12/2026 au 18/12/2026)', 'absent ce jour-là (absence du lundi 14/12 au vendredi 18/12)'],
     [
       'bloquée : collecte Airtable en retard (dernière réussite : 17/12/2026 20:01 ; seuil : 2.00 h) : aucune alerte ni brief évalué',
-      'bloquée : collecte Airtable en retard (dernière réussite : jeudi 17/12 à 20h 01 ; seuil : 2 h) : aucune alerte ni brief évalué',
+      'bloquée : collecte Airtable en retard (dernière réussite : jeudi 17/12 à 20\u00a0h\u00a001 ; seuil : 2 h) : aucune alerte ni brief évalué',
     ],
     ['collecte Flunter en retard (dernière réussite : aucune ; seuil : 2.50 h)', 'collecte Flunter en retard (dernière réussite : aucune ; seuil : 2,5 h)'],
     [
@@ -83,7 +83,7 @@ describe('motifLisible', () => {
     ['semaine_absente_n1', 'cette semaine n’existe pas l’année précédente'],
     [
       'brief non produit : fenêtre dépassée (de 900 à 1200 exclu, heure de Paris)',
-      'brief non produit : fenêtre dépassée (de 9h 00 à 12h 00 exclu, heure de Paris)',
+      'brief non produit : fenêtre dépassée (de 9\u00a0h\u00a000 à 12\u00a0h\u00a000 exclu, heure de Paris)',
     ],
     ['2 envoi(s) en échec, retenté(s) à l’exécution suivante', '2 envois en échec, retentés à l’exécution suivante'],
   ])('%s', (brut, attendu) => {

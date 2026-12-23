@@ -17,7 +17,7 @@ import { defauts, texteVisible } from '../aide/textes';
 /*
  * Lot 8 ter : les pages telles que la directrice commerciale les reçoit, rendues depuis la vraie base (PGlite,
  * migrations du dépôt) après de vrais passages du moteur d'alertes. Slack factice, données
- * inventées, « maintenant » figé au mardi 22/12/2026 à 11h 00 (Paris).
+ * inventées, « maintenant » figé au mardi 22/12/2026 à 11 h 00 (Paris).
  */
 figerDate();
 
@@ -60,6 +60,8 @@ beforeAll(async () => {
   await transaction(base, { date_ca: '2026-12-22', montant: '12345.60', deal_closer: 'Commercial A' });
   await transaction(base, { date_ca: '2026-12-22', montant: '-1284.56', deal_closer: 'Commercial A', type: 'desinscription' });
   await insererDevis(base, [devis('envoye', '2026-12-14T09:00:00Z', '300.00', A)]);
+  await insererDevis(base, [devis('envoye', '2026-06-01T09:00:00Z', '1234.50', A)]); // archivé (plus de 90 jours)
+  await base.exec(`insert into journees_speciales (jour, libelle) values ('2026-12-17', 'Rencontres factices')`);
   await heure('2026-12-16T19:05:00Z'); // mercredi soir : alerte envoyée seule
   await heure('2026-12-17T08:10:00Z');
   await heure('2026-12-22T08:10:00Z'); // mardi : brief et ses alertes
@@ -80,6 +82,8 @@ const alertes = () => rendre(() => import('@/app/alertes/page'));
 describe('aucun texte interdit dans ce que la directrice commerciale reçoit', () => {
   const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string>][] = [
     ['jour', () => import('@/app/page'), {}],
+    ['jour passé', () => import('@/app/page'), { jour: '2026-12-21' }],
+    ['plus', () => import('@/app/plus/page'), {}],
     ['semaine', () => import('@/app/semaine/page'), {}],
     ['mois', () => import('@/app/mois/page'), {}],
     ['historique', () => import('@/app/historique/page'), {}],
@@ -95,7 +99,7 @@ describe('aucun texte interdit dans ce que la directrice commerciale reçoit', (
   it.each(PAGES)('page %s', async (_nom, charger, parametres) => {
     const texte = texteVisible(await rendre(charger, parametres));
     expect(texte.length).toBeGreaterThan(100);
-    expect(texte).not.toMatch(/indisponible : la base/i); // la page a vraiment lu ses données
+    expect(texte).not.toMatch(/(indisponibles?|non lue?s?|illisibles?) : la base/i); // la page a vraiment lu ses données
     expect(texte.split('\n').flatMap((l) => defauts(l))).toEqual([]);
   });
 
@@ -117,8 +121,8 @@ describe('partie A : page Alertes', () => {
     const lignes = messages.flatMap((m) => m.split('\n').filter((l) => l.startsWith('• ')).map((l) => l.slice(2)));
     expect(lignes.length).toBeGreaterThan(0);
     for (const l of new Set(lignes)) expect(texte.split(l).length - 1).toBe(lignes.filter((x) => x === l).length);
-    expect(texte).toContain('Brief du mardi 22/12 : envoyé sur Slack à 9h 10');
-    expect(texte).toContain('Alerte du mercredi 16/12 : envoyée sur Slack à 20h 05');
+    expect(texte).toContain('Brief du mardi 22/12 : envoyé sur Slack à 9\u00a0h\u00a010');
+    expect(texte).toContain('Alerte du mercredi 16/12 : envoyée sur Slack à 20\u00a0h\u00a005');
   });
 
   it('« Détail des évaluations » : fermé à l’ouverture ; aucune évaluation sans alerte au-dessus', async () => {
@@ -191,5 +195,65 @@ describe('partie C : vue détaillée', () => {
     expect(html).toContain('role="alert"');
     expect(html).not.toContain('<h2>Taux de désinscription');
     expect(html).toContain('<h2>Jours sans vente (à ce jour)');
+  });
+});
+
+describe('lot 9.1b : devis archivés et journées spéciales', () => {
+  it('Devis : liste repliée des devis archivés, nombre, montant, délai du réglage et lien ; hors des devis en attente', async () => {
+    const html = await rendre(() => import('@/app/devis-clients/page'));
+    const debut = html.indexOf('<details><summary>Devis archivés');
+    expect(debut).toBeGreaterThan(0);
+    const bloc = texteVisible(html.slice(debut, html.indexOf('</details>', debut)));
+    expect(bloc).toContain('Devis archivés (1)');
+    expect(bloc).toContain('plus de 90 jours');
+    expect(bloc).toMatch(/1\s234,50\s€/);
+    expect(bloc).toContain('créé le lundi 01/06');
+    expect(html.slice(debut).match(/https:\/\/airtable\.com\/[^"]*recDV/g)).toHaveLength(1);
+    expect(texteVisible(html.slice(0, debut))).not.toMatch(/1\s234,50/);
+  });
+
+  it('Réglages : les quatre nouveaux réglages, la saisie et la liste des journées spéciales', async () => {
+    const html = await rendre(() => import('@/app/reglages/page'));
+    for (const cle of ['heure_debut_journee', 'heure_fin_journee', 'seuil_hausse_ca_pct', 'seuil_devis_archive_jours']) expect(html, cle).toMatch(new RegExp(`name="reglage:${cle}"`));
+    expect(html).toContain('<h2>Journées spéciales</h2>');
+    expect(html).toMatch(/<input(?=[^>]*id="journee-jour")(?=[^>]*type="date")(?=[^>]*required)/);
+    expect(html).toMatch(/<input(?=[^>]*id="journee-libelle")(?=[^>]*required)/);
+    expect(html).toContain('value="Rencontres factices"');
+    expect(html).toContain('Supprimer la journée spéciale du jeudi 17/12');
+    expect(texteVisible(html)).toContain('Réglage, absence ou journée spéciale');
+  });
+});
+
+describe('noms des onglets et titres de page : ceux du brief, mot pour mot (décision du 23/12/2026)', () => {
+  const titre = (html: string) => texteVisible(/<h1[^>]*>.*?<\/h1>/s.exec(html)![0]).trim();
+  const ONGLETS: [string, string, () => Promise<{ default: unknown }>][] = [
+    ['/', 'KPI du jour', () => import('@/app/page')],
+    ['/semaine', 'Semaine en cours', () => import('@/app/semaine/page')],
+    ['/mois', 'Mois en cours', () => import('@/app/mois/page')],
+    ['/historique', 'Historique', () => import('@/app/historique/page')],
+    ['/kpi', 'Vue détaillée', () => import('@/app/kpi/page')],
+    ['/devis-clients', 'Devis', () => import('@/app/devis-clients/page')],
+    ['/alertes', 'Alertes', () => import('@/app/alertes/page')],
+    ['/reglages', 'Réglages', () => import('@/app/reglages/page')],
+    ['/plus', 'Plus', () => import('@/app/plus/page')],
+  ];
+
+  it('menu : neuf entrées, noms complets, adresses inchangées', async () => {
+    const html = await rendre(() => import('@/app/plus/page'));
+    const menu = /<nav aria-label="Navigation principale">.*?<\/nav>/s.exec(html)![0];
+    const liens = [...menu.matchAll(/<a[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gs)].map((m) => [m[1], texteVisible(m[2]!).trim()]);
+    expect(liens).toEqual(ONGLETS.map(([adresse, nom]) => [adresse, nom]));
+  });
+
+  it.each(ONGLETS)('%s : titre « %s »', async (_adresse, nom, charger) => {
+    expect(titre(await rendre(charger))).toBe(nom);
+  });
+
+  it('période passée : jamais « en cours » ; le jour choisi est écrit à côté du titre', async () => {
+    expect(titre(await rendre(() => import('@/app/semaine/page'), { jour: '2026-12-15' }))).toBe('Semaine du lundi 14/12 au dimanche 20/12');
+    expect(titre(await rendre(() => import('@/app/mois/page'), { jour: '2026-11-15' }))).toBe('CA de novembre 2026');
+    const jour = await rendre(() => import('@/app/page'), { jour: '2026-12-21' });
+    expect(titre(jour)).toBe('KPI du jour');
+    expect(jour).toMatch(/<h1>KPI du jour<\/h1><p>lundi 21\/12<\/p>/);
   });
 });

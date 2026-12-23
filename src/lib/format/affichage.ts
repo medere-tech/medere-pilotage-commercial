@@ -20,7 +20,6 @@ function midiUtc(jour: string): Date {
   return new Date(`${jour}T12:00:00Z`);
 }
 
-const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit' });
 const JOUR = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: '2-digit', month: '2-digit' });
 
 /** Année en cours à Paris : les dates de cette année s'affichent sans année. */
@@ -34,32 +33,30 @@ export function formaterJour(jour: string, annee: string = anneeCourante()): str
   return jour.slice(0, 4) === annee ? texte : `${texte}/${jour.slice(0, 4)}`;
 }
 
+/** Espace insécable : une heure ou une durée ne se coupe jamais en fin de ligne. */
+const INSECABLE = '\u00a0';
+
 const HEURE = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/;
 
-/** « 11:41 » ou « 11:41:05 » → « 11h 41 » (jamais de secondes). */
+/** « 11:41 » ou « 11:41:05 » → « 11 h 41 », espaces insécables (jamais de secondes). */
 export function formaterHeure(heure: string): string {
   const m = HEURE.exec(heure);
   if (!m) throw new Error(`formaterHeure : heure « ${heure} » illisible`);
-  return `${Number(m[1])}h ${m[2]}`;
+  return [Number(m[1]), 'h', m[2]].join(INSECABLE);
 }
 
-/** Instant → « mardi 22/12 à 9h 10 », heure de Paris (règle C5), quel que soit le fuseau de la machine. */
+/** Instant → « mardi 22/12 à 9 h 10 », heure de Paris (règle C5), quel que soit le fuseau de la machine. */
 export function formaterInstant(instant: Date, annee: string = anneeCourante()): string {
   return `${formaterJour(jourParis(instant), annee)} à ${formaterHeure(heureParis(instant))}`;
-}
-
-/** « 2026-11-23 » → « lun. 23/11 ». */
-export function formaterJourCourt(jour: string): string {
-  return JOUR_COURT.format(midiUtc(jour));
 }
 
 /** Secondes entières → « 45 s », « 9 min 15 s », « 1 h 02 min ». Mise en forme seule : la durée vient de la base. */
 export function formaterDuree(secondes: number): string {
   if (!Number.isInteger(secondes) || secondes < 0) throw new Error(`formaterDuree : durée « ${secondes} » illisible`);
   const deux = (n: number) => String(n).padStart(2, '0');
-  if (secondes < 60) return `${secondes} s`;
-  if (secondes < 3600) return `${Math.floor(secondes / 60)} min ${deux(secondes % 60)} s`;
-  return `${Math.floor(secondes / 3600)} h ${deux(Math.floor((secondes % 3600) / 60))} min`;
+  if (secondes < 60) return [secondes, 's'].join(INSECABLE);
+  if (secondes < 3600) return [Math.floor(secondes / 60), 'min', deux(secondes % 60), 's'].join(INSECABLE);
+  return [Math.floor(secondes / 3600), 'h', deux(Math.floor((secondes % 3600) / 60)), 'min'].join(INSECABLE);
 }
 
 /** Écart en euros avec son signe : « 200.00 » → « +200,00 € », « -59.00 » → « -59,00 € », « 0.00 » → « 0,00 € ». */

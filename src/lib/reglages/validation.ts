@@ -6,7 +6,8 @@
  * - reglages_date_check (lot 4) : « date (AAAAMMJJ) » = date réelle ;
  * - reglages_heure_check, reglages_pct_check, reglages_jours_check, reglages_heures_check
  *   (lot 5) : heure HHMM réelle ; % <= 100 ; jours entiers >= 1 ; heures > 0 ;
- * - reglages_fenetre_brief (lot 5 bis, C20) : fin du brief strictement après son début.
+ * - reglages_fenetre_brief (lot 5 bis, C20) : fin du brief strictement après son début ;
+ * - reglages_journee (lot 9.1a) : fin de journée strictement après son début.
  * La base reste le dernier rempart : une contrainte non reproduite ici refuserait
  * l'enregistrement en entier (src/lib/reglages/enregistrer.ts).
  */
@@ -74,7 +75,7 @@ function nombre(saisie: string): Resultat {
 function valider(unite: string, saisie: string): Resultat {
   if (unite === HEURE) {
     const m = HEURE_SAISIE.exec(saisie.trim());
-    return m ? { ok: true, valeur: Number(m[1]) * 100 + Number(m[2]) } : { ok: false, erreur: 'Heure attendue, de 0h 00 à 23h 59.' };
+    return m ? { ok: true, valeur: Number(m[1]) * 100 + Number(m[2]) } : { ok: false, erreur: `Heure attendue, de ${formaterHeure('00:00')} à ${formaterHeure('23:59')}.` };
   }
   if (unite === DATE) {
     const m = DATE_SAISIE.exec(saisie.trim());
@@ -111,10 +112,13 @@ export function validerSaisies(reglages: readonly Reglage[], saisies: Record<str
     if (v.ok) valeurs[r.cle] = v.valeur;
     else erreurs[r.cle] = v.erreur;
   }
-  const debut = valeurs.heure_brief_matin;
-  const fin = valeurs.heure_fin_brief_matin;
-  if (debut !== undefined && fin !== undefined && fin <= debut) {
-    erreurs.heure_fin_brief_matin = `La fin de la fenêtre du brief doit être après son heure de début (${formaterHeure(`${deux(Math.trunc(debut / 100))}:${deux(debut % 100)}`)}).`;
-  }
+  /** La fin doit venir strictement après le début ; les deux peuvent changer ensemble. */
+  const apres = (cleDebut: string, cleFin: string, message: string) => {
+    const debut = valeurs[cleDebut];
+    const fin = valeurs[cleFin];
+    if (debut !== undefined && fin !== undefined && fin <= debut) erreurs[cleFin] = `${message} (${formaterHeure(valeurFormulaire({ valeur: String(debut), unite: HEURE }))}).`;
+  };
+  apres('heure_brief_matin', 'heure_fin_brief_matin', 'La fin de la fenêtre du brief doit être après son heure de début');
+  apres('heure_debut_journee', 'heure_fin_journee', 'La fin de la journée doit être après son début');
   return Object.keys(erreurs).length > 0 ? { ok: false, erreurs } : { ok: true, valeurs };
 }

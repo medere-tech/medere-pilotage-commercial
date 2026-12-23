@@ -1,4 +1,5 @@
 import { exigerAcces } from '@/lib/acces/garde';
+import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import { AIRTABLE } from '@/lib/airtable/ids';
 import type { EtatSource } from '@/lib/ca/lecteur';
@@ -445,7 +446,7 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
     <>
       <EnTete actif="kpi" />
       <main id="contenu">
-        <h1>Vue détaillée</h1>
+        <h1>{titreEcran('kpi')}</h1>
         <p className="sous-titre">Données Airtable et appels, heure de Paris. Équipe, freelances et non attribués sont séparés.</p>
         <ChoixPeriode
           cle={choisie?.cle ?? 'personnalisee'}

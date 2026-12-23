@@ -1,6 +1,7 @@
 import { exigerAcces } from '@/lib/acces/garde';
+import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
-import type { ClientAReinscrire, DevisEnAttente, LigneDevisEnAttente, LigneSignature, PeriodeSignature, SyntheseClients } from '@/lib/alertes/lecteur-pilotage';
+import type { ClientAReinscrire, DevisArchives, DevisEnAttente, LigneDevisEnAttente, LigneSignature, PeriodeSignature, SyntheseClients } from '@/lib/alertes/lecteur-pilotage';
 import { creerLecteurPilotageSupabase } from '@/lib/alertes/lecteur-pilotage-supabase';
 import { lienDevis } from '@/lib/alertes/message';
 import { AIRTABLE } from '@/lib/airtable/ids';
@@ -59,6 +60,31 @@ function TableauDevis({ lignes }: { lignes: LigneDevisEnAttente[] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Devis archivés (C33), repliés : consultables, mais plus à relancer. */
+function Archives({ archives }: { archives: DevisArchives }) {
+  return (
+    <details>
+      <summary>
+        Devis archivés ({archives.nb}), pour {formaterEuros(archives.montant)}
+      </summary>
+      <p className="note">
+        Devis envoyés depuis plus de {accorder(archives.seuilJours, 'jour', 'jours')} et jamais signés. Ils ne comptent plus dans les devis en attente ni dans les
+        relances, mais restent dans les devis créés et le taux de signature. Le délai se change dans la page Réglages.
+      </p>
+      <ul>
+        {archives.liste.map((d) => (
+          <li key={d.devisRecordId}>
+            {d.nom ?? BLOCS[d.bloc] ?? d.bloc} : {formaterEuros(d.montant)}, créé le {formaterJour(d.creeLe)}, il y a {accorder(d.ancienneteJours, 'jour', 'jours')},{' '}
+            <a href={lienDevis(d.devisRecordId)} target="_blank" rel="noreferrer">
+              ouvrir dans Airtable
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -179,6 +205,12 @@ export default async function DevisClients() {
   } catch (erreur) {
     console.error(`vue devis et clients, devis : ${(erreur as Error).message}`);
   }
+  let archives: DevisArchives | null = null;
+  try {
+    archives = await lecteur.devisArchives();
+  } catch (erreur) {
+    console.error(`vue devis et clients, devis archivés : ${(erreur as Error).message}`);
+  }
   let signatures: LigneSignature[][] | null = null;
   try {
     signatures = await Promise.all(PERIODES.map((p) => lecteur.signature(p.cle)));
@@ -199,7 +231,7 @@ export default async function DevisClients() {
     <>
       <EnTete actif="devis-clients" />
       <main id="contenu">
-        <h1>Devis et clients</h1>
+        <h1>{titreEcran('devis-clients')}</h1>
         <p className="sous-titre">Données Airtable, heure de Paris. Équipe, freelances et non attribué sont séparés.</p>
 
         <h2>Devis en attente</h2>
@@ -236,6 +268,8 @@ export default async function DevisClients() {
             </details>
           </>
         )}
+
+        {archives === null ? <p role="alert">Devis archivés indisponibles : la base n’a pas répondu.</p> : <Archives archives={archives} />}
 
         <h2>Taux de signature et délai moyen</h2>
         <p className="note">Parmi les devis créés dans la période, signés ÷ créés. Délai en jours calendaires.</p>

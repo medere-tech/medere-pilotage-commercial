@@ -1,15 +1,19 @@
+import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import type { Absence, CommercialAbsence } from '@/lib/absences/depot-absences';
 import { creerDepotAbsencesSupabase } from '@/lib/absences/depot-absences-supabase';
 import { exigerAcces } from '@/lib/acces/garde';
 import { afficherJournal } from '@/lib/reglages/affichage';
 import type { LigneJournalReglage } from '@/lib/reglages/depot-reglages';
+import { creerDepotJourneesSupabase } from '@/lib/journees/depot-journees-supabase';
+import type { Journee } from '@/lib/journees/validation';
 import { creerDepotReglagesSupabase } from '@/lib/reglages/depot-reglages-supabase';
 import type { Reglage } from '@/lib/reglages/validation';
 import { formaterInstant } from '@/lib/format/affichage';
 
 import { Absences } from './absences';
 import { FormulaireReglages } from './formulaire';
+import { Journees } from './journees';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,12 +40,19 @@ export default async function Reglages() {
   } catch (erreur) {
     console.error(`page réglages, absences : ${(erreur as Error).message}`);
   }
+  // Lot 9.1b (C34) : journées spéciales, lues à part pour la même raison.
+  let journees: Journee[] | null = null;
+  try {
+    journees = await creerDepotJourneesSupabase().lister();
+  } catch (erreur) {
+    console.error(`page réglages, journées spéciales : ${(erreur as Error).message}`);
+  }
 
   return (
     <>
       <EnTete actif="reglages" />
       <main id="contenu">
-        <h1>Réglages</h1>
+        <h1>{titreEcran('reglages')}</h1>
         <p className="sous-titre">
           Modifiables par les personnes autorisées. Chaque modification est journalisée ci-dessous. Heures de Paris. Les objectifs mensuels n’ont pas de
           formulaire : leur source n’est pas encore choisie.
@@ -68,6 +79,19 @@ export default async function Reglages() {
           <Absences commerciaux={absences.commerciaux} absences={absences.liste} />
         )}
 
+        <h2>Journées spéciales</h2>
+        <p className="note">
+          Jours où l’équipe n’appelle pas comme d’habitude : congrès, formation. Ces jours ne comptent ni dans les moyennes d’appels ni dans les alertes
+          d’appels. Le CA, les objectifs et les jours sans vente ne changent pas.
+        </p>
+        {journees === null ? (
+          <div className="alerte" role="alert">
+            <p>Journées spéciales illisibles : la base n’a pas répondu. Rien ne peut être saisi pour l’instant.</p>
+          </div>
+        ) : (
+          <Journees journees={journees} />
+        )}
+
         <h2>Journal des modifications</h2>
         {journal === null ? (
           <p className="note">Journal illisible : la base n’a pas répondu.</p>
@@ -81,7 +105,7 @@ export default async function Reglages() {
                 <tr>
                   <th scope="col">Quand</th>
                   <th scope="col">Qui</th>
-                  <th scope="col">Réglage ou absence</th>
+                  <th scope="col">Réglage, absence ou journée spéciale</th>
                   <th scope="col">Avant</th>
                   <th scope="col">Après</th>
                 </tr>

@@ -1,6 +1,7 @@
 import { exigerAcces } from '@/lib/acces/garde';
 import { Courbe } from '@/app/_composants/courbe';
 import { EtatSources } from '@/app/_composants/etat';
+import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import type { EtatSource, SemaineHistorique } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
@@ -48,7 +49,7 @@ export default async function Historique() {
     <>
       <EnTete actif="historique" />
       <main id="contenu">
-        <h1>Historique hebdomadaire du CA</h1>
+        <h1>{titreEcran('historique')}</h1>
         {semaines === null ? (
           <p role="alert">Historique indisponible : la base n’a pas répondu. Réessayer dans quelques minutes.</p>
         ) : (

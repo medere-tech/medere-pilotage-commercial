@@ -44,7 +44,8 @@ function texte(v: unknown, contexte: string): string {
 export function creerDepotReglages(appeler: AppelRpc): DepotReglages {
   return {
     async lire() {
-      return ((await appeler('liste_reglages', {})) as Ligne[]).map((l) => ({
+      // p_tous : les réglages du lot 9.1 ne sont rendus que sur demande (contrainte respectée par validation.ts).
+      return ((await appeler('liste_reglages', { p_tous: true })) as Ligne[]).map((l) => ({
         cle: texte(l.cle, 'liste_reglages'),
         valeur: montant(l.valeur, `liste_reglages (${String(l.cle)})`),
         unite: texte(l.unite, 'liste_reglages'),
