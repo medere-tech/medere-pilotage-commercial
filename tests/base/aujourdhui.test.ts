@@ -529,6 +529,7 @@ describe('aucun changement visible', () => {
   const NOUVEAUX = [
     'heure_debut_journee', 'heure_fin_journee', 'seuil_hausse_ca_pct', 'seuil_devis_archive_jours',
     'seuil_mi_mois_pct', 'seuil_statut_retard_pct', 'seuil_ecart_net_pct', 'seuil_jour_decroche_pct', // tranche 9.2a
+    'min_contacts_ecart_net', 'min_devis_ecart_net', // tranche 9.3.1a
   ];
 
   it('les nouveaux réglages existent, mais la page Réglages actuelle ne les reçoit pas', async () => {

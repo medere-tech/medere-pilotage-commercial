@@ -44,7 +44,8 @@ d'aucune de ces données en clair : il compte des appels, des durées et des con
 - **Listes de clients (lot 9, décision de Déthié du 22/12/2026)** : une liste d'action (clients à
   réinscrire) peut afficher, par client, sa **spécialité** et la **date de son dernier appel**, en plus
   du commercial, du montant et du lien vers la fiche Airtable. **Jamais de nom, de téléphone ni
-  d'email.** Mise en œuvre dans la tranche qui affiche ces listes ; accès du lot 7 inchangé.
+  d'email.** Spécialité collectée au lot 9.3.1a (23/12/2026), affichée en
+  9.3.1b ; accès du lot 7 inchangé.
 
 ## Conséquences
 

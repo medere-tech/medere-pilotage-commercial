@@ -59,6 +59,8 @@ export type LigneClient = {
   type_client_2026: string | null;
   dernier_appel_aircall: string | null;
   telephone_hache: string | null;
+  /** Lot 9.3.1a : spécialité de la dernière inscription, telle qu'Airtable l'affiche. */
+  specialite: string | null;
 };
 
 /** Désinscription (lot 6) : l'inscription annulée (lien « Lien Inscriptions », exactement un). */
@@ -146,6 +148,13 @@ function creerSelect<V extends string>(schema: SchemaTable[], table: ConfigTable
 
 function texte(valeur: unknown): string | null {
   return typeof valeur === 'string' ? valeur : null;
+}
+
+/** Champ de recherche (tableau) : sa valeur si elle est unique ; aucune ou plusieurs différentes : null (jamais deviné). */
+function valeurUnique(valeur: unknown): string | null {
+  if (!Array.isArray(valeur)) return null;
+  const valeurs = new Set(valeur.map((v) => (typeof v === 'string' ? v.trim() : '')).filter((v) => v !== ''));
+  return valeurs.size === 1 ? [...valeurs][0]! : null;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -283,6 +292,7 @@ export function creerConvertisseurs(schema: SchemaTable[], options: { liensTrans
         type_client_2026: texte(e.champs[CL.champs.typeClient2026.id]),
         dernier_appel_aircall: instant(e.champs[CL.champs.dernierAppelAircall.id], e.id),
         telephone_hache: options.hacherNumero ? options.hacherNumero(e.champs[CL.champs.numeroTelephone.id]) : null,
+        specialite: valeurUnique(e.champs[CL.champs.specialite.id]),
       };
     },
 
@@ -319,7 +329,7 @@ export const CHAMPS_LUS = {
   /** Lot 6 : seulement si les liens transaction → client sont vérifiés dans le schéma. */
   liensTransactions: [T.champs.inscriptions, T.champs.desinscriptions],
   devis: [D.champs.statut, D.champs.createdAt, D.champs.dateSignature, D.champs.montantFinal, D.champs.commercial],
-  clients: [CL.champs.proprietaireContact, CL.champs.typeClient2026, CL.champs.dernierAppelAircall],
+  clients: [CL.champs.proprietaireContact, CL.champs.typeClient2026, CL.champs.dernierAppelAircall, CL.champs.specialite],
   /** Lu seulement si PHONE_HASH_SECRET est présent ; haché aussitôt, jamais stocké en clair. */
   numeroClient: [CL.champs.numeroTelephone],
   desinscriptions: [DS.champs.lienInscriptions],

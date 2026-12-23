@@ -273,6 +273,11 @@ export const AIRTABLE = {
           "nom": "Propriétaire du contact",
           "type": "singleLineText"
         },
+        "specialite": {
+          "id": "fldY7uFzlzmn8H7AI",
+          "nom": "Spécialité",
+          "type": "multipleLookupValues"
+        },
         "numeroTelephone": {
           "id": "fld3Isexvt098wPsm",
           "nom": "Numéro de téléphone",
