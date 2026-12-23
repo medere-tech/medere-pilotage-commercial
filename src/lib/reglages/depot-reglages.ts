@@ -7,19 +7,22 @@ import type { Reglage } from './validation';
  * Aucune fonction n'écrit dans le journal : il est rempli par la base seule.
  */
 export type AbsenceJournal = { commercial_record_id: string; du: string; au: string };
+export type JourneeJournal = { jour: string; libelle: string };
 export type LigneJournalReglage = {
   id: number;
-  /** Lot 8 bis : le journal porte aussi les absences (C27). */
-  objet: 'reglage' | 'absence';
+  /** Le journal porte aussi les absences (C27) et les journées spéciales (C34). */
+  objet: 'reglage' | 'absence' | 'journee';
   action: 'ajout' | 'modification' | 'suppression' | null;
   cle: string;
   libelle: string;
   unite: string;
-  /** null pour une absence. */
+  /** null pour une absence ou une journée spéciale. */
   ancienneValeur: string | null;
   nouvelleValeur: string | null;
   absenceAvant: AbsenceJournal | null;
   absenceApres: AbsenceJournal | null;
+  journeeAvant: JourneeJournal | null;
+  journeeApres: JourneeJournal | null;
   auteur: string;
   modifieLe: string;
 };
@@ -53,18 +56,22 @@ export function creerDepotReglages(appeler: AppelRpc): DepotReglages {
       return ((await appeler('journal_reglages', { p_limite: limite })) as Ligne[]).map((l): LigneJournalReglage => {
         const contexte = `journal_reglages (${String(l.id)})`;
         const absence = l.objet === 'absence';
-        if (!absence && l.objet !== 'reglage') throw new Error(`${contexte} : objet « ${String(l.objet)} » inconnu`);
+        const journee = l.objet === 'journee';
+        const reglage = l.objet === 'reglage';
+        if (!absence && !journee && !reglage) throw new Error(`${contexte} : objet « ${String(l.objet)} » inconnu`);
         return {
           id: Number(l.id),
-          objet: absence ? 'absence' : 'reglage',
-          action: absence ? (texte(l.action, contexte) as LigneJournalReglage['action']) : null,
+          objet: l.objet as LigneJournalReglage['objet'],
+          action: reglage ? null : (texte(l.action, contexte) as LigneJournalReglage['action']),
           cle: texte(l.cle, 'journal_reglages'),
           libelle: texte(l.libelle, 'journal_reglages'),
           unite: texte(l.unite, 'journal_reglages'),
-          ancienneValeur: absence ? null : montant(l.ancienne_valeur, contexte),
-          nouvelleValeur: absence ? null : montant(l.nouvelle_valeur, contexte),
+          ancienneValeur: reglage ? montant(l.ancienne_valeur, contexte) : null,
+          nouvelleValeur: reglage ? montant(l.nouvelle_valeur, contexte) : null,
           absenceAvant: absence ? ((l.absence_avant as AbsenceJournal | null) ?? null) : null,
           absenceApres: absence ? ((l.absence_apres as AbsenceJournal | null) ?? null) : null,
+          journeeAvant: journee ? ((l.journee_avant as JourneeJournal | null) ?? null) : null,
+          journeeApres: journee ? ((l.journee_apres as JourneeJournal | null) ?? null) : null,
           auteur: texte(l.auteur, 'journal_reglages'),
           modifieLe: texte(l.modifie_le, 'journal_reglages'),
         };

@@ -1,7 +1,8 @@
 # ADR-006 — Données personnelles des professionnels de santé
 
 - Statut : accepté (03/12/2026), complété le 10/12/2026 au lot 3 (hachage, champs Flunter, rotation),
-  amendé le 18/12/2026 par Déthié au lot 8 (numéros de tous les clients)
+  amendé le 18/12/2026 par Déthié au lot 8 (numéros de tous les clients), amendé le 22/12/2026 par
+  Déthié au lot 9 (spécialité et date du dernier appel par client)
 
 ## Contexte
 
@@ -40,11 +41,15 @@ d'aucune de ces données en clair : il compte des appels, des durées et des con
   secret absent, aucun numéro n'est lu : la collecte le dit et C26 est « non disponible ».
 - Données de CA : montant, date, commercial, format, spécialité. Pas le nom du client. Inscriptions
   (lot 8) : date, montant (« Frais »), client lié (identifiant d'enregistrement), désinscrite.
+- **Listes de clients (lot 9, décision de Déthié du 22/12/2026)** : une liste d'action (clients à
+  réinscrire) peut afficher, par client, sa **spécialité** et la **date de son dernier appel**, en plus
+  du commercial, du montant et du lien vers la fiche Airtable. **Jamais de nom, de téléphone ni
+  d'email.** Mise en œuvre dans la tranche qui affiche ces listes ; accès du lot 7 inchangé.
 
 ## Conséquences
 
-- Le dashboard ne peut pas afficher « qui » a été appelé. S'il le faut un jour (liste d'action de
-  clients à rappeler), une nouvelle ADR définit ce qui est affiché, à qui, et la durée de conservation.
+- Le dashboard ne peut pas afficher « qui » a été appelé. Les listes
+  d'action se limitent aux champs ci-dessus. Pour en afficher davantage, une nouvelle ADR définit ce qui est affiché, à qui, et la durée de conservation.
 - La rotation de `PHONE_HASH_SECRET` impose de recalculer tous les hachages. Aucun numéro n'étant
   stocké en clair, le recalcul passe par une relecture des sources : procédure dans
   `docs/mise-en-service.md` (« Rotation de PHONE_HASH_SECRET »). Les anciens hachages sont effacés

@@ -18,7 +18,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 8 | Année glissante des clients (C17, C23 amendées) et conversion appel décroché → vente (C26) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 | 8 bis | Absences des commerciaux (C27) et alertes d'activité : premier appel tardif, activité en baisse (C18 amendée) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 | 8 ter | Qualité de ce que voit la directrice commerciale : page Alertes sans doublon, textes propres, période personnalisée dans la vue détaillée (C18, C22, C24 et C26 amendées) | **En cours (22/12/2026)** — livré pour revue ; recette locale à 0 écart |
-| 9 | Intégration de la maquette ; partie A : dépôt public nettoyé et contrôlé (montants, emails, noms) | **En cours (22/12/2026)** — partie A livrée pour revue |
+| 9 | Intégration de la maquette ; partie A : dépôt public nettoyé et contrôlé (montants, emails, noms) | **En cours (22/12/2026)** — partie A fusionnée ; 9.1a livrée pour revue |
 
 ---
 
@@ -313,6 +313,29 @@ bornée par l'historique disponible ; un indicateur qui ne sait pas traiter la p
 **Terminé quand** : chaque règle est cassée une fois et son test tombe ; `npm run recette:lot8ter`
 donne 0 écart, dont novembre 2026 identique par « Mois précédent » et par dates ; après la
 migration, Déthié ouvre les pages Alertes et Vue détaillée en production.
+
+---
+
+## Lot 9 — Intégration de la maquette
+
+**But** : la maquette au plus près, sans chiffre inventé : tout chiffre vient d'une fonction recettée,
+toute phrase d'une règle testée. Demande et décisions de Déthié du 22/12/2026. Chaque tranche se livre
+en deux PR : **a** (base et règles, sans effet visible), puis **b** (écrans).
+
+| Tranche | Contenu |
+|---|---|
+| Partie A | Dépôt public nettoyé et contrôlé. Fusionnée. |
+| 9.1 | Socle (jetons, polices, logo, navigation) et Aujourd'hui. **a** : règles C28 à C34, colonne « soir et week-end », devis archivés, journées spéciales. **b** : écrans, liste repliée des devis archivés, saisie des journées spéciales, affichage des nouveaux réglages, formats « 11 h 41 », « Comment c'est calculé ». |
+| 9.2 | Semaine, Mois, Historique ; saisie des objectifs mensuels dans les Réglages avec le journal ; note de saisonnalité. |
+| 9.3 | Analyse et fiches des commerciaux ; spécialité et date du dernier appel par client (ADR-006). |
+| 9.4 | Alertes, Réglages, Connexion et états ; partie « Activité » du brief Slack alignée sur la maquette. |
+
+**Reporté** : activation alerte par alerte ; comparaison d'activité à la même heure. **Attend la directrice commerciale** :
+CA par heure, Direct DPC, type de client 2027 (« pas encore disponible »).
+
+**9.1a terminée quand** : chaque règle cassée une fois ; seuls changements visibles : les devis en attente (brief, page Devis et
+clients) sans les devis archivés, et le plus long trou mesuré de 7:00 à 19:00 ; `npm run recette:lot9a`
+donne 0 écart sur un jour et une semaine réels face à Airtable, Aircall et Flunter.
 
 ---
 

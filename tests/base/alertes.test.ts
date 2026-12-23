@@ -421,7 +421,7 @@ describe('devis non signé depuis plus de 7 jours', () => {
 
 describe('C19 : devis groupés dans le brief, état initial jamais envoyé', () => {
   it('premier passage avec 290 devis anciens : 290 lignes « état initial », aucune envoyée, bloc du brief à 0', async () => {
-    const anciens = Array.from({ length: 290 }, (_, i) => devis('envoye', new Date(Date.parse('2026-01-05T09:00:00Z') + i * 3_600_000).toISOString(), '10.00', A));
+    const anciens = Array.from({ length: 290 }, (_, i) => devis('envoye', new Date(Date.parse('2026-11-10T09:00:00Z') + i * 3_600_000).toISOString(), '10.00', A));
     await insererDevis(base, anciens);
     await executer('2026-12-08T08:10:00Z');
     const lignes = await alertes('devis_non_signe');
