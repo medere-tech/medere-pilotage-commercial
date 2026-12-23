@@ -25,6 +25,7 @@
     "recette:lot8ter": "node --env-file=.env.local scripts/recette-lot8ter.ts",
     "recette:lot9a": "node --env-file=.env.local scripts/recette-lot9a.ts",
     "recette:lot9-2b": "node --env-file=.env.local scripts/recette-lot9-2b.ts",
+    "recette:lot9-3-1a": "node --env-file=.env.local scripts/recette-lot9-3-1a.ts",
     "reprise:hubspot-aircall": "node --env-file=.env.local scripts/reprise-hubspot-aircall.ts",
     "reprise:appels": "node --env-file=.env.local scripts/reprise-appels.ts"
   },

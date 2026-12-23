@@ -148,7 +148,7 @@ describe('collecte des clients et des inscriptions (C17 amendée, lot 8)', () =>
     const champs = new Set(lectures.flatMap((u) => u.searchParams.getAll('fields[]')));
     expect([...champs].sort()).toEqual(
       [
-        CL.champs.proprietaireContact.id, CL.champs.typeClient2026.id, CL.champs.dernierAppelAircall.id, CL.champs.numeroTelephone.id,
+        CL.champs.proprietaireContact.id, CL.champs.typeClient2026.id, CL.champs.dernierAppelAircall.id, CL.champs.numeroTelephone.id, CL.champs.specialite.id,
         I.champs.dateEmail.id, I.champs.frais.id, I.champs.rpps.id, I.champs.desinscriptions.id,
       ].sort(),
     );

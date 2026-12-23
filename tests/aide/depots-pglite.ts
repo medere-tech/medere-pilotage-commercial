@@ -67,7 +67,7 @@ const COLONNES: Record<TableBrute, string[]> = {
     'inscription_record_id', 'desinscription_record_id',
   ],
   airtable_devis: ['record_id', 'statut', 'cree_le', 'date_signature', 'montant_final', 'commercial_record_id'],
-  airtable_clients: ['record_id', 'proprietaire_contact', 'type_client_2026', 'dernier_appel_aircall', 'telephone_hache'],
+  airtable_clients: ['record_id', 'proprietaire_contact', 'type_client_2026', 'dernier_appel_aircall', 'telephone_hache', 'specialite'],
   airtable_inscriptions: ['record_id', 'date_inscription', 'frais', 'client_record_id', 'desinscrite'],
   airtable_desinscriptions: ['record_id', 'inscription_record_id'],
 };

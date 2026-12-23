@@ -91,6 +91,7 @@ function source(schema?: SchemaTable[]): AirtableBaseFactice {
         [CL.champs.typeClient2026.id]: 'Existant',
         [CL.champs.numeroTelephone.id]: '+33 6 00 00 00 01',
         [CL.champs.dernierAppelAircall.id]: '2026-11-02T09:30:00.000Z',
+        [CL.champs.specialite.id]: [' Spécialité X '],
       },
     },
     {
@@ -160,6 +161,20 @@ describe('collecte Airtable du lot 6', () => {
     expect(lectureClients.every((u) => u.searchParams.get('filterByFormula') === null)).toBe(true);
     const { rows: brut } = await base.query<{ t: string }>(`select row_to_json(c)::text as t from airtable_clients c`);
     for (const r of brut) expect(r.t).not.toMatch(/00 00 00|\+336/);
+  });
+
+  it('spécialité du client (lot 9.3.1a) : une seule valeur gardée telle quelle, espaces retirés ; vide ou plusieurs valeurs différentes : aucune, jamais devinée', async () => {
+    const airtable = source();
+    airtable.definir(CL, [
+      { id: 'recCLIENT0000001', cellules: { [CL.champs.specialite.id]: [' Spécialité X '] } },
+      { id: 'recCLIENT0000002', cellules: { [CL.champs.specialite.id]: ['Spécialité X', 'Spécialité Y'] } },
+      { id: 'recCLIENT0000003', cellules: {} },
+      { id: 'recCLIENT0000004', cellules: { [CL.champs.specialite.id]: ['  ', null] } },
+      { id: 'recCLIENT0000005', cellules: { [CL.champs.specialite.id]: ['Spécialité Y', 'Spécialité Y'] } },
+    ]);
+    await collecter(airtable);
+    const { rows } = await base.query<{ specialite: string | null }>('select specialite from airtable_clients order by record_id');
+    expect(rows.map((r) => r.specialite)).toEqual(['Spécialité X', null, null, null, 'Spécialité Y']);
   });
 
   it('désinscriptions lues en entier avec l’inscription annulée ; inscriptions : années N-1 et N, ou liées à une transaction ou une désinscription', async () => {

@@ -102,6 +102,8 @@ const SELECTION: Selection = {
       typeClient2026: 'Type de client en 2026',
       totalInscriptions2025: '2025 - Total inscriptions',
       proprietaireContact: 'Propriétaire du contact',
+      // Lot 9.3.1a (ADR-006 amendée) : recherche limitée à la dernière inscription du client.
+      specialite: 'Spécialité',
       numeroTelephone: 'Numéro de téléphone',
       // Lot 5 (C17) : lien dont le rollup « 2025 - Total inscriptions » fait la somme.
       inscriptions: 'Inscriptions',
