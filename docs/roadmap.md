@@ -283,8 +283,8 @@ d'absence : ni alerte d'appels ni « sans appel », « En congé » avec la date
 brief, jour exclu des moyennes de la vue semaine et de la série de l'alerte « jours sans vente »
 (qui porte sur un commercial). (B) et (C) C18 amendée : premier appel tardif et activité en baisse
 sur le dernier jour ouvré, bloc Équipe, groupés dans le brief, une ligne par règle, jour et
-commercial ; heure limite, seuil et minimum de jours en réglage ; fonction d'appels de l'écran
-quotidien seule source ; blocage si la collecte Aircall ou Flunter est en retard.
+commercial ; heure limite, seuil et minimum de jours en réglage ; mêmes appels que l'écran
+quotidien, égalité gardée par un test ; blocage si la collecte Aircall ou Flunter est en retard.
 
 **Terminé quand** : les tests PGlite (seuils pile, heure d'été, férié, fenêtre de 28 jours,
 minimum de jours, absence, retard de collecte, chevauchement, journal) passent, chacun cassé une
@@ -292,6 +292,12 @@ fois ; la recette locale (`npm run recette:lot8bis`) donne 0 écart sur les jour
 18/12/2026 face à un recalcul indépendant, 3 cas sont vérifiés dans les appels bruts, et une
 absence fictive supprime l'alerte et recalcule les moyennes ; après la migration en production,
 Déthié saisit une absence de test, la voit au journal puis la supprime.
+
+**Correctif du 24/12/2026 (brief non parti)** : `alertes_activite` rappelait `activite_jour` pour chacun des 28 jours, et
+`activite_jour` recalculait le plus long trou pour chaque appel ; le moteur dépassait les 8 secondes accordées par l'API.
+Une migration réécrit les deux fonctions, mêmes règles et mêmes résultats. **Terminé quand** : `npm run recette:brief` donne
+0 écart avant et après sur chaque jour ouvré du 07/12 au 23/12/2026 et sur deux briefs complets ; `alertes_activite` sous
+1 seconde et évaluation complète sous 3 secondes en production ; un test compte les lectures, sans chronomètre.
 
 ---
 
