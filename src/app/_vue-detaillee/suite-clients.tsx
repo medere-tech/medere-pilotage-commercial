@@ -4,11 +4,11 @@ import { useState, useTransition } from 'react';
 
 import { Icone } from '@/app/_composants/icones';
 import { suiteClientsAction } from '@/app/kpi/actions';
+import { formaterNombre } from '@/lib/format/affichage';
 import type { ClientAffiche } from '@/lib/kpi/clients-affiches';
 import { ajouterPage } from '@/lib/kpi/suite-clients';
 
 const PAGE = 20;
-const NOMBRE = new Intl.NumberFormat('fr-FR');
 
 /** Liste des clients à réinscrire. La suite s'ajoute sous les lignes déjà lues, sans recharger la page. */
 export function ListeClients({ premieres, total: totalInitial, colonneMontant }: { premieres: ClientAffiche[]; total: number; colonneMontant: string }) {
@@ -59,7 +59,7 @@ export function ListeClients({ premieres, total: totalInitial, colonneMontant }:
       </div>
       <div className="notes suite-liste">
         <p role="status">
-          {NOMBRE.format(lignes.length)} {lignes.length > 1 ? 'clients affichés' : 'client affiché'} sur {NOMBRE.format(total)}
+          {formaterNombre(lignes.length)} {lignes.length > 1 ? 'clients affichés' : 'client affiché'} sur {formaterNombre(total)}
         </p>
         {echec && <p role="alert">La suite n’a pas pu être lue. Réessayez dans un instant.</p>}
         {reste > 0 && (

@@ -109,8 +109,8 @@ describe('journée en cours', () => {
     const jour = texteVisible(section(html, 't-jour'));
     expect(jour).toMatch(/1\s234,50\s€/);
     expect(jour).toMatch(/lundi 21\/12[\s\S]*500,00\s€/);
-    expect(section(html, 't-jour')).toContain('href="/?jour=2026-12-21"');
-    expect(jour).toMatch(/1, pour 300,00\s€/);
+    expect(section(html, 't-jour')).toMatch(/undi 21\/12/);
+    expect(jour).toMatch(/1, pour 300,00\s€/); // carte : au centime
     expect(texteVisible(section(html, 't-mois'))).toMatch(/CA de décembre[\s\S]*Objectif\s+pas encore disponible/);
   });
 
@@ -120,9 +120,9 @@ describe('journée en cours', () => {
     expect(a).toContain(`11${S}h${S}41, tardif`);
     expect(a).toContain(`dès 11${S}h${S}42`);
     expect(rangee(html, 'Commercial B')).not.toContain('tardif');
-    expect(rangee(html, 'Commercial C')).toContain('Suivi du CA seulement');
+    expect(rangee(html, 'Commercial C')).toContain('Suivi sur le CA seulement');
     expect(rangee(html, 'Équipe')).toMatch(/1\s234,50\s€/);
-    expect(rangee(html, 'Équipe')).toMatch(/2\sh\s58\smin\s+Commercial A/); // le plus long trou, et de qui
+    expect(rangee(html, 'Équipe')).toMatch(/2\u00a0h\u00a058\s+Commercial A/); // le plus long trou, et de qui
     const freelances = section(html, 't-freelances');
     expect(freelances).toMatch(/99,00\s€/);
     expect(section(html, 't-journee')).not.toContain('Freelance F');
@@ -146,6 +146,28 @@ describe('journée en cours', () => {
     expect(b).toContain('En congé');
     expect(b).toContain('Retour lundi 28/12');
     expect(b).not.toContain('Sans appel');
+    expect(b).not.toMatch(/€|\b0\b/); // en congé et sans vente : cellules vides, comme la maquette
+  });
+
+  it('tableau : montants des devis à l’euro, zéros atténués, plus long trou signalé', async () => {
+    const html = await rendre();
+    expect(rangee(html, 'Commercial A')).toMatch(/1\s+300\u00a0€/);
+    expect(section(html, 't-journee')).toMatch(/class="tardif">2\u00a0h\u00a058</);
+    expect(section(html, 't-journee')).toContain('class="nul">0<');
+  });
+
+  it('téléphone : heure de mise à jour sur une ligne, cartes courtes du jour et du mois', async () => {
+    const html = await rendre();
+    expect(texteVisible(html)).toContain(`16${S}h${S}00, prochaine à 17${S}h${S}00`);
+    expect(texteVisible(section(html, 't-jour'))).toContain('0 devis signé');
+  });
+
+  it('constat : qui décroche et qui a atteint son objectif, d’après les statuts de la base', async () => {
+    for (const id of [A, B, 'recCOMMERCIALC01']) await rpcPglite(base, 'enregistrer_objectif', { p_auteur: 'auteur-factice', p_commercial: id, p_mois: '2026-12-01', p_montant: 2200 });
+    await vente('2026-12-21', '11000.00', 'Commercial C');
+    const html = await rendre();
+    expect(texteVisible(html)).toContain('Commercial B décroche.');
+    expect(texteVisible(html)).toContain('ont déjà atteint leur objectif de la semaine.');
   });
 });
 
@@ -160,19 +182,21 @@ describe('autres états', () => {
     expect(texteVisible(html)).toContain('Sans appel ce jour-là');
     expect(html).toContain('href="/?jour=2026-12-20"');
     expect(html).toContain('href="/?jour=2026-12-22"');
-    expect(section(html, 't-jour')).toContain('href="/?jour=2026-12-18"'); // jour ouvré précédent
+    expect(section(html, 't-jour')).toMatch(/Vendredi 18\/12|vendredi 18\/12/); // jour ouvré précédent, sans lien
+    expect(section(html, 't-jour')).not.toContain('href=');
   });
 
   it('objectif de la semaine dépassé : le dépassement remplace « Reste à faire », la jauge ne déborde pas', async () => {
     await toutAJour();
     await vente('2026-12-21', '15000.00');
+    await appel('501', '2026-12-22T08:41:00Z');
     const html = await rendre();
     propre(html);
     const semaine = section(html, 't-semaine');
     expect(texteVisible(semaine)).toMatch(/Au-dessus de l’objectif\s+2\s000,00\s€/);
     expect(texteVisible(semaine)).not.toContain('Reste à faire');
     expect(semaine).toContain('style="width:100%"');
-    expect(html).toMatch(/<em>2\s000,00\s€ de plus<\/em>/);
+    expect(html).toMatch(/<em>2\s000\s€ de plus<\/em>/);
   });
 
   it('matin, rien encore : un message à la place d’un tableau de zéros, et les absents', async () => {
@@ -182,8 +206,10 @@ describe('autres états', () => {
     propre(html);
     expect(html).not.toContain('<table');
     const texte = texteVisible(html);
-    expect(texte).toContain('Ni appel, ni vente, ni devis pour l’instant.');
+    expect(texte).toContain('La journée n’a pas encore commencé.');
+    expect(html).not.toMatch(/t-semaine|t-mois|t-a-traiter/); // l'écran du matin de la maquette
     expect(texte).toContain('En congé aujourd’hui : Commercial B (retour lundi 28/12).');
+    expect(html).toMatch(/Il reste <em>13\s000,00\s€<\/em> à faire cette semaine, sur 3 jours ouvrés\./);
     expect(html).toMatch(/href="\/alertes"[^>]*>Lire le brief du matin/);
   });
 
@@ -201,9 +227,12 @@ describe('autres états', () => {
     propre(html);
     const texte = texteVisible(html);
     expect(texte).toContain('Appels en retard');
-    expect(texte).toContain('Les appels ne sont pas à jour');
+    expect(texte).toContain(`Les appels ne sont plus à jour depuis 10${S}h${S}00.`);
+    expect(html).toContain('class="bandeau-retard"');
+    expect(html).not.toContain('class="constat"'); // C32 : aucun jugement tant que les appels manquent
     expect(texte).toContain(`Appels arrêtés à 10${S}h${S}00`);
-    expect(html).toMatch(/<form(?=[^>]*method="get")(?=[^>]*action="\/")[^>]*><button[^>]*>Réessayer maintenant/);
+    expect(html).not.toContain('legende-barre'); // maquette E_Retard : l'heure d'arrêt prend la place de la légende
+    expect(html).toMatch(/<form(?=[^>]*method="get")(?=[^>]*action="\/")[^>]*><button[^>]*><svg.*?<\/svg><span>Réessayer<span class="hors-telephone"> maintenant/);
     expect(texte).not.toMatch(/À jour/);
   });
 
@@ -212,6 +241,8 @@ describe('autres états', () => {
     const html = await rendre({ jour: '2026-12-21' });
     propre(html);
     expect(texteVisible(html)).toContain('Les données ne s’affichent pas.');
+    expect(texteVisible(html)).toContain('Hors ligne');
+    expect(texteVisible(html).replaceAll('\u00a0', ' ')).toContain('La connexion aux ventes, aux devis et aux appels a échoué à 16 h 02.');
     expect(html).toContain('<input type="hidden" name="jour" value="2026-12-21"/>');
     expect(texteVisible(html)).not.toMatch(/€|\b0\b/);
   });

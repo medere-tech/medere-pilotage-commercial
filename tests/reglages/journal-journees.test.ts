@@ -27,7 +27,7 @@ describe('journal : journées spéciales', () => {
   it('lot 9.2a : objectif mensuel, mois et montant avant et après', async () => {
     const o = (montant: number) => ({ commercial_record_id: 'recFACTICE0000001', mois: '2027-01-01', montant });
     const objectif = { objet: 'objectif', cle: 'objectif' };
-    expect(afficherJournal(await lire({ ...objectif, action: 'ajout', objectif_apres: o(1000) }))).toEqual({ avant: 'aucun', apres: 'janvier 2027 : 1\u202f000,00\u00a0€' });
-    expect(afficherJournal(await lire({ ...objectif, action: 'suppression', objectif_avant: o(1000) }))).toEqual({ avant: 'janvier 2027 : 1\u202f000,00\u00a0€', apres: 'aucun' });
+    expect(afficherJournal(await lire({ ...objectif, action: 'ajout', objectif_apres: o(1000) }))).toEqual({ avant: 'aucun', apres: 'janvier 2027 : 1\u00a0000,00\u00a0€' });
+    expect(afficherJournal(await lire({ ...objectif, action: 'suppression', objectif_avant: o(1000) }))).toEqual({ avant: 'janvier 2027 : 1\u00a0000,00\u00a0€', apres: 'aucun' });
   });
 });

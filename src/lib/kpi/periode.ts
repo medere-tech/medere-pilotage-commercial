@@ -22,11 +22,12 @@ export type PeriodeChoisie = {
 };
 
 export const PERIODES: { cle: ClePeriode; libelle: string }[] = [
-  { cle: 'semaine', libelle: 'Semaine en cours' },
+  { cle: 'semaine', libelle: 'Cette semaine' },
+  { cle: 'mois', libelle: 'Ce mois' },
+  { cle: '90_jours', libelle: '90 jours' },
   { cle: 'semaine_precedente', libelle: 'Semaine précédente' },
-  { cle: 'mois', libelle: 'Mois en cours' },
   { cle: 'mois_precedent', libelle: 'Mois précédent' },
-  { cle: '90_jours', libelle: '90 derniers jours' },
+  { cle: 'personnalisee', libelle: 'Dates libres' },
 ];
 
 type Parametre = string | string[] | undefined;

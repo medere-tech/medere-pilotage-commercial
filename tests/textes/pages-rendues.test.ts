@@ -142,9 +142,12 @@ describe('partie C : vue détaillée', () => {
   it('cinq périodes et un calendrier du/au, borné, dans l’adresse', async () => {
     const html = await kpi({});
     for (const cle of ['semaine', 'semaine_precedente', 'mois', 'mois_precedent', '90_jours']) expect(html).toContain(`href="/kpi?periode=${cle}"`);
-    expect(html).toMatch(/<form(?=[^>]*action="\/kpi")(?=[^>]*method="get")/);
-    expect(html).toMatch(/<input[^>]*type="date"[^>]*min="2026-02-01"[^>]*max="2026-12-22"[^>]*name="du"|<input[^>]*name="du"[^>]*type="date"[^>]*min="2026-02-01"[^>]*max="2026-12-22"/);
-    expect(texteVisible(html)).toContain('366 jours au plus');
+    // Maquette : les deux dates n'apparaissent qu'avec « Dates libres ».
+    expect(html).not.toContain('type="date"');
+    const libres = await kpi({ periode: 'personnalisee', du: '2026-11-01', au: '2026-11-30' });
+    expect(libres).toMatch(/<form(?=[^>]*action="\/kpi")(?=[^>]*method="get")/);
+    expect(libres).toMatch(/<input[^>]*type="date"[^>]*min="2026-02-01"[^>]*max="2026-12-22"[^>]*name="du"|<input[^>]*name="du"[^>]*type="date"[^>]*min="2026-02-01"[^>]*max="2026-12-22"/);
+    expect(texteVisible(libres)).toContain('366 jours au plus');
   });
 
   it('novembre par « Mois précédent » et par dates : mêmes blocs à l’écran', async () => {
@@ -161,17 +164,19 @@ describe('partie C : vue détaillée', () => {
     expect(mars).toMatch(/25,0 %/);
     expect(mars).not.toMatch(/provisoire/i);
     const aout = await bloc({ periode: 'personnalisee', du: '2026-08-01', au: '2026-08-31' });
-    expect(aout).toContain('Provisoire : 7 jours de ventes sur 31 ont moins de 120 jours, des désinscriptions peuvent encore arriver.');
-    expect(await bloc({ periode: 'personnalisee', du: '2026-08-01', au: '2026-08-25' })).toContain('Provisoire : 1 jour de ventes sur 25 a moins de 120 jours');
+    expect(aout).toMatch(/Provisoire/);
+    expect(aout).toContain('Le taux de désinscription reste provisoire pendant 120 jours, le temps que les désinscriptions arrivent.');
+    // Un seul jour de moins de 120 jours suffit ; aucun, et la mention disparaît.
+    expect(await bloc({ periode: 'personnalisee', du: '2026-08-01', au: '2026-08-25' })).toMatch(/Provisoire/);
+    expect(await bloc({ periode: 'personnalisee', du: '2026-08-01', au: '2026-08-24' })).not.toMatch(/provisoire/i);
     // Décembre : 500,00 € et 12 345,60 € inscrits, 1 284,56 € désinscrits.
     const decembre = await bloc({ periode: 'mois' });
-    expect(decembre).toContain('Provisoire : toutes les ventes de la période ont moins de 120 jours, des désinscriptions peuvent encore arriver.');
-    expect(decembre).toMatch(/10,0 %/);
+    expect(decembre).toContain('Le taux de désinscription reste provisoire pendant 120 jours, le temps que les désinscriptions arrivent.');
+    expect(decembre).toMatch(/10,0 % du montant,\s+[^%]+%\s+en nombre/);
     for (const periode of ['semaine', 'semaine_precedente', 'mois_precedent', '90_jours']) {
       const texte = await bloc({ periode });
       expect(texte).toMatch(/Provisoire/);
-      expect(texte).toContain('Taux en montant');
-      expect(texte).toContain('Taux en nombre');
+      expect(texte).toMatch(/%\s+du montant,\s+[^%]+%\s+en nombre|Aucun inscrit/);
     }
   });
 

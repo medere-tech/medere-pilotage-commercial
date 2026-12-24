@@ -1,21 +1,25 @@
 import Link from 'next/link';
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
+import { PasEncore } from '@/app/_composants/chiffres';
 import { Etiquette } from '@/app/_composants/icones';
 import type { LigneDevisEnAttente, LigneSignature, SyntheseClients } from '@/lib/alertes/lecteur-pilotage';
 import { AIRTABLE } from '@/lib/airtable/ids';
 import { accorder } from '@/lib/format/accords';
-import { formaterDecimale, formaterEuros, formaterJour } from '@/lib/format/affichage';
+import { formaterEuros, formaterEurosRonds, formaterJour, formaterNombre, formaterPct, formaterPctRond } from '@/lib/format/affichage';
 import { motifLisible } from '@/lib/format/motifs';
 import type { ClientsParType, Conversion, Dimension, LigneAnciennete, LigneCa, LigneDecroche, LignePart, TauxDesinscription, Tranche } from '@/lib/kpi/lecteur-kpi';
+import type { ClePeriode } from '@/lib/kpi/periode';
 
-import { Barres, Detail, equipe, Grand, jours, nombre, NonLu, pct, Question, rangee, type Barre } from './commun';
+import { Barres, equipe, Grand, jours, Ligne, NonLu, Question, Volet, type Barre } from './commun';
+
+/* Les quatre questions de la maquette : une carte sur ordinateur, une carte repliable sur téléphone, mêmes chiffres. */
 
 /** Forme d'une carte pendant sa lecture. */
 export function QuestionAttente({ id, titre }: { id: string; titre: string }) {
   return (
-    <Question id={id} titre={titre}>
+    <Question id={id} titre={titre} partout>
       <p className="lecture" role="status">
         Lecture en cours
       </p>
@@ -26,183 +30,173 @@ export function QuestionAttente({ id, titre }: { id: string; titre: string }) {
 
 export const TITRES = { 't-appels': 'Les appels deviennent-ils des ventes\u00a0?', 't-signature': 'Les devis se signent-ils\u00a0?', 't-clients': 'Les clients reviennent-ils\u00a0?', 't-ca': 'D’où vient le CA\u00a0?' } as const;
 
-/** Appels vers ventes (C26). */
-export async function Appels({ lecture }: { lecture: Promise<Conversion | null> }) {
-  const c = await lecture;
+const PLUS_TARD = 'Pas encore disponible';
+const SANS_CHIFFRE = '-';
+/** Un chiffre qui arrive après le reste de la carte ne la retient pas. */
+const Attendu = ({ children }: { children: ReactNode }) => <Suspense fallback={<span className="attente">quelques secondes</span>}>{children}</Suspense>;
+
+async function TauxAvant({ avant, cle }: { avant: Promise<Conversion | null>; cle: ClePeriode }) {
+  const c = await avant;
+  const taux = c?.disponible ? (equipe(c.lignes)[0]?.tauxPct ?? null) : null;
+  return taux === null ? null : <>{`, ${formaterPct(taux)} ${cle === '90_jours' ? 'sur les 90 jours précédents' : 'sur la période précédente'}`}</>;
+}
+
+/** Appels vers ventes (C26). Les appels décrochés sont ceux des jours comptés dans les contacts joints. */
+export async function Appels(p: { lecture: Promise<Conversion | null>; decroches: Promise<number | null>; avant: Promise<Conversion | null>; cle: ClePeriode }) {
+  const [c, decroches] = await Promise.all([p.lecture, p.decroches]);
   const e = c?.disponible ? equipe(c.lignes)[0] : undefined;
+  const taux = e?.tauxPct ?? null;
+  const barres = (convertis: string): Barre[] =>
+    e === undefined
+      ? []
+      : [
+          ...(decroches === null ? [] : [{ nom: 'Appels décrochés', valeur: formaterNombre(decroches), taille: decroches }]),
+          { nom: 'Contacts joints', valeur: formaterNombre(e.nbContacts), taille: e.nbContacts },
+          { nom: convertis, valeur: formaterNombre(e.nbConvertis), taille: e.nbConvertis },
+        ];
+  const vide =
+    c === null ? (
+      <NonLu />
+    ) : !c.disponible ? (
+      <p className="vide" role="status">
+        Non disponible : {motifLisible(c.motif)}.
+      </p>
+    ) : taux === null ? (
+      <p className="vide">Aucun contact joint sur cette période.</p>
+    ) : null;
+  const parHeure = (
+    <dl className="lignes">
+      <Ligne nom="CA par heure au téléphone">
+        <PasEncore>{PLUS_TARD}</PasEncore>
+      </Ligne>
+    </dl>
+  );
   return (
-    <Question id="t-appels" titre={TITRES['t-appels']}>
-      {c === null ? (
-        <NonLu />
-      ) : !c.disponible ? (
-        <p className="vide" role="status">
-          Non disponible : {motifLisible(c.motif)}.
-        </p>
-      ) : !e || e.tauxPct === null ? (
-        <p className="vide">Aucun contact joint sur cette période.</p>
-      ) : (
-        <>
-          <Grand chiffre={pct(e.tauxPct)}>des contacts joints achètent</Grand>
-          <Barres
-            barres={[
-              { nom: 'Contacts joints', valeur: nombre(e.nbContacts), taille: e.nbContacts },
-              { nom: 'Convertis en vente', valeur: nombre(e.nbConvertis), taille: e.nbConvertis },
-            ]}
-          />
-        </>
-      )}
-      <dl className="lignes">
-        <div>
-          <dt>CA par heure au téléphone</dt>
-          <dd className="attente">Pas encore disponible</dd>
-        </div>
-      </dl>
-      {c?.disponible && (
-        <Detail
-          id="d-appels"
-          titre="Contacts joints convertis en vente"
-          colonnes={['Contacts joints', 'Convertis', 'Taux', 'Numéro absent d’Airtable', 'Numéro partagé']}
-          rangees={c.lignes.map((l) =>
-            rangee(l, 'c', [nombre(l.nbContacts), nombre(l.nbConvertis), l.tauxPct === null ? '-' : pct(l.tauxPct), `${nombre(l.nbSansClient)}${l.partSansClientPct === null ? '' : ` (${pct(l.partSansClientPct)})`}`, nombre(l.nbNumeroPartage)]),
-          )}
-        />
-      )}
-      <Calcul>
-        <p>Contact joint : un numéro différent qui a décroché, par jour. Converti : un client de ce numéro a une vente du même commercial le jour même ou le jour ouvré suivant.</p>
-        {c !== null && (
-          <p>
-            Un jour compte une fois son jour ouvré suivant terminé.{' '}
-            {c.periode.dernierJourMur === null ? 'Aucun jour ne compte pour l’instant.' : `${accorder(c.periode.joursMurs, 'jour compte', 'jours comptent')}, jusqu’au ${formaterJour(c.periode.dernierJourMur)} inclus.`}
-          </p>
+    <>
+      <Question id="t-appels" titre={TITRES['t-appels']}>
+        {vide ?? (
+          <>
+            <Grand chiffre={formaterPct(taux!)}>
+              des contacts joints achètent
+              <Suspense fallback={null}>
+                <TauxAvant avant={p.avant} cle={p.cle} />
+              </Suspense>
+            </Grand>
+            <Barres barres={barres('Convertis en vente sous 1 jour')} classe="barres-larges" />
+          </>
         )}
-      </Calcul>
-    </Question>
+        {parHeure}
+        <Calcul>
+          <p>Contact joint : un numéro différent qui a décroché, par jour. Converti : un client de ce numéro a une vente du même commercial le jour même ou le jour ouvré suivant.</p>
+          {c !== null && (
+            <p>
+              Un jour compte une fois son jour ouvré suivant terminé.{' '}
+              {c.periode.dernierJourMur === null ? 'Aucun jour ne compte pour l’instant.' : `${accorder(c.periode.joursMurs, 'jour compte', 'jours comptent')}, jusqu’au ${formaterJour(c.periode.dernierJourMur)} inclus.`}
+            </p>
+          )}
+          {e !== undefined && e.partSansClientPct !== null && (
+            <p>
+              Numéro absent d’Airtable : {formaterPct(e.partSansClientPct)} des contacts joints, comptés comme non convertis. Numéro partagé par plusieurs clients : {accorder(e.nbNumeroPartage, 'contact', 'contacts')}.
+            </p>
+          )}
+        </Calcul>
+      </Question>
+      <Volet titre={TITRES['t-appels']} chiffre={taux === null ? SANS_CHIFFRE : formaterPct(taux)} ouvert>
+        {vide ?? <Barres barres={barres('Convertis')} />}
+        {parHeure}
+      </Volet>
+    </>
   );
 }
 
 const TRANCHES: { cle: Tranche; nom: string; ton?: Barre['ton'] }[] = [
   { cle: 'jusqu_a_7', nom: '7 jours ou moins' },
-  { cle: 'de_8_a_30', nom: 'De 8 à 30 jours', ton: 'alerte' },
-  { cle: 'de_31_a_90', nom: 'Plus de 30 jours', ton: 'erreur' },
+  { cle: 'de_8_a_30', nom: 'De 8 à 30 jours', ton: 'barre-alerte' },
+  { cle: 'de_31_a_90', nom: 'Plus de 30 jours', ton: 'barre-erreur' },
 ];
 
+/** Nombre de devis de l'équipe à relancer (C33), compté par la base. */
+export const nbARelancer = (decroche: LigneDecroche[] | null): number | null => decroche?.find((l) => l.ligne === 'total')?.mesures.devis_en_attente.nbDetail ?? null;
+
+async function LienRelances({ decroche }: { decroche: Promise<LigneDecroche[] | null> }) {
+  const nb = nbARelancer(await decroche);
+  return <>{nb === null ? 'Voir les devis à relancer' : nb === 0 ? 'Aucun devis à relancer' : `Voir ${nb > 1 ? `les ${formaterNombre(nb)}` : 'le'} devis à relancer`}</>;
+}
+
 /** Signature (C16) et devis en attente par ancienneté (C44). */
-export async function Signature(p: { signature: Promise<LigneSignature[] | null>; attente: Promise<LigneDevisEnAttente[] | null>; anciennete: Promise<LigneAnciennete[] | null> }) {
+export async function Signature(p: { signature: Promise<LigneSignature[] | null>; attente: Promise<LigneDevisEnAttente[] | null>; anciennete: Promise<LigneAnciennete[] | null>; decroche: Promise<LigneDecroche[] | null> }) {
   const [signature, attente, anciennete] = await Promise.all([p.signature, p.attente, p.anciennete]);
   const s = signature === null ? undefined : equipe(signature)[0];
   const a = attente === null ? undefined : equipe(attente)[0];
   const tranches = anciennete === null ? [] : equipe(anciennete);
   const archives = tranches.find((t) => t.tranche === 'archives');
+  const taux = s?.tauxPct ?? null;
+  const vide = signature === null ? <NonLu /> : taux === null ? <p className="vide">Aucun devis créé sur cette période.</p> : null;
+  const barres = (avecNombre: boolean): Barre[] =>
+    TRANCHES.map(({ cle, nom, ton }) => {
+      const t = tranches.find((x) => x.tranche === cle);
+      const montant = formaterEurosRonds(t?.montant ?? '0.00');
+      return { nom, ton, valeur: avecNombre ? `${formaterNombre(t?.nbDevis ?? 0)} devis, ${montant}` : montant, taille: Number(t?.montant ?? 0) };
+    });
+  const nonLus = attente === null || anciennete === null ? <NonLu quoi="Devis en attente non lus" /> : null;
   return (
-    <Question id="t-signature" titre={TITRES['t-signature']}>
-      {signature === null ? (
-        <NonLu />
-      ) : !s || s.tauxPct === null ? (
-        <p className="vide">Aucun devis créé sur cette période.</p>
-      ) : (
-        <Grand chiffre={pct(s.tauxPct)}>des devis créés sont signés{s.delaiMoyenJours !== null && `, en ${jours(s.delaiMoyenJours)} en moyenne`}</Grand>
-      )}
-      {attente === null || anciennete === null ? (
-        <NonLu quoi="Devis en attente non lus" />
-      ) : (
-        <>
-          {a && (
-            <p className="note">
-              Aujourd’hui : {nombre(a.nbDevis)} devis en attente, pour {formaterEuros(a.montant)}, par ancienneté
-            </p>
-          )}
-          <Barres
-            barres={TRANCHES.map(({ cle, nom, ton }) => {
-              const t = tranches.find((x) => x.tranche === cle);
-              return { nom, ton, valeur: `${nombre(t?.nbDevis ?? 0)} devis, ${formaterEuros(t?.montant ?? '0.00')}`, taille: t?.nbDevis ?? 0 };
-            })}
-          />
-          {archives !== undefined && archives.nbDevis > 0 && (
-            <p className="note">
-              {accorder(archives.nbDevis, 'devis archivé', 'devis archivés')} à part, pour {formaterEuros(archives.montant)}
-            </p>
-          )}
-          <p>
+    <>
+      <Question id="t-signature" titre={TITRES['t-signature']}>
+        {vide ?? <Grand chiffre={formaterPctRond(taux!)}>des devis sont signés{s!.delaiMoyenJours !== null && `, en ${jours(s!.delaiMoyenJours)} en moyenne`}</Grand>}
+        {nonLus ?? (
+          <>
+            {a && (
+              <p className="sous-titre">
+                {formaterNombre(a.nbDevis)} devis en attente, {formaterEuros(a.montant)}, par ancienneté
+              </p>
+            )}
+            <Barres barres={barres(true)} />
+            {archives !== undefined && archives.nbDevis > 0 && (
+              <p className="note">
+                {accorder(archives.nbDevis, 'devis archivé', 'devis archivés')} à part, {formaterEurosRonds(archives.montant)}
+              </p>
+            )}
             <a href="#devis" className="lien-carte">
-              Voir les devis à relancer
+              <Suspense fallback="Voir les devis à relancer">
+                <LienRelances decroche={p.decroche} />
+              </Suspense>
             </a>
-          </p>
-        </>
-      )}
-      {signature !== null && (
-        <Detail
-          id="d-signature"
-          titre="Devis créés dans la période, et signés"
-          colonnes={['Créés', 'Signés', 'Taux', 'Délai moyen']}
-          rangees={signature.map((l) => rangee(l, 's', [nombre(l.nbCrees), nombre(l.nbSignes), l.tauxPct === null ? '-' : pct(l.tauxPct), l.delaiMoyenJours === null ? '-' : jours(l.delaiMoyenJours)]))}
-        />
-      )}
-      <Calcul>
-        <p>Parmi les devis créés dans la période : devis signés divisés par devis créés. Délai : du jour de création au jour de signature, week-ends compris.</p>
-        <p>Un devis resté trop longtemps sans signature est archivé : il quitte les devis en attente, mais reste dans les devis créés.</p>
-      </Calcul>
-    </Question>
+          </>
+        )}
+        <Calcul>
+          <p>Parmi les devis créés dans la période : devis signés divisés par devis créés. Délai : du jour de création au jour de signature, week-ends compris.</p>
+          <p>Devis en attente : situation d’aujourd’hui, quelle que soit la période. Un devis resté trop longtemps sans signature est archivé : il quitte les devis en attente, mais reste dans les devis créés.</p>
+        </Calcul>
+      </Question>
+      <Volet titre={TITRES['t-signature']} chiffre={taux === null ? SANS_CHIFFRE : formaterPctRond(taux)} ouvert>
+        {vide}
+        <dl className="lignes">
+          {s !== undefined && s.delaiMoyenJours !== null && <Ligne nom="Délai moyen">{jours(s.delaiMoyenJours)}</Ligne>}
+          {a && (
+            <Ligne nom="En attente">
+              {formaterNombre(a.nbDevis)}, pour {formaterEurosRonds(a.montant)}
+            </Ligne>
+          )}
+        </dl>
+        {nonLus ?? <Barres barres={barres(false)} />}
+      </Volet>
+    </>
   );
-}
-
-/** Mention « Provisoire » (C22) : le taux est toujours affiché, elle dit seulement qu'il peut encore bouger. */
-function mentionProvisoire(p: NonNullable<TauxDesinscription['periode']>): string | null {
-  if (p.joursRecents === 0) return null;
-  const delai = accorder(p.delaiJours, 'jour', 'jours');
-  const ventes =
-    p.joursRecents === p.jours
-      ? `toutes les ventes de la période ont moins de ${delai}`
-      : `${accorder(p.joursRecents, 'jour', 'jours')} de ventes sur ${p.jours} ${p.joursRecents > 1 ? 'ont' : 'a'} moins de ${delai}`;
-  return `Provisoire : ${ventes}, des désinscriptions peuvent encore arriver.`;
 }
 
 async function NonAppeles({ lecture }: { lecture: Promise<LigneDecroche[] | null> }) {
   const m = (await lecture)?.find((l) => l.ligne === 'total')?.mesures.clients_non_appeles;
   if (!m) return <span role="alert">non lu</span>;
-  return m.nb === null || m.motif === 'indisponible' ? <span className="attente">Non disponible</span> : <>{`${nombre(m.nb)}${m.valeur === null ? '' : `, soit ${pct(m.valeur)}`}`}</>;
+  return m.nb === null || m.motif === 'indisponible' ? <span className="attente">Non disponible</span> : <>{formaterNombre(m.nb)}</>;
 }
 
-function Desinscriptions({ taux }: { taux: TauxDesinscription | null }) {
-  if (taux === null) return <NonLu quoi="Désinscriptions non lues" />;
-  const e = equipe(taux.lignes)[0];
-  const mention = taux.periode === null ? null : mentionProvisoire(taux.periode);
-  return (
-    <>
-      <dl className="lignes">
-        <div>
-          <dt>
-            Désinscriptions{' '}
-            {mention !== null && (
-              <Etiquette ton="alerte" icone="horloge">
-                Provisoire
-              </Etiquette>
-            )}
-          </dt>
-          <dd>{!e || e.tauxMontantPct === null ? 'Aucun inscrit' : `${pct(e.tauxMontantPct)} du montant${e.tauxNombrePct === null ? '' : `, ${pct(e.tauxNombrePct)} en nombre`}`}</dd>
-        </div>
-      </dl>
-      {mention !== null && <p className="note">{mention}</p>}
-      <Detail
-        id="d-desinscriptions"
-        sujet="désinscriptions"
-        titre="Désinscriptions par période de vente"
-        colonnes={['Montant inscrit', 'Montant désinscrit', 'Taux en montant', 'Inscriptions', 'Désinscriptions', 'Taux en nombre']}
-        rangees={taux.lignes.map((l) =>
-          rangee(l, 'd', [
-            formaterEuros(l.montantInscrit),
-            formaterEuros(l.montantDesinscrit),
-            l.tauxMontantPct === null ? 'Aucun inscrit' : pct(l.tauxMontantPct),
-            nombre(l.nbInscriptions),
-            nombre(l.nbDesinscriptions),
-            l.tauxNombrePct === null ? 'Aucun inscrit' : pct(l.tauxNombrePct),
-          ]),
-        )}
-      />
-    </>
-  );
-}
+/** Libellés de la maquette pour les deux valeurs d'Airtable ; tout le reste est nommé sous la barre. */
+const TYPES = [
+  { type: 'Existant', nom: 'Récurrents', classe: 'part-recurrents' },
+  { type: 'Nouveau', nom: 'Nouveaux', classe: 'part-nouveaux' },
+] as const;
 
-function ParType({ types }: { types: ClientsParType | null }) {
+function PartsType({ types }: { types: ClientsParType | null }) {
   if (types === null) return <NonLu quoi="CA par type de client non lu" />;
   if (!types.disponible) {
     return (
@@ -214,48 +208,110 @@ function ParType({ types }: { types: ClientsParType | null }) {
   }
   const lignes = equipe(types.lignes);
   if (lignes.length === 0) return <p className="vide">Aucune vente sur cette période.</p>;
+  if (lignes.some((l) => l.partPct === null)) return <p className="vide">Part du CA par type de client : pas de part quand le CA de la période est nul ou négatif.</p>;
+  const connus = TYPES.flatMap((t) => {
+    const l = lignes.find((x) => x.clientRattache && x.typeClient === t.type);
+    return l ? [{ ...t, part: l.partPct! }] : [];
+  });
+  const autres = lignes.filter((l) => !(l.clientRattache && TYPES.some((t) => t.type === l.typeClient)));
   return (
-    <Barres
-      titre="CA de la période par type de client"
-      barres={lignes.map((l) => ({ nom: !l.clientRattache ? 'Client non retrouvé' : (l.typeClient ?? 'Non renseigné'), valeur: formaterEuros(l.ca), taille: Number(l.ca) }))}
-    />
+    <div className="part-du-ca">
+      <h3>Part du CA</h3>
+      {connus.length > 0 && (
+        <ul>
+          {connus.map((t) => (
+            <li key={t.type} className={t.classe} style={{ flexGrow: Math.max(0, Number(t.part)) }}>
+              {t.nom} {formaterPctRond(t.part)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {autres.length > 0 && <p className="note">{autres.map((l) => `${!l.clientRattache ? 'Client non retrouvé' : (l.typeClient ?? 'Type non renseigné')} ${formaterPctRond(l.partPct!)}`).join(', ')}</p>}
+    </div>
   );
 }
 
 /** Clients à réinscrire (C17), type de client, clients non appelés (C23) et désinscriptions (C22). */
-export async function Clients(p: { clients: Promise<SyntheseClients | null>; types: Promise<ClientsParType | null>; taux: Promise<TauxDesinscription | null>; decroche: Promise<LigneDecroche[] | null> }) {
-  const [clients, types, taux] = await Promise.all([p.clients, p.types, p.taux]);
+export async function Clients(p: { clients: Promise<SyntheseClients | null>; types: Promise<ClientsParType | null>; taux: Promise<TauxDesinscription | null>; decroche: Promise<LigneDecroche[] | null>; joursSansAppel: Promise<string | null> }) {
+  const [clients, types, taux, delai] = await Promise.all([p.clients, p.types, p.taux, p.joursSansAppel]);
   const e = clients?.disponible ? equipe(clients.lignes)[0] : undefined;
+  const annee = clients?.disponible ? clients.anneeReference : null;
+  const vide =
+    clients === null ? (
+      <NonLu />
+    ) : !e ? (
+      <p className="vide" role="status">
+        Clients à réinscrire non disponibles : la règle n’a pas pu être vérifiée dans Airtable.
+      </p>
+    ) : null;
+  const d = taux === null ? undefined : equipe(taux.lignes)[0];
+  // C22 : le taux est toujours affiché, « Provisoire » dit seulement qu'il peut encore bouger.
+  const provisoire = taux !== null && taux.periode !== null && taux.periode.joursRecents > 0 ? taux.periode : null;
+  const depuis = delai === null ? 'depuis longtemps' : `depuis plus de ${delai} jours`;
+  const nonAppeles = (
+    <Attendu>
+      <NonAppeles lecture={p.decroche} />
+    </Attendu>
+  );
+  const nouveaux = types?.disponible ? (equipe(types.lignes).find((l) => l.clientRattache && l.typeClient === 'Nouveau')?.partPct ?? null) : null;
   return (
-    <Question id="t-clients" titre={TITRES['t-clients']}>
-      {clients === null ? (
-        <NonLu />
-      ) : !clients.disponible || !e ? (
-        <p className="vide" role="status">
-          Clients à réinscrire non disponibles : la règle n’a pas pu être vérifiée dans Airtable.
-        </p>
-      ) : (
-        <Grand chiffre={nombre(e.nbAReinscrire)}>
-          {e.nbAReinscrire > 1 ? 'clients' : 'client'} de {clients.anneeReference} pas encore {e.nbAReinscrire > 1 ? 'réinscrits' : 'réinscrit'}, {formaterEuros(e.montantReference)} cette année-là
-        </Grand>
-      )}
-      <ParType types={types} />
-      <dl className="lignes">
-        <div>
-          <dt>Clients non appelés depuis longtemps</dt>
-          <dd>
-            <Suspense fallback={<span className="attente">quelques secondes</span>}>
-              <NonAppeles lecture={p.decroche} />
-            </Suspense>
-          </dd>
-        </div>
-      </dl>
-      <Desinscriptions taux={taux} />
-      <Calcul>
-        <p>Clients à réinscrire et non appelés : situation d’aujourd’hui, quelle que soit la période. Le délai sans appel se change dans la page Réglages.</p>
-        <p>Type de client : information telle qu’elle est aujourd’hui dans Airtable. Client non retrouvé : vente sans inscription reliée à un client.</p>
-      </Calcul>
-    </Question>
+    <>
+      <Question id="t-clients" titre={TITRES['t-clients']}>
+        {vide ?? (
+          <Grand chiffre={formaterNombre(e!.nbAReinscrire)}>
+            {e!.nbAReinscrire > 1 ? 'clients' : 'client'} de {annee} pas encore {e!.nbAReinscrire > 1 ? 'réinscrits' : 'réinscrit'}, {formaterEuros(e!.montantReference)} l’an dernier
+          </Grand>
+        )}
+        <PartsType types={types} />
+        <dl className="lignes">
+          <Ligne nom={`Clients non appelés ${depuis}`}>{nonAppeles}</Ligne>
+          {taux !== null && (
+            <Ligne
+              nom={
+                <>
+                  Désinscriptions{' '}
+                  {provisoire !== null && (
+                    <Etiquette ton="alerte" icone="horloge">
+                      Provisoire
+                    </Etiquette>
+                  )}
+                </>
+              }
+            >
+              {!d || d.tauxMontantPct === null ? 'Aucun inscrit' : `${formaterPct(d.tauxMontantPct)} du montant${d.tauxNombrePct === null ? '' : `, ${formaterPct(d.tauxNombrePct)} en nombre`}`}
+            </Ligne>
+          )}
+        </dl>
+        {taux === null && <NonLu quoi="Désinscriptions non lues" />}
+        {provisoire !== null && <p className="note">Le taux de désinscription reste provisoire pendant {accorder(provisoire.delaiJours, 'jour', 'jours')}, le temps que les désinscriptions arrivent.</p>}
+        <Calcul>
+          <p>Clients à réinscrire et non appelés : situation d’aujourd’hui, quelle que soit la période. Le délai sans appel se change dans la page Réglages.</p>
+          <p>Type de client : information telle qu’elle est aujourd’hui dans Airtable. Client non retrouvé : vente sans inscription reliée à un client.</p>
+        </Calcul>
+      </Question>
+      <Volet titre={TITRES['t-clients']} chiffre={e ? formaterNombre(e.nbAReinscrire) : SANS_CHIFFRE}>
+        {vide}
+        {taux === null && <NonLu quoi="Désinscriptions non lues" />}
+        <dl className="lignes">
+          {e && (
+            <Ligne nom={`Clients de ${annee} à réinscrire`}>
+              {formaterNombre(e.nbAReinscrire)}, pour {formaterEurosRonds(e.montantReference)}
+            </Ligne>
+          )}
+          <Ligne nom={delai === null ? 'Non appelés depuis longtemps' : `Non appelés depuis ${delai} jours`}>{nonAppeles}</Ligne>
+          <Ligne nom="Nouveaux clients">{types === null ? <span role="alert">non lu</span> : nouveaux === null ? types.disponible ? 'Aucune part' : <PasEncore>{PLUS_TARD}</PasEncore> : `${formaterPctRond(nouveaux)} du CA`}</Ligne>
+          {d && d.tauxMontantPct !== null && <Ligne nom="Désinscriptions, montant">{formaterPct(d.tauxMontantPct)}</Ligne>}
+          {d && d.tauxNombrePct !== null && <Ligne nom="Désinscriptions, nombre">{formaterPct(d.tauxNombrePct)}</Ligne>}
+        </dl>
+        {provisoire !== null && (
+          <p>
+            <Etiquette ton="alerte" icone="horloge">
+              Désinscriptions provisoires
+            </Etiquette>
+          </p>
+        )}
+      </Volet>
+    </>
   );
 }
 
@@ -271,50 +327,62 @@ const LIBELLES_FORMAT: Record<string, string> = {
 };
 
 function nomPart(l: LignePart, dimension: Dimension): string {
-  if (l.type === 'autres') return `Autres (${l.nbValeurs})`;
+  if (l.type === 'autres') return 'Autres';
   if (l.valeur === null) return 'Non renseigné';
   return dimension === 'format' ? (LIBELLES_FORMAT[l.valeur] ?? l.valeur) : l.valeur;
 }
 
-function Parts({ parts, dimension }: { parts: LignePart[] | null; dimension: Dimension }) {
-  const titre = dimension === 'format' ? 'Par format' : 'Par spécialité';
-  if (parts === null) return <NonLu quoi={`${titre} : non lu`} />;
+/** Couleurs de la maquette, dans l'ordre des spécialités ; « Autres » et « Non renseigné » ont toujours la leur. */
+const serie = (l: LignePart, i: number) => (l.type === 'autres' ? 'teinte-7' : l.type === 'non_renseigne' ? 'teinte-8' : `teinte-${i + 1}`);
+
+function Parts({ parts, dimension, titre }: { parts: LignePart[] | null; dimension: Dimension; titre?: string }) {
+  if (parts === null) return <NonLu quoi={`${dimension === 'format' ? 'Par format' : 'Par spécialité'} : non lu`} />;
   const lignes = equipe(parts);
   if (lignes.length === 0) return null;
-  return <Barres titre={titre} barres={lignes.map((l) => ({ nom: nomPart(l, dimension), valeur: l.partPct === null ? formaterEuros(l.ca) : pct(l.partPct), taille: Number(l.partPct ?? 0) }))} />;
+  return (
+    <Barres
+      titre={titre}
+      barres={lignes.map((l, i) => ({
+        nom: nomPart(l, dimension),
+        valeur: l.partPct === null ? formaterEurosRonds(l.ca) : formaterPctRond(l.partPct),
+        taille: Number(l.partPct ?? 0),
+        ton: dimension === 'specialite' ? serie(l, i) : undefined,
+      }))}
+    />
+  );
 }
 
+const SUR_PERIODE: Record<ClePeriode, string> = { semaine: 'cette semaine', semaine_precedente: 'la semaine précédente', mois: 'ce mois', mois_precedent: 'le mois précédent', '90_jours': 'sur 90 jours', personnalisee: 'sur la période' };
+
 /** CA de la période, parts par spécialité et par format (C45). */
-export async function OrigineCa(p: { ca: Promise<LigneCa[] | null>; specialites: Promise<LignePart[] | null>; formats: Promise<LignePart[] | null> }) {
+export async function OrigineCa(p: { ca: Promise<LigneCa[] | null>; specialites: Promise<LignePart[] | null>; formats: Promise<LignePart[] | null>; cle: ClePeriode }) {
   const [ca, specialites, formats] = await Promise.all([p.ca, p.specialites, p.formats]);
   const e = ca === null ? undefined : equipe(ca)[0];
+  const vide = ca === null ? <NonLu quoi="CA non lu" /> : !e || e.nbTransactions === 0 ? <p className="vide">Aucune vente sur cette période.</p> : null;
   return (
-    <Question id="t-ca" titre={TITRES['t-ca']}>
-      {ca === null ? <NonLu quoi="CA non lu" /> : !e || e.nbTransactions === 0 ? <p className="vide">Aucune vente sur cette période.</p> : <Grand chiffre={formaterEuros(e.ca)}>de CA pour l’équipe sur la période</Grand>}
-      <p className="note">Part du Direct DPC : pas encore disponible, la règle de calcul reste à choisir.</p>
-      <div className="deux-parts">
+    <>
+      <Question id="t-ca" titre={TITRES['t-ca']}>
+        {vide ?? <Grand chiffre={formaterEurosRonds(e!.ca)}>{SUR_PERIODE[p.cle]}. Part du Direct DPC : pas encore disponible.</Grand>}
+        <div className="deux-parts">
+          <Parts parts={specialites} dimension="specialite" titre="Par spécialité" />
+          <Parts parts={formats} dimension="format" titre="Par format" />
+        </div>
+        <Calcul>
+          <p>CA des ventes et des désinscriptions datées dans la période. Les cinq plus gros montants, puis toutes les autres valeurs ensemble. Le CA sans spécialité ou sans format est montré à part.</p>
+          <p>Les parts sont arrondies : leur somme peut différer un peu de 100.</p>
+        </Calcul>
+      </Question>
+      <Volet titre={TITRES['t-ca']} chiffre={vide === null ? formaterEurosRonds(e!.ca) : SANS_CHIFFRE} ouvert>
+        {vide}
+        <dl className="lignes">
+          <Ligne nom="Venant du Direct DPC">
+            <PasEncore>{PLUS_TARD}</PasEncore>
+          </Ligne>
+        </dl>
         <Parts parts={specialites} dimension="specialite" />
         <Parts parts={formats} dimension="format" />
-      </div>
-      {([['specialite', specialites, 'Spécialité'], ['format', formats, 'Format']] as const).map(
-        ([dimension, parts, nom]) =>
-          parts !== null &&
-          parts.length > 0 && (
-            <Detail
-              key={dimension}
-              id={`d-${dimension}`}
-              sujet={`par ${nom.toLowerCase()}`}
-              titre={`CA par ${nom.toLowerCase()}`}
-              colonnes={[nom, 'CA', 'Part', 'Ventes et désinscriptions']}
-              rangees={parts.map((l) => rangee(l, `${l.type}-${l.valeur ?? ''}`, [nomPart(l, dimension), formaterEuros(l.ca), l.partPct === null ? '-' : pct(l.partPct), nombre(l.nbTransactions)]))}
-            />
-          ),
-      )}
-      <Calcul>
-        <p>CA des ventes et des désinscriptions datées dans la période. Les cinq plus gros montants, puis toutes les autres valeurs ensemble. Le CA sans spécialité ou sans format est montré à part.</p>
-        <p>Les parts sont arrondies : leur somme peut différer de {formaterDecimale('100.0')} % de quelques dixièmes.</p>
-      </Calcul>
-    </Question>
+      </Volet>
+    </>
   );
 }
 

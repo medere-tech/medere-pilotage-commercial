@@ -2,11 +2,11 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
-import { Chiffre, Jauge, projection } from '@/app/_composants/chiffres';
+import { Chiffre, Jauge, PasEncore, projection, Selon } from '@/app/_composants/chiffres';
 import { Etiquette } from '@/app/_composants/icones';
 import type { Avancement } from '@/lib/aujourdhui/lecteur';
 import { accorder } from '@/lib/format/accords';
-import { formaterDecimale, formaterEuros, formaterJour } from '@/lib/format/affichage';
+import { formaterEuros, formaterEurosRonds, formaterPct } from '@/lib/format/affichage';
 import type { Periode, Statut } from '@/lib/periodes/lecteur';
 
 const ETIQUETTES: Record<Statut, Parameters<typeof Etiquette>[0]> = {
@@ -26,24 +26,43 @@ export function EtiquetteStatut({ statut }: { statut: Statut }) {
 export const lienObjectifs = (jour: string) => ({ pathname: '/reglages', query: { mois: jour.slice(0, 7) }, hash: 'objectifs' });
 
 /** CA de l'équipe face à son objectif : même carte pour la semaine et le mois. `children` : chiffres propres à l'écran. */
-export function CarteEquipe({ a, periode, statut, finie, children }: { a: Avancement; periode: Periode; statut: Statut | null; finie: boolean; children: ReactNode }) {
-  const feries = a.feries.map((f) => `${formaterJour(f.jour)} férié`).join(', ');
+export function CarteEquipe({ a, periode, titreTelephone, statut, finie, children }: { a: Avancement; periode: Periode; titreTelephone: string; statut: Statut | null; finie: boolean; children: ReactNode }) {
   const mois = periode === 'mois';
+  const depasse = a.depassement !== null && Number(a.depassement) > 0;
+  const principaux = (
+    <>
+      {mois && (
+        <Chiffre nom="Atteint" classe="hors-ordinateur">
+          {a.atteintPct === null ? <PasEncore>Pas encore disponible</PasEncore> : formaterPct(a.atteintPct)}
+        </Chiffre>
+      )}
+      <Chiffre nom={depasse ? 'Au-dessus de l’objectif' : finie ? 'Il a manqué' : 'Reste à faire'}>{depasse ? formaterEuros(a.depassement!) : a.resteAFaire === null ? <PasEncore>Pas encore disponible</PasEncore> : formaterEuros(a.resteAFaire)}</Chiffre>
+      {!finie && (
+        <Chiffre nom={`Projection de fin de ${periode}`} court="Projection" classe={mois ? 'hors-telephone' : undefined}>
+          {projection(a)}
+        </Chiffre>
+      )}
+    </>
+  );
   return (
     <section className="carte carte-equipe" aria-labelledby="t-equipe">
       <div className="carte-tete">
-        <h2 id="t-equipe">CA de l’équipe</h2>
+        <h2 id="t-equipe">
+          <Selon ordinateur="CA de l’équipe" telephone={titreTelephone} />
+        </h2>
         {statut !== null && <EtiquetteStatut statut={statut} />}
       </div>
       <p className="grand">
         <strong>{formaterEuros(a.caEquipe)}</strong>{' '}
-        <span>{a.objectif === null ? 'Objectif pas encore disponible' : `sur ${formaterEuros(a.objectif)}${a.atteintPct === null ? '' : `, soit ${formaterDecimale(a.atteintPct)} %`}`}</span>
+        <span>
+          {a.objectif === null ? 'Objectif pas encore disponible' : `sur ${formaterEurosRonds(a.objectif)}`}
+          {mois && a.objectif !== null && a.atteintPct !== null && <span className="hors-telephone">, soit {formaterPct(a.atteintPct)}</span>}
+        </span>
       </p>
       <Jauge a={finie ? { ...a, reperePct: null } : a} statut={statut} />
-      {!finie && a.atteintPct !== null && a.reperePct !== null && (
-        <p className="legende-jauge">
-          Trait noir : où l’on devrait être ce soir, {accorder(a.joursOuvresEcoules, 'jour ouvré', 'jours ouvrés')} sur {a.joursOuvres}
-          {feries && ` (${feries})`}
+      {!mois && !finie && a.atteintPct !== null && a.reperePct !== null && (
+        <p className="legende-jauge hors-ordinateur">
+          Trait noir : repère à ce soir, {accorder(a.joursOuvresEcoules, 'jour ouvré', 'jours ouvrés')} sur {a.joursOuvres}
         </p>
       )}
       {a.objectif === null && mois && (
@@ -51,15 +70,17 @@ export function CarteEquipe({ a, periode, statut, finie, children }: { a: Avance
           Il arrive dès que toute l’équipe a un objectif. <Link href={lienObjectifs(a.debut)}>Saisir les objectifs</Link>
         </p>
       )}
-      <dl className="chiffres deux">
-        {a.depassement !== null && Number(a.depassement) > 0 ? (
-          <Chiffre nom="Au-dessus de l’objectif">{formaterEuros(a.depassement)}</Chiffre>
-        ) : (
-          <Chiffre nom={finie ? 'Il a manqué' : 'Reste à faire'}>{a.resteAFaire === null ? <span className="attente">Pas encore disponible</span> : formaterEuros(a.resteAFaire)}</Chiffre>
-        )}
-        {!finie && <Chiffre nom={`Projection de fin de ${periode}`}>{projection(a)}</Chiffre>}
-        {children}
-      </dl>
+      {mois ? (
+        <dl className="chiffres larges">
+          {principaux}
+          {children}
+        </dl>
+      ) : (
+        <div className="chiffres-semaine">
+          <dl className="chiffres larges">{principaux}</dl>
+          <dl className="chiffres larges">{children}</dl>
+        </div>
+      )}
       <Calcul>
         <p>CA net de l’équipe {mois ? 'depuis le premier du mois' : 'depuis lundi, week-end compris'} : inscriptions moins désinscriptions, à leur date de comptabilisation. Les freelances n’y sont pas.</p>
         <p>Trait noir : part des jours ouvrés passés, aujourd’hui compris. Les jours ouvrés vont du lundi au vendredi, hors jours fériés.</p>

@@ -28,7 +28,6 @@ export const FONCTIONS_ECRANS = [
   // Lot 6 (src/lib/kpi/lecteur-kpi.ts)
   'taux_desinscription',
   'ca_par_dimension',
-  'clients_par_type',
   'jours_sans_vente',
   'variable_estime',
   'clients_non_appeles',
@@ -87,6 +86,9 @@ export const FONCTIONS_ECRANS = [
   'devis_par_anciennete',
   'parts_par_dimension',
   'clients_a_reinscrire_page',
+  // Conformité à la maquette (src/lib/kpi/lecteur-kpi.ts)
+  'parts_type_client',
+  'appels_periode',
 ] as const;
 
 const NOM_PARAMETRE = /^p_[a-z_]+$/;

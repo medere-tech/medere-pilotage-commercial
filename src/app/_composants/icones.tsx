@@ -10,6 +10,7 @@ const TRACES = {
   reglages: 'M3 6h8M15 6h2M3 14h2M9 14h8M15 6a2 2 0 11-4 0 2 2 0 014 0zM9 14a2 2 0 11-4 0 2 2 0 014 0z',
   plus: 'M4 10h.1M10 10h.1M16 10h.1',
   droite: 'M7.5 4.5L13 10l-5.5 5.5',
+  gauche: 'M12.5 4.5L7 10l5.5 5.5',
   bas: 'M4.5 7.5L10 13l5.5-5.5',
   hausse: 'M10 16V4M5 9l5-5 5 5',
   baisse: 'M10 4v12M5 11l5 5 5-5',
@@ -17,6 +18,7 @@ const TRACES = {
   attention: 'M10 3.5V12M10 16v.3',
   horloge: 'M17.5 10a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0zM10 5.8V10l2.8 2',
   pause: 'M7 5v10M13 5v10',
+  chargement: 'M16 6.5A7 7 0 103.5 12M16.5 2.5v4h-4',
   sortie: 'M8 4H4v12h12v-4M11 3.5h5.5V9M16.5 3.5L9 11',
   bien: 'M18 10a8 8 0 11-16 0 8 8 0 0116 0zM6.5 10.5l2.5 2.5 4.5-5.5',
 } as const;

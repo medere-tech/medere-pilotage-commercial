@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import type { Avancement } from '@/lib/aujourdhui/lecteur';
 import type { Comparaison } from '@/lib/ca/lecteur';
-import { formaterDecimale, formaterEcartPct, formaterEuros, formaterJour } from '@/lib/format/affichage';
+import { formaterEcartPct, formaterEuros, formaterJour, formaterPct } from '@/lib/format/affichage';
 import type { Statut } from '@/lib/periodes/lecteur';
 
 import { Icone } from './icones';
@@ -15,9 +15,9 @@ const TONS: Record<Statut, string> = { atteint: ' jauge-atteint', dans_le_rythme
 
 export function Jauge({ a, fine = false, statut = null, repere = 'repère de ce soir' }: { a: Pick<Avancement, 'atteintPct' | 'reperePct'>; fine?: boolean; statut?: Statut | null; repere?: string }) {
   if (a.atteintPct === null) return null;
-  const position = a.reperePct === null ? '' : `, ${repere} : ${formaterDecimale(a.reperePct)} %`;
+  const position = a.reperePct === null ? '' : `, ${repere} : ${formaterPct(a.reperePct)}`;
   return (
-    <div className={`jauge${fine ? ' jauge-fine' : ''}${statut === null ? '' : TONS[statut]}`} role="img" aria-label={`${formaterDecimale(a.atteintPct)} % de l’objectif atteint${position}`}>
+    <div className={`jauge${fine ? ' jauge-fine' : ''}${statut === null ? '' : TONS[statut]}`} role="img" aria-label={`${formaterPct(a.atteintPct)} de l’objectif atteint${position}`}>
       <span className="jauge-plein" style={{ width: `${Math.min(100, Math.max(0, Number(a.atteintPct)))}%` }} />
       {a.reperePct !== null && <span className="jauge-repere" style={{ left: `${Number(a.reperePct)}%` }} />}
     </div>
@@ -42,22 +42,43 @@ export const totalEquipe = (c: Comparaison | null) => c?.lignes.find((l) => l.bl
  * Écart de l'équipe avec une période passée, ou la raison de son absence : jamais un pourcentage sur
  * une référence incomplète. `aPartirDu` : première période comparable, donnée par la base.
  */
+/** « Disponible à partir de février 2027 » : la première période comparable, donnée par la base ; null si l'écart manque pour une autre raison. */
+export function disponibleLe(c: Comparaison | null, aPartirDu: string | null = null): string | null {
+  if (c?.motif !== 'reference_non_couverte' || c.couverture === null) return null;
+  const debut = aPartirDu ?? `${Number(c.couverture.slice(0, 4)) + 1}${c.couverture.slice(4)}`;
+  return `Disponible à partir de ${MOIS_ANNEE.format(new Date(`${debut}T12:00:00Z`))}`;
+}
+
+/** État « pas encore disponible » de la maquette : l'horloge et quand le chiffre arrivera. */
+export const PasEncore = ({ children }: { children: string }) => (
+  <span className="pas-encore">
+    <Icone nom="horloge" taille={14} trait={1.8} />
+    {children}
+  </span>
+);
+
 export function Ecart({ comparaison: c, aPartirDu = null }: { comparaison: Comparaison | null; aPartirDu?: string | null }) {
   if (c === null) return <b className="attente">non lu</b>;
   const pct = totalEquipe(c)?.ecartPct ?? null;
   if (pct !== null) return <EcartPct pct={pct} />;
-  if (c.motif === 'reference_non_couverte' && c.couverture !== null) {
-    const debut = aPartirDu ?? `${Number(c.couverture.slice(0, 4)) + 1}${c.couverture.slice(4)}`;
-    return <b className="attente">Disponible à partir de {MOIS_ANNEE.format(new Date(`${debut}T12:00:00Z`))}</b>;
-  }
+  const plusTard = disponibleLe(c, aPartirDu);
+  if (plusTard !== null) return <PasEncore>{plusTard}</PasEncore>;
   if (c.motif === 'aucun_jour_ecoule') return <b className="attente">Après le premier jour ouvré terminé</b>;
   return <b className="attente">Pas de période comparable</b>;
 }
 
-export function Chiffre({ nom, children }: { nom: string; children: ReactNode }) {
+/** Deux libellés, un par taille d'écran : la maquette du téléphone est plus courte. */
+export const Selon = ({ ordinateur, telephone }: { ordinateur: ReactNode; telephone: ReactNode }) => (
+  <>
+    <span className="hors-telephone">{ordinateur}</span>{' '}
+    <span className="hors-ordinateur">{telephone}</span>
+  </>
+);
+
+export function Chiffre({ nom, court, classe, children }: { nom: string; court?: string; classe?: string; children: ReactNode }) {
   return (
-    <div>
-      <dt>{nom}</dt>
+    <div className={classe}>
+      <dt>{court === undefined ? nom : <Selon ordinateur={nom} telephone={court} />}</dt>
       <dd>{children}</dd>
     </div>
   );

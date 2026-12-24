@@ -1,7 +1,9 @@
+import Link from 'next/link';
 import { Suspense } from 'react';
 
 import { CarteErreur, type Champs } from '@/app/_composants/carte-erreur';
-import { Constat } from '@/app/_composants/constat';
+import { ConstatEcran } from '@/app/_composants/constat';
+import { Icone } from '@/app/_composants/icones';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import { TetePage } from '@/app/_composants/tete';
@@ -12,13 +14,14 @@ import { Appels, Clients, OrigineCa, QuestionAttente, Signature, TITRES } from '
 import { exigerAcces } from '@/lib/acces/garde';
 import { creerLecteurPilotageSupabase } from '@/lib/alertes/lecteur-pilotage-supabase';
 import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
-import type { LigneConstat } from '@/lib/constats/phrases';
+import { phraseRetard, type LigneConstat, type Phrase } from '@/lib/constats/phrases';
 import { phraseVueDetaillee } from '@/lib/constats/phrases-vue-detaillee';
-import { formaterJour } from '@/lib/format/affichage';
+import { formaterJour, formaterReglage } from '@/lib/format/affichage';
 import { creerFileLectures } from '@/lib/kpi/file-lectures';
 import { creerLecteurKpiSupabase } from '@/lib/kpi/lecteur-kpi-supabase';
 import { lirePeriode, type DemandePeriode, type PeriodeChoisie } from '@/lib/kpi/periode';
 import { creerLire } from '@/lib/lecture';
+import { creerLecteurPeriodesSupabase } from '@/lib/periodes/lecteur-supabase';
 import { jourParis } from '@/lib/temps/paris';
 
 export const dynamic = 'force-dynamic';
@@ -34,9 +37,9 @@ const MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long' }
 const texteSaisi = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '');
 const champs = (p: PeriodeChoisie): Champs => (p.demande.du === null ? { periode: p.cle } : { periode: p.cle, du: p.demande.du, au: p.demande.jour });
 
-async function ConstatVue({ lecture, champs: c }: { lecture: Promise<LigneConstat | null>; champs: Champs }) {
+async function ConstatVue({ lecture, retard, champs: c }: { lecture: Promise<LigneConstat | null>; retard: Phrase | null; champs: Champs }) {
   const constat = await lecture;
-  return <Constat phrase={constat === null ? null : phraseVueDetaillee(constat)} reessayer={constat?.code === 'donnees_en_retard'} action="/kpi" champs={c} />;
+  return <ConstatEcran code={constat?.code} phrase={constat === null ? null : phraseVueDetaillee(constat)} retard={retard} action="/kpi" champs={c} />;
 }
 
 function ConstatAttente() {
@@ -47,6 +50,22 @@ function ConstatAttente() {
       </p>
       <div className="squelette squelette-phrase" aria-hidden="true" />
     </div>
+  );
+}
+
+/** État « vide » de la maquette : une période sans aucun jour ouvré, ni appel, ni vente, ni devis. */
+function PeriodeVide({ raison }: { raison: string }) {
+  return (
+    <section className="carte periode-vide" aria-labelledby="t-vide">
+      <span className="rond" aria-hidden="true">
+        <Icone nom="analyse" taille={26} />
+      </span>
+      <h2 id="t-vide">Aucune donnée sur cette période.</h2>
+      <p>{raison} : ni appel, ni vente, ni devis. Choisissez une période qui contient au moins un jour ouvré.</p>
+      <Link href="/kpi?periode=90_jours" className="bouton bouton-fort">
+        Revenir à 90 jours
+      </Link>
+    </section>
   );
 }
 
@@ -73,7 +92,7 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
       <>
         <EnTete actif="kpi" />
         <main id="contenu" className="aujourdhui">
-          <TetePage titre={titreEcran('kpi')} precision={null} fraicheur={null} />
+          <TetePage titre={titreEcran('kpi')} precision={null} fraicheur={null} horsLigne />
           <CarteErreur action="/kpi" jour={null} champs={Object.fromEntries(Object.entries(saisie).filter(([, v]) => v !== ''))} />
         </main>
       </>
@@ -83,6 +102,48 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
   const file = creerFileLectures(LOURDES_ENSEMBLE);
   const lourde = <T,>(quoi: string, f: () => Promise<T>) => lire(quoi, () => file(f));
   const bornes = choisie === null ? null : await lire('bornes', () => kpi.bornes(choisie.demande));
+
+  /** Pourquoi la période est vide, ou null dès qu'il y a un jour ouvré, un appel, une vente ou un devis (ou un doute). */
+  async function periodeVide(d: DemandePeriode, { debut, fin }: { debut: string; fin: string }): Promise<string | null> {
+    if ((await lire('jours ouvrés', () => kpi.nbJoursOuvres(debut, fin))) !== 0) return null;
+    const [ventes, appels, devis, semaine] = await Promise.all([
+      lire('CA', () => kpi.caParLigne(debut, fin, aujourdhui)),
+      lire('appels', () => kpi.appelsPeriode(debut, fin)),
+      lire('signature', () => pilotage.signature(d.periode, d.jour, null, d.du)),
+      debut === fin ? lire('jour férié', () => creerLecteurPeriodesSupabase().joursSemaine(debut)) : null,
+    ]);
+    if (ventes === null || appels === null || devis === null) return null;
+    if (ventes.some((l) => l.nbTransactions > 0) || appels.some((l) => l.nbAppels > 0) || devis.some((l) => l.nbCrees > 0)) return null;
+    if (debut !== fin) return 'Aucun jour ouvré sur cette période';
+    const jour = formaterJour(debut);
+    return `${jour.charAt(0).toUpperCase()}${jour.slice(1)} ${semaine?.find((j) => j.jour === debut)?.ferie ? 'était férié' : 'n’était pas un jour ouvré'}`;
+  }
+
+  const vide = choisie === null || bornes === null ? null : await periodeVide(choisie.demande, bornes);
+  const enTete = (
+    <>
+      <TetePage titre={titreEcran('kpi')} precision={bornes === null ? null : `du ${formaterJour(bornes.debut)} au ${formaterJour(bornes.fin)}`} fraicheur={fraicheur} fraicheurTelephone={false} />
+      <ChoixPeriode
+        cle={choisie?.cle ?? 'personnalisee'}
+        du={bornes?.debut ?? texteSaisi(parametres.du)}
+        au={bornes === null ? texteSaisi(parametres.au) : bornes.fin > aujourdhui ? aujourdhui : bornes.fin}
+        aujourdhui={aujourdhui}
+        historique={historique}
+        message={lecture.ok ? null : lecture.message}
+      />
+    </>
+  );
+  if (vide !== null) {
+    return (
+      <>
+        <EnTete actif="kpi" />
+        <main id="contenu" className="aujourdhui">
+          {enTete}
+          <PeriodeVide raison={vide} />
+        </main>
+      </>
+    );
+  }
   const clients = lire('clients à réinscrire', () => pilotage.clientsAReinscrire());
 
   function surPeriode(p: PeriodeChoisie) {
@@ -91,6 +152,23 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
     const decroche = lourde('où ça décroche', () => kpi.ouCaDecroche(d));
     const constat = lourde('constat', () => kpi.constat(d));
     const conversion = lourde('conversion', () => kpi.conversion(d));
+    const decroches = conversion.then(async (c) => {
+      const dernier = c?.disponible ? c.periode.dernierJourMur : null;
+      const lignes = dernier === null ? null : await lire('appels décrochés', () => kpi.appelsPeriode(c!.periode.debut, dernier));
+      return lignes?.find((l) => l.bloc === 'equipe')?.nbDecroches ?? null;
+    });
+    const avant = constat.then((c) => {
+      const [du, jour] = [c?.valeurs.debut_avant, c?.valeurs.fin_avant];
+      return typeof du === 'string' && typeof jour === 'string' ? lourde('conversion de la période précédente', () => kpi.conversion({ periode: 'personnalisee', jour, du })) : null;
+    });
+    const annee = clients.then((c) => (c?.disponible ? c.anneeReference : null));
+    const reglage = async (quoi: string, cle: string, f: () => Promise<{ cle: string; valeur: string }[]>) => {
+      const v = (await lire(quoi, f))?.find((r) => r.cle === cle)?.valeur;
+      return v === undefined ? null : formaterReglage(v);
+    };
+    const joursSansAppel = reglage('délai sans appel', 'seuil_clients_non_appeles_jours', () => kpi.reglages());
+    const delaiDevis = reglage('délai des devis', 'seuil_devis_jours', () => pilotage.reglages());
+    const aTraiter = lire('devis à relancer', () => ecran.aTraiter());
     const anciennete = lire('devis par ancienneté', () => kpi.devisParAnciennete());
     const signature = lire('signature', () => pilotage.signature(d.periode, d.jour, null, d.du));
     const attente = lire('devis en attente', () => pilotage.devisEnAttente());
@@ -103,27 +181,27 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
     return (
       <>
         <Suspense fallback={<ConstatAttente />}>
-          <ConstatVue lecture={constat} champs={champs(p)} />
+          <ConstatVue lecture={constat} retard={fraicheur === null ? null : phraseRetard(fraicheur, aujourdhui)} champs={champs(p)} />
         </Suspense>
         <Suspense fallback={<DecrocheAttente />}>
-          <Decroche lecture={decroche} mois={MOIS.format(new Date(`${d.jour}T12:00:00Z`))} />
+          <Decroche lecture={decroche} mois={MOIS.format(new Date(`${d.jour}T12:00:00Z`))} annee={annee} joursSansAppel={joursSansAppel} />
         </Suspense>
         <div className="questions">
           <Suspense fallback={<QuestionAttente id="t-appels" titre={TITRES['t-appels']} />}>
-            <Appels lecture={conversion} />
+            <Appels lecture={conversion} decroches={decroches} avant={avant} cle={p.cle} />
           </Suspense>
           <Suspense fallback={<QuestionAttente id="t-signature" titre={TITRES['t-signature']} />}>
-            <Signature signature={signature} attente={attente} anciennete={anciennete} />
+            <Signature signature={signature} attente={attente} anciennete={anciennete} decroche={decroche} />
           </Suspense>
           <Suspense fallback={<QuestionAttente id="t-clients" titre={TITRES['t-clients']} />}>
-            <Clients clients={clients} types={types} taux={taux} decroche={decroche} />
+            <Clients clients={clients} types={types} taux={taux} decroche={decroche} joursSansAppel={joursSansAppel} />
           </Suspense>
           <Suspense fallback={<QuestionAttente id="t-ca" titre={TITRES['t-ca']} />}>
-            <OrigineCa ca={ca} specialites={specialites} formats={formats} />
+            <OrigineCa ca={ca} specialites={specialites} formats={formats} cle={p.cle} />
           </Suspense>
         </div>
         <Suspense fallback={<RelancesAttente />}>
-          <Relances devis={devis} decroche={decroche} anciennete={anciennete} />
+          <Relances devis={devis} decroche={decroche} anciennete={anciennete} aTraiter={aTraiter} delai={delaiDevis} />
         </Suspense>
       </>
     );
@@ -135,15 +213,7 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
     <>
       <EnTete actif="kpi" />
       <main id="contenu" className="aujourdhui">
-        <TetePage titre={titreEcran('kpi')} precision={bornes === null ? null : `du ${formaterJour(bornes.debut)} au ${formaterJour(bornes.fin)}`} fraicheur={fraicheur} />
-        <ChoixPeriode
-          cle={choisie?.cle ?? 'personnalisee'}
-          du={bornes?.debut ?? texteSaisi(parametres.du)}
-          au={bornes === null ? texteSaisi(parametres.au) : bornes.fin > aujourdhui ? aujourdhui : bornes.fin}
-          aujourdhui={aujourdhui}
-          historique={historique}
-          message={lecture.ok ? null : lecture.message}
-        />
+        {enTete}
         {contenu}
         <Suspense fallback={<ClientsAttente />}>
           <ClientsAReinscrire page={page} clients={clients} />

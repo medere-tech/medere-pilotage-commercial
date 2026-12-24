@@ -498,15 +498,15 @@ describe('de la base à la phrase', () => {
     await insererDevis(base, [devis('envoye', '2026-12-01T10:00:00Z', '300.00', A)]);
     const c = phraseConstat((await une('constat_aujourdhui($1::timestamptz)', MARDI_16H)) as LigneConstat, '2026');
     expect([c.titre, c.suite].map((s) => lisible(s!))).toEqual([
-      'Au rythme actuel, la semaine finirait à 160,00 € sous l’objectif.', 'Pour l’atteindre, il faut 395,00 € par jour ouvré, de demain au jeudi 24/12.',
+      'Au rythme actuel, la semaine finirait à 160 € sous l’objectif.', 'Pour l’atteindre, il faut 395,00 € par jour ouvré, de demain au jeudi 24/12.',
     ]);
     const l = ((await lire('a_traiter($1::timestamptz)', MARDI_16H)) as LigneATraiter[]).map((x) => phraseATraiter(x, '2026'));
     expect(l.map((x) => x.titre)).toEqual([
-      'Commercial B n’a rien vendu depuis 3 jours ouvrés', '1 devis attend une signature depuis plus de 7 jours', 'Les premiers appels et les baisses d’activité',
+      'Commercial B n’a rien vendu un jour ouvré depuis mercredi 16/12', '1 devis attend une signature depuis plus de 7 jours', 'Les premiers appels et les baisses d’activité',
     ]);
-    expect(((await lire('ce_qui_va_bien($1::timestamptz)', MARDI_16H)) as LigneQuiVaBien[]).map((x) => lisible(phraseQuiVaBien(x)))).toEqual([
-      'Le CA de l’équipe est en hausse de 110,0 % sur la semaine précédente, à la même date (1 jour ouvré).',
-      'Commercial A : CA en hausse de 100,0 % sur la semaine précédente, à la même date (1 jour ouvré).',
+    expect(((await lire('ce_qui_va_bien($1::timestamptz)', MARDI_16H)) as LigneQuiVaBien[]).map((x) => phraseQuiVaBien(x)).map((p) => lisible(p.fort + p.suite))).toEqual([
+      'L’équipe est en hausse de 110,0 % sur la semaine précédente, à la même date (1 jour ouvré)',
+      'Commercial A est en hausse de 100,0 % sur la semaine précédente, à la même date (1 jour ouvré)',
     ]);
   });
 });

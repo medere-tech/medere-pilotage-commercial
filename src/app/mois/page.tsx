@@ -1,9 +1,9 @@
-import { enRetard } from '@/app/_aujourdhui/fraicheur';
+import { Calcul } from '@/app/_aujourdhui/calcul';
 import { titreMois } from '@/app/_aujourdhui/cartes';
 import { CarteErreur } from '@/app/_composants/carte-erreur';
-import { Chiffre, Ecart, totalEquipe } from '@/app/_composants/chiffres';
+import { Chiffre, Ecart, Selon, totalEquipe } from '@/app/_composants/chiffres';
 import { TableauComparaison } from '@/app/_composants/comparaisons';
-import { Constat } from '@/app/_composants/constat';
+import { ConstatEcran } from '@/app/_composants/constat';
 import { Courbe } from '@/app/_composants/courbe';
 import { AnomaliesCommerciaux } from '@/app/_composants/etat';
 import { titreEcran } from '@/app/_composants/menu';
@@ -16,9 +16,10 @@ import { exigerAcces } from '@/lib/acces/garde';
 import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
 import { jourDemande, type Comparaison } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
-import { noteSaisonnalite, phrasePeriode, raisonN1 } from '@/lib/constats/phrases-periodes';
+import { phraseRetard } from '@/lib/constats/phrases';
+import { noteSaisonnalite, phrasePeriode, raisonFausse, raisonN1 } from '@/lib/constats/phrases-periodes';
 import { accorder } from '@/lib/format/accords';
-import { formaterEuros, formaterJour } from '@/lib/format/affichage';
+import { formaterEuros, formaterEurosRonds, formaterJour, formaterPct } from '@/lib/format/affichage';
 import { creerLire } from '@/lib/lecture';
 import type { JourMois } from '@/lib/periodes/lecteur';
 import { creerLecteurPeriodesSupabase } from '@/lib/periodes/lecteur-supabase';
@@ -29,14 +30,22 @@ export const dynamic = 'force-dynamic';
 const lire = creerLire('écran mois');
 
 const MOIS_ANNEE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+const MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long' });
 const nomMois = (jour: string) => MOIS_ANNEE.format(new Date(`${jour}T12:00:00Z`));
 
+const MOIS_COURT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'short', year: 'numeric' });
+const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const de = (mois: string) => `${/^[ao]/.test(mois) ? 'd’' : 'de '}${mois}`;
+
 /** Une comparaison à date équivalente (C15) : écart, montant d'alors, ou pourquoi elle manque. */
-function Face({ comparaison: c, sinon, aPartirDu, grand = false }: { comparaison: Comparaison | null; sinon: string; aPartirDu?: string | null; grand?: boolean }) {
+function Face({ comparaison: c, sinon, aPartirDu, raison = null, precision = '', grand = false }: { comparaison: Comparaison | null; sinon: string; aPartirDu?: string | null; raison?: string | null; precision?: string; grand?: boolean }) {
   const reference = c?.disponible ? (totalEquipe(c)?.caReference ?? null) : null;
   return (
     <div className={grand ? 'face face-grande' : 'face'}>
-      <dt>Face à {c?.refDebut ? nomMois(c.refDebut) : sinon}</dt>
+      <dt>
+        Face à {c?.refDebut ? nomMois(c.refDebut) : sinon}
+        {precision}
+      </dt>
       <dd>
         <Ecart comparaison={c} aPartirDu={aPartirDu} />{' '}
         {c !== null && reference !== null && (
@@ -44,6 +53,7 @@ function Face({ comparaison: c, sinon, aPartirDu, grand = false }: { comparaison
             {formaterEuros(reference)} après {accorder(c.kReference, 'jour ouvré', 'jours ouvrés')}
           </small>
         )}
+        {raison !== null && <small className="raison-fausse">{raison}</small>}
       </dd>
     </div>
   );
@@ -53,45 +63,63 @@ const jourDuMois = (jour: string) => String(Number(jour.slice(8)));
 
 /** CA par jour ouvré (C36) : le rythme de l'objectif et les jours qui décrochent, choisis par la base. */
 function CourbeJours({ jours, mois, annee, caWeekEnd, enCours }: { jours: JourMois[] | null; mois: string; annee: number; caWeekEnd: string | null; enCours: boolean }) {
+  const titre = { id: 't-courbe', texte: 'CA par jour ouvré' };
   const ouvres = (jours ?? []).filter((j) => j.ouvre);
   const decroches = ouvres.filter((j) => j.decroche);
+  // Le rythme change avec les jours fériés de la semaine : le montant n'est écrit que s'il vaut pour tout le mois.
+  const rythmes = new Set(ouvres.map((j) => j.rythme).filter((r) => r !== null));
+  const rythme = rythmes.size === 1 ? `Rythme de l’objectif : ${formaterEurosRonds([...rythmes][0]!)} par jour` : 'Rythme de l’objectif, par jour';
+  const weekEnds = (jours ?? []).filter((j) => j.weekEnd && j.caEquipe !== null && Number(j.caEquipe) !== 0);
   const horsCourbe = (jours ?? []).filter((j) => !j.ouvre && !j.weekEnd && j.caEquipe !== null && Number(j.caEquipe) !== 0);
   return (
     <section className="carte" aria-labelledby="t-courbe">
-      <h2 id="t-courbe">CA par jour ouvré</h2>
       {jours === null ? (
-        <p role="alert">Courbe non lue : la base n’a pas répondu.</p>
+        <>
+          <h2 id={titre.id}>{titre.texte}</h2>
+          <p role="alert">Courbe non lue : la base n’a pas répondu.</p>
+        </>
       ) : (
         <>
           <Courbe
+            titre={titre}
+            echelle="jours"
             nom={`CA de l’équipe par jour ouvré, ${mois}`}
             points={ouvres.map((j, i) => ({
               cle: j.jour,
               libelle: `${formaterJour(j.jour)}${j.etat === 'en_cours' ? ' (en cours)' : ''}`,
               axe: jourDuMois(j.jour),
-              axeTelephone: i % 5 === 0 ? jourDuMois(j.jour) : null,
+              axeTelephone: i % 4 === 0 ? jourDuMois(j.jour) : null,
+              fort: j.etat === 'en_cours',
               siVide: j.etat === 'a_venir' ? 'à venir' : 'non disponible',
             }))}
-            serie={{ nom: mois, valeurs: ouvres.map((j) => j.caEquipe) }}
-            reference={{ nom: mois.replace(String(annee), String(annee - 1)), valeurs: ouvres.map((j) => j.caN1) }}
+            serie={{ nom: majuscule(mois), valeurs: ouvres.map((j) => j.caEquipe) }}
+            reference={{ nom: majuscule(mois).replace(String(annee), String(annee - 1)), valeurs: ouvres.map((j) => j.caN1) }}
             repere={{ nom: 'Rythme de l’objectif', valeurs: ouvres.map((j) => j.rythme) }}
             marques={new Set(decroches.map((j) => j.jour))}
             legendeMarque="Jour qui décroche"
+            repereEcrit={rythme}
             avecPoints
           />
           <div className="sous-courbe">
-            {decroches.length > 0 && (
+            {caWeekEnd !== null && (
               <p>
-                {decroches.length === 1 ? 'Jour qui décroche : ' : `${decroches.length} jours qui décrochent : `}
-                {decroches.map((j) => `${formaterJour(j.jour)} (${formaterEuros(j.caEquipe!)})`).join(', ')}.
+                Ventes du week-end, hors courbe : {formaterEuros(caWeekEnd)}
+                {weekEnds.length > 0 && ` (${weekEnds.map((j) => formaterJour(j.jour)).join(', ')})`}. Elles sont comptées dans le total du mois.
               </p>
             )}
-            {caWeekEnd !== null && <p>Ventes du week-end, hors courbe : {formaterEuros(caWeekEnd)}. Elles sont comptées dans le total du mois.</p>}
             {horsCourbe.length > 0 && <p>Ventes des jours fériés, hors courbe : {horsCourbe.map((j) => `${formaterJour(j.jour)} (${formaterEuros(j.caEquipe!)})`).join(', ')}.</p>}
-            <p className="note">
-              Un jour décroche quand il finit nettement sous le rythme de l’objectif : l’objectif de la semaine partagé entre ses jours ouvrés. Le seuil se change dans la page Réglages.
-              {enCours && ' La journée en cours est partielle, elle n’est jamais signalée.'}
-            </p>
+            <Calcul>
+              <p>
+                Un jour décroche quand il finit nettement sous le rythme de l’objectif : l’objectif de la semaine partagé entre ses jours ouvrés. Le seuil se change dans la page Réglages.
+                {enCours && ' La journée en cours est partielle, elle n’est jamais signalée.'}
+              </p>
+              {decroches.length > 0 && (
+                <p>
+                  {decroches.length === 1 ? 'Jour qui décroche : ' : `${decroches.length} jours qui décrochent : `}
+                  {decroches.map((j) => `${formaterJour(j.jour)} (${formaterEuros(j.caEquipe!)})`).join(', ')}.
+                </p>
+              )}
+            </Calcul>
           </div>
         </>
       )}
@@ -128,7 +156,7 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
       <>
         <EnTete actif="mois" />
         <main id="contenu" className="aujourdhui">
-          <TetePage titre={demande === null ? titreEcran('mois') : 'Mois choisi'} precision={null} fraicheur={fraicheur} />
+          <TetePage titre={demande === null ? titreEcran('mois') : 'Mois choisi'} precision={null} fraicheur={fraicheur} horsLigne />
           <CarteErreur action="/mois" jour={demande} />
         </main>
       </>
@@ -144,7 +172,12 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
   const finie = a.fin < aujourdhui;
   const mois = nomMois(a.debut);
   const equipe = lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'total') ?? null;
-  const saison = noteSaisonnalite(a.debut, anDernier?.disponible ?? false);
+  const ecartPrecedent = precedent?.disponible ? (totalEquipe(precedent)?.ecartPct ?? null) : null;
+  const phrase = constat === null ? null : phrasePeriode(constat, undefined, { precedent: precedent?.refDebut && ecartPrecedent !== null ? { debut: precedent.refDebut, ecartPct: ecartPrecedent } : null });
+  const retard = fraicheur !== null && (enCours || constat?.code === 'donnees_en_retard') ? phraseRetard(fraicheur, aujourdhui) : null;
+  const n1 = anDernier?.disponible ?? false;
+  const repere = lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'commercial' && l.reperePct !== null)?.reperePct ?? null;
+  const saison = noteSaisonnalite(a.debut, n1);
   const navigation = (
     <NavigationPeriode
       chemin="/mois"
@@ -157,8 +190,9 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
   const duree = accorder(a.joursOuvres, 'jour ouvré', 'jours ouvrés');
   const tete = (
     <TetePage
-      titre={enCours ? titreEcran('mois') : `CA ${/^[ao]/.test(mois) ? 'd’' : 'de '}${mois}`}
+      titre={enCours ? titreEcran('mois') : `CA ${de(mois)}`}
       precision={enCours ? `${mois}, ${accorder(a.joursOuvresEcoules, 'jour ouvré', 'jours ouvrés')} sur ${a.joursOuvres}, aujourd’hui compris` : duree}
+      precisionTelephone={enCours ? `${mois}, ${accorder(a.joursOuvresEcoules, 'jour ouvré', 'jours ouvrés')} sur ${a.joursOuvres}` : undefined}
       fraicheur={fraicheur}
     />
   );
@@ -185,21 +219,28 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
       <main id="contenu" className="aujourdhui">
         {tete}
         {!enCours && navigation}
-        <Constat phrase={constat === null ? null : phrasePeriode(constat)} reessayer={constat?.code === 'donnees_en_retard' || (enCours && fraicheur !== null && enRetard(fraicheur) !== null)} action="/mois" jour={demande} />
+        <ConstatEcran code={constat?.code} phrase={phrase} retard={retard} action="/mois" jour={demande} />
         {anomalies !== null && <AnomaliesCommerciaux anomalies={anomalies} />}
         <div className="cartes">
-          <CarteEquipe a={a} periode="mois" statut={equipe?.statut ?? null} finie={finie}>
+          <CarteEquipe a={a} periode="mois" titreTelephone={`CA ${de(MOIS.format(new Date(`${a.debut}T12:00:00Z`)))}`} statut={equipe?.statut ?? null} finie={finie}>
             <Chiffre nom="Nombre de ventes">{equipe?.nbVentes ?? 'non lu'}</Chiffre>
-            <Chiffre nom="Panier moyen">{equipe?.panierMoyen ? formaterEuros(equipe.panierMoyen) : <span className="attente">Pas de vente</span>}</Chiffre>
+            <Chiffre nom="Panier moyen">{equipe?.panierMoyen ? <Selon ordinateur={formaterEuros(equipe.panierMoyen)} telephone={formaterEurosRonds(equipe.panierMoyen)} /> : <span className="attente">Pas de vente</span>}</Chiffre>
+            {n1 &&
+              [anDernier, precedent].map((c) => (
+                <Chiffre key={c?.refDebut ?? 'absente'} nom={c?.refDebut ? majuscule(nomMois(c.refDebut)) : 'Mois précédent'} classe="hors-ordinateur">
+                  <Ecart comparaison={c} />
+                </Chiffre>
+              ))}
           </CarteEquipe>
-          <section className="carte carte-comparaisons" aria-labelledby="t-comparaisons">
+          {/* Téléphone, une fois l'an dernier disponible : les deux écarts sont déjà dans la carte du CA. */}
+          <section className={n1 ? 'carte carte-comparaisons hors-telephone' : 'carte carte-comparaisons'} aria-labelledby="t-comparaisons">
             <h2 id="t-comparaisons">Comparaisons à date équivalente</h2>
             <dl>
-              <Face comparaison={anDernier} sinon="l’an dernier" aPartirDu={disponibilite?.mois_a_partir_du} grand />
-              <Face comparaison={precedent} sinon="au mois précédent" />
+              {n1 && <Face comparaison={anDernier} sinon="l’an dernier" precision={saison === null ? '' : ', la plus parlante en ce moment'} grand />}
+              <Face comparaison={precedent} sinon="au mois précédent" grand={!n1} />
+              {!n1 && <Face comparaison={anDernier} sinon="l’an dernier" aPartirDu={disponibilite?.mois_a_partir_du} raison={anDernier?.motif === 'reference_non_couverte' && disponibilite !== null ? raisonFausse(disponibilite) : null} />}
             </dl>
-            {anDernier?.motif === 'reference_non_couverte' && disponibilite !== null && <p className="note">{raisonN1(disponibilite, 'mois')}</p>}
-            {saison !== null && <p className="saison">{saison}</p>}
+            {saison !== null && <p className="note saison">{saison}</p>}
           </section>
         </div>
         <CourbeJours jours={jours} mois={mois} annee={Number(a.debut.slice(0, 4))} caWeekEnd={equipe?.caWeekEnd ?? null} enCours={enCours} />
@@ -209,15 +250,17 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
           debut={a.debut}
           finie={finie}
           titre={`${titreMois(a.debut)}, par commercial`}
+          explication={finie || repere === null ? 'Objectif personnel du mois.' : `Trait noir : repère des jours terminés, soit ${formaterPct(repere)}.`}
           comparaisons={[
-            { titre: anDernier?.refDebut ? nomMois(anDernier.refDebut) : 'An dernier', comparaison: anDernier },
-            { titre: precedent?.refDebut ? nomMois(precedent.refDebut) : 'Mois précédent', comparaison: precedent },
+            { titre: n1 && anDernier?.refDebut ? majuscule(nomMois(anDernier.refDebut)) : 'An dernier', court: n1 && anDernier?.refDebut ? majuscule(MOIS_COURT.format(new Date(`${anDernier.refDebut}T12:00:00Z`))) : 'An dernier', comparaison: anDernier, aPartirDu: disponibilite?.mois_a_partir_du },
+            { titre: precedent?.refDebut ? majuscule(MOIS.format(new Date(`${precedent.refDebut}T12:00:00Z`))) : 'Mois précédent', court: 'Mois préc.', comparaison: precedent },
           ]}
           joursEcoules={a.joursOuvresEcoules}
-          notes={
+          notes={(precedent === null || anDernier === null) && <p role="alert">Comparaisons non lues : la base n’a pas répondu.</p>}
+          calcul={
             <>
-              {(precedent === null || anDernier === null) && <p role="alert">Comparaisons non lues : la base n’a pas répondu.</p>}
-              {precedent?.disponible && <p>Comparaisons sur le même nombre de jours ouvrés terminés, sans la journée en cours ni le week-end.</p>}
+              <p>Comparaisons sur le même nombre de jours ouvrés terminés, sans la journée en cours ni le week-end.</p>
+              {anDernier?.motif === 'reference_non_couverte' && disponibilite !== null && <p>{raisonN1(disponibilite, 'mois')}</p>}
             </>
           }
         />

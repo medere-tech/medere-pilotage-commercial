@@ -5,7 +5,7 @@ import type { Avancement } from '@/lib/aujourdhui/lecteur';
 import type { LignePersonne } from '@/lib/aujourdhui/journee';
 import type { Comparaison, LigneCa } from '@/lib/ca/lecteur';
 import { accorder } from '@/lib/format/accords';
-import { formaterDecimale, formaterEuros, formaterJour } from '@/lib/format/affichage';
+import { formaterEuros, formaterEurosRonds, formaterJour, formaterPct } from '@/lib/format/affichage';
 
 import { Calcul } from './calcul';
 
@@ -29,13 +29,17 @@ export function CarteSemaine({ a, precedente, anDernier }: { a: Avancement; prec
       </div>
       <p className="grand">
         <strong>{formaterEuros(a.caEquipe)}</strong>{' '}
-        <span>{a.objectif === null ? 'Objectif pas encore saisi' : `sur ${formaterEuros(a.objectif)}${a.atteintPct === null ? '' : `, soit ${formaterDecimale(a.atteintPct)} %`}`}</span>
+        <span>
+          {a.objectif === null ? 'Objectif pas encore saisi' : `sur ${formaterEurosRonds(a.objectif)}`}
+          {a.objectif !== null && a.atteintPct !== null && <span className="hors-telephone">, soit {formaterPct(a.atteintPct)}</span>}
+        </span>
       </p>
       <Jauge a={a} />
       {a.atteintPct !== null && a.reperePct !== null && (
         <p className="legende-jauge">
-          Trait noir : où l’on devrait être ce soir, {accorder(a.joursOuvresEcoules, 'jour ouvré', 'jours ouvrés')} sur {a.joursOuvres}
-          {feries && ` (${feries})`}
+          Trait noir : <span className="hors-telephone">où l’on devrait être ce soir</span>
+          <span className="hors-ordinateur">repère à ce soir</span>, {accorder(a.joursOuvresEcoules, 'jour ouvré', 'jours ouvrés')} sur {a.joursOuvres}
+          {feries && <span className="hors-telephone"> ({feries})</span>}
         </p>
       )}
       <dl className="chiffres">
@@ -64,23 +68,18 @@ export function CarteSemaine({ a, precedente, anDernier }: { a: Avancement; prec
 
 const pour = (nb: number, montant: string) => (nb === 0 ? '0' : `${nb}, pour ${formaterEuros(montant)}`);
 
-export function CarteJour({ jour, total, precedent, titre }: { jour: string; total: LignePersonne; precedent: { jour: string; caEquipe: string } | null; titre: string }) {
+export function CarteJour({ jour, total, precedent, titre, seule = false }: { jour: string; total: LignePersonne; precedent: { jour: string; caEquipe: string } | null; titre: string; seule?: boolean }) {
   return (
     <section className="carte carte-jour" aria-labelledby="t-jour">
       <h2 id="t-jour">{titre}</h2>
       <p className="grand moyen">
         <strong>{total.ca === null ? 'non lu' : formaterEuros(total.ca.ca)}</strong>
       </p>
-      <dl className="lignes">
+      {!seule && <p className="note hors-ordinateur">{total.devis === null ? 'Devis signés non lus' : accorder(total.devis.devisSignes, 'devis signé', 'devis signés')}</p>}
+      <dl className={seule ? 'lignes' : 'lignes hors-telephone'}>
         <div>
           <dt>
-            {precedent === null ? (
-              'Jour ouvré précédent'
-            ) : (
-              <Link className="majuscule" href={{ pathname: '/', query: { jour: precedent.jour } }} aria-label={`Voir la journée du ${formaterJour(precedent.jour)}`}>
-                {formaterJour(precedent.jour)}
-              </Link>
-            )}
+            {precedent === null ? 'Jour ouvré précédent' : <span className="majuscule">{formaterJour(precedent.jour)}</span>}
           </dt>
           <dd>{precedent === null ? 'non lu' : formaterEuros(precedent.caEquipe)}</dd>
         </div>
@@ -109,19 +108,26 @@ export function CarteMois({ a }: { a: Avancement }) {
         <Link href="/mois">Voir le mois</Link>
       </div>
       <p className="grand moyen">
-        <strong>{formaterEuros(a.caEquipe)}</strong>
+        <strong>
+          <span className="hors-telephone">{formaterEuros(a.caEquipe)}</span>
+          <span className="hors-ordinateur">{formaterEurosRonds(a.caEquipe)}</span>
+        </strong>
       </p>
-      <Jauge a={a} fine />
-      <dl className="lignes">
+      <p className="note hors-ordinateur">{a.atteintPct === null ? 'Objectif pas encore disponible' : `${formaterPct(a.atteintPct)} de l’objectif`}</p>
+      <div className="hors-telephone">
+        <Jauge a={a} fine />
+      </div>
+      <dl className="lignes hors-telephone">
         <div>
           <dt>Objectif</dt>
-          <dd>{a.objectif === null ? <span className="attente">pas encore disponible</span> : formaterEuros(a.objectif)}</dd>
+          <dd>{a.objectif === null ? <span className="attente">pas encore disponible</span> : formaterEurosRonds(a.objectif)}</dd>
         </div>
         {a.atteintPct !== null && (
           <div>
             <dt>Atteint</dt>
             <dd>
-              {formaterDecimale(a.atteintPct)} %{a.reperePct !== null && `, repère ${formaterDecimale(a.reperePct)} %`}
+              {formaterPct(a.atteintPct)}
+              {a.reperePct !== null && `, repère ${formaterPct(a.reperePct)}`}
             </dd>
           </div>
         )}

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterReglage } from '@/lib/format/affichage';
+import { formaterDecimale, formaterDuree, formaterDureeHeures, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterEurosRonds, formaterNombre, formaterPct, formaterPctRond, formaterReglage } from '@/lib/format/affichage';
 
-// Intl fr-FR sépare les milliers par une espace fine insécable (U+202F) et place
-// une espace insécable (U+00A0) avant le symbole ; on les normalise pour lire le test.
-const lisible = (s: string) => s.replace(/[  ]/g, ' ');
+// La police de la maquette n'a pas d'espace fine : milliers et symboles prennent une espace insécable
+// (U+00A0), et le signe moins est le vrai signe (U+2212). Les tests lisent chaque caractère.
+const lisible = (s: string) => s.replaceAll('\u00a0', ' ').replaceAll('\u2212', '-');
 
 describe('formaterEuros', () => {
   it.each([
@@ -80,5 +80,34 @@ describe('formaterReglage (lot 6) : valeur de réglage numeric(12,2) sans zéros
 
   it.each(['5,5', '12', '1.234', 'abc'])('refuse une valeur illisible : %s', (entree) => {
     expect(() => formaterReglage(entree)).toThrow(/illisible/);
+  });
+});
+
+describe('formats de la maquette', () => {
+  it('espace insécable et vrai signe moins, jamais l’espace fine absente de la police', () => {
+    expect(formaterEuros('-12345.60')).toBe('\u221212\u00a0345,60\u00a0€');
+    expect(formaterEurosRonds('57200.00')).toBe('57\u00a0200\u00a0€');
+    expect(formaterEcartPct('-7.7')).toBe('\u22127,7\u00a0%');
+    expect(formaterNombre(1234)).toBe('1\u00a0234');
+  });
+
+  it.each([
+    [10_080, '2 h 48'],
+    [3120, '0 h 52'],
+    [59, '0 h 00'],
+    [36_000, '10 h 00'],
+  ])('formaterDureeHeures(%i) → %s', (secondes, attendu) => {
+    expect(formaterDureeHeures(secondes)).toBe(attendu.replaceAll(' ', '\u00a0'));
+  });
+
+  it('refuse une durée illisible', () => {
+    expect(() => formaterDureeHeures(-1)).toThrow(/illisible/);
+  });
+
+  it('pourcentages : une décimale, ou arrondi à l’entier', () => {
+    expect(formaterPct('38.3')).toBe('38,3\u00a0%');
+    expect(formaterPctRond('38.5')).toBe('39\u00a0%');
+    expect(formaterPctRond('-0.4')).toBe('0\u00a0%');
+    expect(() => formaterPctRond('38')).toThrow(/illisible/);
   });
 });

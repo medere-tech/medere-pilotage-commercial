@@ -1,13 +1,14 @@
 import { Etiquette, Icone } from '@/app/_composants/icones';
 import type { DevisEnAttente, SyntheseClients } from '@/lib/alertes/lecteur-pilotage';
 import { lienDevis } from '@/lib/alertes/message';
+import type { LigneATraiter } from '@/lib/constats/phrases';
 import { accorder } from '@/lib/format/accords';
-import { formaterEuros, formaterJour } from '@/lib/format/affichage';
+import { formaterEuros, formaterJour, formaterNombre } from '@/lib/format/affichage';
 import { afficherClient } from '@/lib/kpi/clients-affiches';
 import type { ClientPage, LigneAnciennete, LigneDecroche } from '@/lib/kpi/lecteur-kpi';
 
-import { equipe, nombre, NonLu } from './commun';
-import { LienDevis } from './questions';
+import { equipe, NonLu } from './commun';
+import { LienDevis, nbARelancer } from './questions';
 import { ListeClients } from './suite-clients';
 
 /** Au-delà, la page Devis donne la liste entière. */
@@ -24,7 +25,7 @@ const TeteRelances = ({ children }: { children: string }) => (
 
 export function RelancesAttente() {
   return (
-    <section className="carte carte-journee" aria-labelledby="t-relances">
+    <section className="carte carte-journee hors-telephone" aria-labelledby="t-relances">
       <TeteRelances>Lecture en cours, quelques secondes.</TeteRelances>
       <div className="squelette squelette-decroche" aria-hidden="true" />
     </section>
@@ -35,12 +36,12 @@ export function RelancesAttente() {
  * Devis de l'équipe à relancer, du plus ancien au plus récent. La base compte combien sont à relancer
  * (C33) et combien ont plus de 30 jours (C44) : ce sont les premiers de sa liste, rangée par ancienneté.
  */
-export async function Relances(p: { devis: Promise<DevisEnAttente[] | null>; decroche: Promise<LigneDecroche[] | null>; anciennete: Promise<LigneAnciennete[] | null> }) {
-  const [devis, decroche, anciennete] = await Promise.all([p.devis, p.decroche, p.anciennete]);
-  const nb = decroche?.find((l) => l.ligne === 'total')?.mesures.devis_en_attente.nbDetail ?? null;
+export async function Relances(p: { devis: Promise<DevisEnAttente[] | null>; decroche: Promise<LigneDecroche[] | null>; anciennete: Promise<LigneAnciennete[] | null>; aTraiter: Promise<LigneATraiter[] | null>; delai: Promise<string | null> }) {
+  const [devis, decroche, anciennete, aTraiter, delai] = await Promise.all([p.devis, p.decroche, p.anciennete, p.aTraiter, p.delai]);
+  const nb = nbARelancer(decroche);
   if (devis === null || nb === null) {
     return (
-      <section className="carte carte-journee" aria-labelledby="t-relances">
+      <section className="carte carte-journee hors-telephone" aria-labelledby="t-relances">
         <TeteRelances>Les noms des clients ne sont pas affichés ici.</TeteRelances>
         <div className="notes">
           <NonLu quoi="Devis à relancer non lus" />
@@ -50,17 +51,19 @@ export async function Relances(p: { devis: Promise<DevisEnAttente[] | null>; dec
     );
   }
   const tresAnciens = anciennete === null ? 0 : (equipe(anciennete).find((t) => t.tranche === 'de_31_a_90')?.nbDevis ?? 0);
+  // Montant total : celui de « À traiter » (C31), donné par la base ; absent si les ventes sont en retard.
+  const total = aTraiter?.flatMap((l) => l.motifs).find((m) => m.regle === 'devis_a_relancer')?.valeurs.montant;
   const affiches = devis.filter((d) => d.bloc === 'equipe').slice(0, Math.min(nb, MAX_DEVIS));
   return (
-    <section className="carte carte-journee" aria-labelledby="t-relances">
+    <section className="carte carte-journee hors-telephone" aria-labelledby="t-relances">
       <TeteRelances>
         {nb === 0
           ? 'Aucun devis de l’équipe à relancer aujourd’hui.'
-          : `${nombre(nb)} devis de l’équipe sans signature depuis trop longtemps${nb > affiches.length ? `, dont voici les ${affiches.length} plus anciens` : ''}. Les noms des clients ne sont pas affichés ici.`}
+          : `Sans signature depuis ${delai === null ? 'trop longtemps' : `plus de ${delai} jours`}. ${nb > affiches.length ? `Voici les ${affiches.length} plus anciens. ` : ''}Les noms des clients ne sont pas affichés ici.`}
       </TeteRelances>
       {affiches.length > 0 && (
         <div className="defilement" role="region" aria-labelledby="t-relances" tabIndex={0}>
-          <table className="tableau-liste">
+          <table className="tableau-liste tableau-relances">
             <thead>
               <tr>
                 <th scope="col">Commercial</th>
@@ -90,6 +93,15 @@ export async function Relances(p: { devis: Promise<DevisEnAttente[] | null>; dec
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="ligne-total">
+                <th scope="row">Total</th>
+                <td />
+                <td>{formaterNombre(nb)} devis</td>
+                <td>{total === undefined ? '' : formaterEuros(Number(total).toFixed(2))}</td>
+                <td />
+              </tr>
+            </tfoot>
           </table>
         </div>
       )}

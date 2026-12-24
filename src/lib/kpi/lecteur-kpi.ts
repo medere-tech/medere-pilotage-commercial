@@ -5,7 +5,7 @@ import type { DemandePeriode, Historique } from './periode.ts';
 
 /*
  * Lecture de la vue détaillée (lot 6, lot 8). AUCUN calcul : chaque chiffre vient d'une
- * fonction SQL (taux_desinscription, ca_par_dimension, clients_par_type, jours_sans_vente,
+ * fonction SQL (taux_desinscription, ca_par_dimension, parts_type_client, jours_sans_vente,
  * variable_estime, clients_non_appeles, reglages_kpi ; conversion_appels au lot 8 ; règles C43 à
  * C48 au lot 9.3.1b) et n'est que mis en forme pour React.
  */
@@ -40,7 +40,7 @@ export type LigneDimension = Identite & { valeur: string | null; ca: string; nbT
 
 export type ClientsParType =
   | { disponible: false; motif: string }
-  | { disponible: true; lignes: (Identite & { clientRattache: boolean; typeClient: string | null; ca: string; nbClients: number; nbTransactions: number })[] };
+  | { disponible: true; lignes: (Identite & { clientRattache: boolean; typeClient: string | null; ca: string; nbClients: number; nbTransactions: number; /** Part du CA du même périmètre ; null si ce CA est nul ou négatif. */ partPct: string | null })[] };
 
 export type LigneJoursSansVente = {
   bloc: string;
@@ -195,7 +195,7 @@ export function creerLecteurKpi(rpc: AppelRpc) {
     },
 
     async clientsParType(demande: DemandePeriode, aujourdhui: string | null = null): Promise<ClientsParType> {
-      const f = 'clients_par_type';
+      const f = 'parts_type_client';
       const lignes = await appeler(f, periodeArgs(demande, aujourdhui));
       if (lignes[0]?.disponible === false) return { disponible: false, motif: String(lignes[0].motif) };
       return {
@@ -207,8 +207,19 @@ export function creerLecteurKpi(rpc: AppelRpc) {
           ca: montant(l.ca, f),
           nbClients: entier(l.nb_clients),
           nbTransactions: entier(l.nb_transactions),
+          partPct: uneDecimale(l.part_pct, f),
         })),
       };
+    },
+
+    /** Appels sortants de l'équipe et des freelances, bornes comprises (C3, C4). */
+    async appelsPeriode(debut: string, fin: string): Promise<{ bloc: string; nbAppels: number; nbDecroches: number }[]> {
+      return (await appeler('appels_periode', { p_debut: debut, p_fin: fin })).map((l) => ({ bloc: String(l.bloc), nbAppels: entier(l.nb_appels), nbDecroches: entier(l.nb_decroches) }));
+    },
+
+    /** Nombre de jours ouvrés, journées spéciales retirées (C6, C34). */
+    async nbJoursOuvres(debut: string, fin: string): Promise<number> {
+      return (await appeler('jours_ouvres_activite', { p_debut: debut, p_fin: fin })).length;
     },
 
     async joursSansVente(jour: string | null = null): Promise<LigneJoursSansVente[]> {
