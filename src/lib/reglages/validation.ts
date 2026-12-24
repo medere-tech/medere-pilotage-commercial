@@ -7,7 +7,8 @@
  * - reglages_heure_check, reglages_pct_check, reglages_jours_check, reglages_heures_check
  *   (lot 5) : heure HHMM réelle ; % <= 100 ; jours entiers >= 1 ; heures > 0 ;
  * - reglages_fenetre_brief (lot 5 bis, C20) : fin du brief strictement après son début ;
- * - reglages_journee (lot 9.1a) : fin de journée strictement après son début.
+ * - reglages_journee (lot 9.1a) : fin de journée strictement après son début ;
+ * - reglages_nombre_check (lot 9.3.1a) : contacts et devis entiers >= 1.
  * La base reste le dernier rempart : une contrainte non reproduite ici refuserait
  * l'enregistrement en entier (src/lib/reglages/enregistrer.ts).
  */
@@ -31,6 +32,8 @@ export function champDuReglage(r: Pick<Reglage, 'unite'>): Champ | null {
       return { type: 'number', min: '0', max: '100', step: '0.01', suffixe: '%' };
     case 'jours':
     case 'jours ouvrés':
+    case 'contacts':
+    case 'devis':
       return { type: 'number', min: '1', step: '1', suffixe: r.unite };
     case 'heures':
       return { type: 'number', min: '0.01', step: '0.01', suffixe: 'heures' };
@@ -91,6 +94,7 @@ function valider(unite: string, saisie: string): Resultat {
   if ((unite === 'jours' || unite === 'jours ouvrés') && (!Number.isInteger(n.valeur) || n.valeur < 1)) {
     return { ok: false, erreur: 'Nombre entier de jours, au moins 1.' };
   }
+  if ((unite === 'contacts' || unite === 'devis') && (!Number.isInteger(n.valeur) || n.valeur < 1)) return { ok: false, erreur: `Nombre entier de ${unite}, au moins 1.` };
   if (unite === 'heures' && n.valeur <= 0) return { ok: false, erreur: 'Nombre d’heures strictement positif.' };
   return n;
 }

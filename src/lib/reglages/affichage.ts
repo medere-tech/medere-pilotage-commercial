@@ -7,7 +7,7 @@ import { champDuReglage, valeurFormulaire } from './validation';
 
 const MOIS_ANNEE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 
-const SINGULIERS: Record<string, string> = { jours: 'jour', 'jours ouvrés': 'jour ouvré', heures: 'heure', secondes: 'seconde' };
+const SINGULIERS: Record<string, string> = { jours: 'jour', 'jours ouvrés': 'jour ouvré', heures: 'heure', secondes: 'seconde', contacts: 'contact' };
 
 /** Valeur lisible d'un réglage (journal, page Alertes) : « 9 h 00 », « dimanche 01/02 », ou nombre et unité. Mise en forme seule. */
 export function afficherValeurReglage(valeur: string, unite: string): string {

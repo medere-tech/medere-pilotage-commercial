@@ -339,6 +339,15 @@ describe('Réglages : objectifs du mois', () => {
     for (const cle of ['seuil_mi_mois_pct', 'seuil_statut_retard_pct', 'seuil_ecart_net_pct', 'seuil_jour_decroche_pct']) expect(html, cle).toContain(`name="reglage:${cle}"`);
   });
 
+  it('minimums de « Où ça décroche », et le seuil d’écart expliqué comme commun aux deux usages', async () => {
+    const html = await rendre('reglages');
+    for (const cle of ['min_contacts_ecart_net', 'min_devis_ecart_net']) expect(html).toMatch(new RegExp(`<input(?=[^>]*name="reglage:${cle}")(?=[^>]*min="1")(?=[^>]*step="1")`));
+    expect(html).toMatch(/<input(?=[^>]*name="reglage:seuil_ecart_net_pct")(?=[^>]*aria-describedby="reglage-seuil_ecart_net_pct-aide")/);
+    const aide = /id="reglage-seuil_ecart_net_pct-aide"[^>]*>([^<]+)</.exec(html)![1]!;
+    expect(aide).toContain('« À surveiller »');
+    expect(aide).toContain('« Où ça décroche »');
+  });
+
   it('autre mois par l’adresse ; adresse illisible : mois en cours', async () => {
     await objectif(A, 8000);
     const janvier = await rendre('reglages', { mois: '2027-01' });

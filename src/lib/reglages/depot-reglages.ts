@@ -39,9 +39,6 @@ export type DepotReglages = {
 
 type Ligne = Record<string, unknown>;
 
-/** Réglages créés par la tranche 9.3.1a, sans écran qui les lise : montrés dans les Réglages avec la 9.3.1b. */
-const AVEC_LA_9_3_1B = new Set(['min_contacts_ecart_net', 'min_devis_ecart_net']);
-
 function texte(v: unknown, contexte: string): string {
   if (typeof v !== 'string') throw new Error(`${contexte} : texte attendu`);
   return v;
@@ -51,7 +48,7 @@ export function creerDepotReglages(appeler: AppelRpc): DepotReglages {
   return {
     async lire() {
       // p_tous : les réglages du lot 9.1 ne sont rendus que sur demande (contrainte respectée par validation.ts).
-      return ((await appeler('liste_reglages', { p_tous: true })) as Ligne[]).filter((l) => !AVEC_LA_9_3_1B.has(String(l.cle))).map((l) => ({
+      return ((await appeler('liste_reglages', { p_tous: true })) as Ligne[]).map((l) => ({
         cle: texte(l.cle, 'liste_reglages'),
         valeur: montant(l.valeur, `liste_reglages (${String(l.cle)})`),
         unite: texte(l.unite, 'liste_reglages'),

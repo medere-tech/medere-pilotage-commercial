@@ -79,6 +79,14 @@ export const FONCTIONS_ECRANS = [
   'objectif_equipe_mois',
   'enregistrer_objectif',
   'supprimer_objectif',
+  // Lot 9.3.1b (src/lib/kpi/lecteur-kpi.ts)
+  'bornes_periode',
+  'ca_par_ligne',
+  'ou_ca_decroche',
+  'constat_vue_detaillee',
+  'devis_par_anciennete',
+  'parts_par_dimension',
+  'clients_a_reinscrire_page',
 ] as const;
 
 const NOM_PARAMETRE = /^p_[a-z_]+$/;

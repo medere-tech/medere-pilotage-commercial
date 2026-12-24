@@ -17,6 +17,7 @@ const TRACES = {
   attention: 'M10 3.5V12M10 16v.3',
   horloge: 'M17.5 10a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0zM10 5.8V10l2.8 2',
   pause: 'M7 5v10M13 5v10',
+  sortie: 'M8 4H4v12h12v-4M11 3.5h5.5V9M16.5 3.5L9 11',
   bien: 'M18 10a8 8 0 11-16 0 8 8 0 0116 0zM6.5 10.5l2.5 2.5 4.5-5.5',
 } as const;
 export type NomIcone = keyof typeof TRACES;
