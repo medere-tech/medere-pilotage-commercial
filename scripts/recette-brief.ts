@@ -1,25 +1,27 @@
 /*
- * Recette du correctif du 24/12/2026 (brief du matin trop lent), sans rien écrire en production.
+ * Le brief du matin avant et après une migration, sans rien écrire en production.
+ * Sans option : le correctif du 24/12/2026 (brief trop lent). Avec --migration : celle du lot 9.3.2a.
  *
  *   npm run recette:brief
  *   npm run recette:brief -- --du 2026-12-07 --au 2026-12-23
+ *   npm run recette:brief -- --migration 20261224180000_vue_detaillee_rapide.sql
  *
  * 1. Lit les tables de production (lecture seule) et les copie dans une base locale jetable,
- *    migrée jusqu'à la veille du correctif.
+ *    migrée jusqu'à la veille de la migration.
  * 2. Relève alertes_activite et activite_jour de chaque jour ouvré, puis le brief complet
  *    (evaluer_alertes) du 24/12 et du 28/12/2026 à 9 h 10, annulé après lecture.
- * 3. Applique le correctif, relève les mêmes choses : tout doit être identique, champ à champ.
+ * 3. Applique la migration, relève les mêmes choses : tout doit être identique, champ à champ.
  * N'affiche que des comptes et des durées. Les durées locales ne valent que l'une face à l'autre.
  */
 import { createClient } from '@supabase/supabase-js';
 
 import { appliquerMigration, creerBaseMigree } from '../tests/aide/base-test.ts';
 
-const MIGRATION = '20261224120000_brief_rapide.sql';
 const option = (nom: string, defaut: string) => {
   const i = process.argv.indexOf(nom);
   return i > 0 ? process.argv[i + 1]! : defaut;
 };
+const MIGRATION = option('--migration', '20261224120000_brief_rapide.sql');
 const DU = option('--du', '2026-12-07');
 const AU = option('--au', '2026-12-23');
 const BRIEFS = ['2026-12-24T08:10:00Z', '2026-12-28T08:10:00Z'];
