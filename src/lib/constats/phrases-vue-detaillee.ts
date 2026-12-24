@@ -10,7 +10,8 @@ import type { LigneConstat } from './phrases.ts';
  */
 type Etape = { nom: string; maintenant: number; avant: number };
 
-const pct = (n: number) => `${formaterDecimale(n.toFixed(1))} %`;
+/** Espace insécable : le « % » ne part jamais seul à la ligne dans le titre. */
+const pct = (n: number) => `${formaterDecimale(n.toFixed(1))}\u00a0%`;
 const jours = (n: number) => `${formaterDecimale(n.toFixed(1))} ${Math.abs(n) < 2 ? 'jour' : 'jours'}`;
 
 /** Pour chaque étape : ce qu'on dit quand elle est moins bonne, meilleure, son nom et son unité. */

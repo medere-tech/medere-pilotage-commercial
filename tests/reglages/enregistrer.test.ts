@@ -64,6 +64,16 @@ describe('enregistrerReglages', () => {
     expect(await enregistrerReglages({ auteur: AUTEUR, saisies, depot: depot() })).toMatchObject({ statut: 'enregistre' });
   });
 
+  it('minimums de « Où ça décroche » : affichés, modifiables, entiers et d’au moins 1', async () => {
+    const saisies = await saisiesActuelles();
+    expect(saisies).toMatchObject({ min_contacts_ecart_net: '30', min_devis_ecart_net: '5' });
+    for (const faux of ['0', '2,5', '-3']) {
+      expect(await enregistrerReglages({ auteur: AUTEUR, saisies: { ...saisies, min_devis_ecart_net: faux }, depot: depot() }), faux).toMatchObject({ statut: 'refuse', erreurs: { min_devis_ecart_net: expect.any(String) } });
+    }
+    expect(await enregistrerReglages({ auteur: AUTEUR, saisies: { ...saisies, min_contacts_ecart_net: '40', min_devis_ecart_net: '1' }, depot: depot() })).toMatchObject({ statut: 'enregistre', message: '2 réglages enregistrés.' });
+    expect(await enregistrerReglages({ auteur: AUTEUR, saisies, depot: depot() })).toMatchObject({ statut: 'enregistre' });
+  });
+
   it('aucune valeur changée : rien n’est écrit', async () => {
     const avant = (await depot().journal(100)).length;
     expect(await enregistrerReglages({ auteur: AUTEUR, saisies: await saisiesActuelles(), depot: depot() })).toMatchObject({ statut: 'inchange' });

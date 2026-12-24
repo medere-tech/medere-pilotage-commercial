@@ -297,7 +297,12 @@ describe('C47 : période précédente', () => {
 
 describe('C48 : constat de la Vue détaillée', () => {
   const constat = async () => (await lire(`constat_vue_detaillee('90_jours', $1::date, $2::timestamptz)`, MARDI, MARDI_16H))[0] as { code: string; valeurs: Record<string, unknown> };
-  const phrase = async () => phraseVueDetaillee(await constat(), '2026');
+  /** Phrase lue, espaces insécables ramenées à des espaces ; chacune tient le « % » à son chiffre. */
+  const lue = (p: ReturnType<typeof phraseVueDetaillee>) => {
+    expect(`${p.titre}${p.suite ?? ''}`).not.toMatch(/\d %/);
+    return JSON.parse(JSON.stringify(p).replaceAll('\u00a0', ' ')) as typeof p;
+  };
+  const phrase = async () => lue(phraseVueDetaillee(await constat(), '2026'));
 
   it('l’étape la plus éloignée de la période précédente, d’après les taux affichés', async () => {
     await collectesFraiches();
@@ -372,7 +377,7 @@ describe('C48 : constat de la Vue détaillée', () => {
     await ventes('2026-04-10', 9);
     const mur = async () => (await lire(`constat_vue_detaillee('mois', '2026-04-30', $1::timestamptz)`, MARDI_16H))[0];
     expect(await mur()).toMatchObject({ code: 'etape_moins_bonne', valeurs: { etape: { nom: 'desinscriptions', maintenant: 30, avant: 10 } } });
-    expect(phraseVueDetaillee((await mur()) as never, '2026').titre).toMatch(/^Les désinscriptions pèsent plus lourd : 30,0 % du montant vendu, contre 10,0 %/);
+    expect(lue(phraseVueDetaillee((await mur()) as never, '2026')).titre).toMatch(/^Les désinscriptions pèsent plus lourd : 30,0 % du montant vendu, contre 10,0 %/);
   });
 
   it('données en retard : aucun constat, on dit quoi ; période finie avant la dernière mise à jour : constat gardé', async () => {
@@ -387,15 +392,15 @@ describe('C48 : constat de la Vue détaillée', () => {
   });
 });
 
-describe('aucun effet visible, accès réservé au serveur', () => {
-  it('nouveaux réglages présents, entiers, et absents de la page actuelle', async () => {
+describe('réglages et accès réservé au serveur', () => {
+  it('les deux minimums sont dans la page Réglages, entiers et d’au moins 1', async () => {
     const { creerDepotReglages } = await import('@/lib/reglages/depot-reglages');
     const { rpcPglite } = await import('../aide/rpc-pglite');
     const cles = (await creerDepotReglages((f, a) => rpcPglite(base, f, a)).lire()).map((r) => r.cle);
     const tous = (await lire('liste_reglages(true)')).map((r) => r.cle);
     for (const cle of ['min_contacts_ecart_net', 'min_devis_ecart_net']) {
       expect(tous).toContain(cle);
-      expect(cles).not.toContain(cle);
+      expect(cles).toContain(cle);
       await expect(base.query('update reglages set valeur = 0 where cle = $1', [cle])).rejects.toThrow(/reglages_nombre_check/);
       await expect(base.query('update reglages set valeur = 2.5 where cle = $1', [cle])).rejects.toThrow(/reglages_nombre_check/);
     }

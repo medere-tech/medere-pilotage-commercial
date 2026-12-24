@@ -1,12 +1,13 @@
-import { jourOuNull, montant, uneDecimale, type AppelRpc } from '../ca/lecteur.ts';
+import { jourOuNull, montant, montantOuNull, uneDecimale, type AppelRpc } from '../ca/lecteur.ts';
+import type { LigneConstat } from '../constats/phrases.ts';
 
 import type { DemandePeriode, Historique } from './periode.ts';
 
 /*
  * Lecture de la vue détaillée (lot 6, lot 8). AUCUN calcul : chaque chiffre vient d'une
  * fonction SQL (taux_desinscription, ca_par_dimension, clients_par_type, jours_sans_vente,
- * variable_estime, clients_non_appeles, reglages_kpi ; conversion_appels au lot 8) et
- * n'est que mis en forme pour React.
+ * variable_estime, clients_non_appeles, reglages_kpi ; conversion_appels au lot 8 ; règles C43 à
+ * C48 au lot 9.3.1b) et n'est que mis en forme pour React.
  */
 
 type LigneSql = Record<string, unknown>;
@@ -96,9 +97,45 @@ export type Conversion = {
     }
 );
 
+export type IndicateurDecroche =
+  | 'conversion' | 'signature' | 'delai_signature' | 'devis_en_attente' | 'ca_par_heure' | 'clients_a_reinscrire'
+  | 'clients_non_appeles' | 'desinscriptions_montant' | 'desinscriptions_nombre' | 'jours_sans_vente' | 'variable_estime';
+
+/** Un indicateur d'une personne ou de l'équipe (ou_ca_decroche, C43). Le repère est décidé par la base. */
+export type MesureDecroche = {
+  valeur: string | null;
+  base: number | null;
+  nb: number | null;
+  montant: string | null;
+  nbDetail: number | null;
+  repere: 'moins_bon' | 'meilleur' | null;
+  motif: string | null;
+  detailMotif: string | null;
+};
+export type LigneDecroche = Identite & { mesures: Record<IndicateurDecroche, MesureDecroche> };
+
+export type Tranche = 'jusqu_a_7' | 'de_8_a_30' | 'de_31_a_90' | 'archives';
+export type LigneAnciennete = Identite & { tranche: Tranche; nbDevis: number; montant: string };
+
+export type LignePart = Identite & { type: 'valeur' | 'autres' | 'non_renseigne'; valeur: string | null; nbValeurs: number; ca: string; nbTransactions: number; partPct: string | null };
+
+export type ClientPage = {
+  clientRecordId: string;
+  commercialRecordId: string | null;
+  nom: string | null;
+  bloc: string;
+  specialite: string | null;
+  montantReference: string;
+  dernierAppel: string | null;
+  etatAppel: 'appele' | 'jamais' | 'sans_numero';
+};
+
+export type LigneCa = Identite & { ca: string; nbTransactions: number };
+
 export type ReglageKpi = { cle: string; valeur: string; unite: string; libelle: string };
 
 const entier = (v: unknown): number => Number(v);
+const entierOuNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 const texteOuNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 function identite(l: LigneSql): Identite {
@@ -255,6 +292,87 @@ export function creerLecteurKpi(rpc: AppelRpc) {
           nbNumeroPartage: entier(l.nb_numero_partage),
           tauxPct: uneDecimale(l.taux_pct, f),
           partSansClientPct: uneDecimale(l.part_sans_client_pct, f),
+        })),
+      };
+    },
+
+    /** Premier et dernier jour de la période, tels que les autres fonctions les calculent. */
+    async bornes(d: DemandePeriode): Promise<{ debut: string; fin: string }> {
+      const f = 'bornes_periode';
+      const [l] = await appeler(f, periodeArgs(d, null));
+      if (!l) throw new Error(`${f} : réponse vide`);
+      return { debut: jourOuNull(l.debut, f)!, fin: jourOuNull(l.fin, f)! };
+    },
+
+    async caParLigne(debut: string, fin: string, aujourdhui: string): Promise<LigneCa[]> {
+      const f = 'ca_par_ligne';
+      return (await appeler(f, { p_debut: debut, p_fin: fin, p_aujourdhui: aujourdhui })).map((l) => ({ ...identite(l), ca: montant(l.ca, f), nbTransactions: entier(l.nb_transactions) }));
+    },
+
+    /** C43 : une entrée par personne, dans l'ordre de la base (équipe, freelances, puis total de l'équipe). */
+    async ouCaDecroche(d: DemandePeriode): Promise<LigneDecroche[]> {
+      const f = 'ou_ca_decroche';
+      const personnes = new Map<string, LigneDecroche>();
+      for (const l of await appeler(f, periodeArgs(d, null))) {
+        const qui = identite(l);
+        const cle = qui.commercialRecordId ?? qui.bloc;
+        const p = personnes.get(cle) ?? { ...qui, mesures: {} as LigneDecroche['mesures'] };
+        p.mesures[l.indicateur as IndicateurDecroche] = {
+          valeur: uneDecimale(l.valeur, f),
+          base: entierOuNull(l.base),
+          nb: entierOuNull(l.nb),
+          montant: montantOuNull(l.montant, f),
+          nbDetail: entierOuNull(l.nb_detail),
+          repere: l.repere as MesureDecroche['repere'],
+          motif: texteOuNull(l.motif),
+          detailMotif: texteOuNull(l.detail_motif),
+        };
+        personnes.set(cle, p);
+      }
+      if (personnes.size === 0) throw new Error(`${f} : réponse vide`);
+      return [...personnes.values()];
+    },
+
+    async constat(d: DemandePeriode): Promise<LigneConstat> {
+      const f = 'constat_vue_detaillee';
+      const [l] = await appeler(f, periodeArgs(d, null));
+      if (!l) throw new Error(`${f} : réponse vide`);
+      return { code: String(l.code), valeurs: l.valeurs as LigneConstat['valeurs'] };
+    },
+
+    async devisParAnciennete(): Promise<LigneAnciennete[]> {
+      const f = 'devis_par_anciennete';
+      return (await appeler(f)).map((l) => ({ ...identite(l), tranche: l.tranche as Tranche, nbDevis: entier(l.nb_devis), montant: montant(l.montant, f) }));
+    },
+
+    async parts(dimension: Dimension, d: DemandePeriode): Promise<LignePart[]> {
+      const f = 'parts_par_dimension';
+      return (await appeler(f, { p_dimension: dimension, ...periodeArgs(d, null) })).map((l) => ({
+        ...identite(l),
+        type: l.type as LignePart['type'],
+        valeur: texteOuNull(l.valeur),
+        nbValeurs: entier(l.nb_valeurs),
+        ca: montant(l.ca, f),
+        nbTransactions: entier(l.nb_transactions),
+        partPct: uneDecimale(l.part_pct, f),
+      }));
+    },
+
+    /** C46 : une page de clients à réinscrire. Au-delà de la fin : aucune ligne, et un total inconnu (0). */
+    async clientsAReinscrirePage(decalage: number): Promise<{ total: number; lignes: ClientPage[] }> {
+      const f = 'clients_a_reinscrire_page';
+      const lignes = await appeler(f, { p_decalage: decalage });
+      return {
+        total: entier(lignes[0]?.nb_total ?? 0),
+        lignes: lignes.map((l) => ({
+          clientRecordId: String(l.client_record_id),
+          commercialRecordId: texteOuNull(l.commercial_record_id),
+          nom: texteOuNull(l.nom),
+          bloc: String(l.bloc),
+          specialite: texteOuNull(l.specialite),
+          montantReference: montant(l.montant_reference ?? 0, f),
+          dernierAppel: texteOuNull(l.dernier_appel),
+          etatAppel: l.etat_appel as ClientPage['etatAppel'],
         })),
       };
     },

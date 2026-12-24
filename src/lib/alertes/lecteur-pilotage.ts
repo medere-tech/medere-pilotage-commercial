@@ -20,12 +20,14 @@ export type LigneDevisEnAttente = {
   ancienneteMaxJours: number | null;
 };
 
-export type DevisEnAttente = { devisRecordId: string; commercialRecordId: string | null; nom: string | null; bloc: string; montant: string; ancienneteJours: number };
+export type DevisEnAttente = { devisRecordId: string; commercialRecordId: string | null; nom: string | null; bloc: string; montant: string; /** Jour de création, à Paris. */
+  creeLe: string;
+  ancienneteJours: number };
 
 /** Devis envoyés trop anciens pour être relancés (C33) : hors des devis en attente et des relances. */
 export type DevisArchives = { nb: number; montant: string; seuilJours: number; liste: (DevisEnAttente & { creeLe: string })[] };
 
-export type PeriodeSignature = 'semaine' | 'mois' | '90_jours';
+export type PeriodeSignature = 'semaine' | 'mois' | '90_jours' | 'personnalisee';
 
 export type LigneSignature = {
   periode: PeriodeSignature;
@@ -121,6 +123,7 @@ export function creerLecteurPilotage(rpc: AppelRpc) {
         nom: (l.nom as string | null) ?? null,
         bloc: String(l.bloc),
         montant: montant(l.montant ?? 0, 'devis_en_attente_liste'),
+        creeLe: jourParis(new Date(String(l.cree_le))),
         ancienneteJours: entier(l.anciennete_jours),
       }));
     },
@@ -149,8 +152,9 @@ export function creerLecteurPilotage(rpc: AppelRpc) {
       return (await appeler('anomalies_devis')).map((l) => ({ motif: String(l.motif), nb: entier(l.nb) }));
     },
 
-    async signature(periode: PeriodeSignature, jourChoisi: string | null = null, aujourdhui: string | null = null): Promise<LigneSignature[]> {
-      const args = aujourdhui === null ? { p_periode: periode, p_jour: jourChoisi } : { p_periode: periode, p_jour: jourChoisi, p_aujourdhui: aujourdhui };
+    /** `du` : début d'une période personnalisée (C16 amendée, lot 9.3.1a). */
+    async signature(periode: PeriodeSignature, jourChoisi: string | null = null, aujourdhui: string | null = null, du: string | null = null): Promise<LigneSignature[]> {
+      const args = { p_periode: periode, p_jour: jourChoisi, p_du: du, ...(aujourdhui === null ? {} : { p_aujourdhui: aujourdhui }) };
       return (await appeler('signature_devis', args)).map((l) => ({
         periode,
         debut: jourOuNull(l.debut, 'signature_devis')!,

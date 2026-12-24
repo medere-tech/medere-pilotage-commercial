@@ -4,7 +4,7 @@ import { EnTete } from '@/app/_composants/navigation';
 import type { ClientAReinscrire, DevisArchives, DevisEnAttente, LigneDevisEnAttente, LigneSignature, PeriodeSignature, SyntheseClients } from '@/lib/alertes/lecteur-pilotage';
 import { creerLecteurPilotageSupabase } from '@/lib/alertes/lecteur-pilotage-supabase';
 import { lienDevis } from '@/lib/alertes/message';
-import { AIRTABLE } from '@/lib/airtable/ids';
+import { lienClient } from '@/lib/airtable/liens';
 import { accorder } from '@/lib/format/accords';
 import { formaterJour, formaterDecimale, formaterEuros } from '@/lib/format/affichage';
 
@@ -23,11 +23,6 @@ const MOTIFS_DEVIS: Record<string, string> = {
   sans_statut: 'sans statut (comptés nulle part)',
   signe_sans_date: 'signés sans date de signature (hors du délai moyen)',
 };
-
-/** Fiche du client dans Airtable : identifiants techniques seulement (ADR-006, aucun nom ni numéro). */
-function lienClient(recordId: string): string {
-  return `https://airtable.com/${AIRTABLE.base.id}/${AIRTABLE.tables.clients.id}/${recordId}`;
-}
 
 function libelle(l: { ligne: string; bloc: string; nom: string | null }): string {
   return l.ligne === 'commercial' ? (l.nom ?? 'Sans nom') : libelleTotal(l.bloc);

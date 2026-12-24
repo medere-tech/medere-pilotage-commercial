@@ -1,6 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
 import type { ReactElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { executerAlertes } from '@/lib/alertes/executer-alertes';
@@ -11,6 +10,7 @@ import { appelAircall, appelFlunter, insererCommerciauxAppels, insererUtilisateu
 import { devis, insererDevis, reglerRegleReinscription } from '../aide/donnees-devis-clients';
 import { client, inscription, regleLiensClients, transaction } from '../aide/donnees-kpi';
 import { figerDate } from '../aide/horloge';
+import { rendreComplet } from '../aide/rendu';
 import { rpcPglite } from '../aide/rpc-pglite';
 import { defauts, texteVisible } from '../aide/textes';
 
@@ -74,7 +74,7 @@ afterAll(async () => {
 type Page = (p: { searchParams: Promise<Record<string, string>> }) => Promise<ReactElement>;
 async function rendre(charger: () => Promise<{ default: unknown }>, parametres: Record<string, string> = {}): Promise<string> {
   const { default: page } = await charger();
-  return renderToStaticMarkup(await (page as Page)({ searchParams: Promise.resolve(parametres) }));
+  return rendreComplet(await (page as Page)({ searchParams: Promise.resolve(parametres) }));
 }
 const kpi = (parametres: Record<string, string>) => rendre(() => import('@/app/kpi/page'), parametres);
 const alertes = () => rendre(() => import('@/app/alertes/page'));
@@ -134,8 +134,10 @@ describe('partie A : page Alertes', () => {
 });
 
 describe('partie C : vue détaillée', () => {
-  /** Blocs de période seulement : de « Taux de désinscription » à « Jours sans vente ». */
-  const blocs = (html: string) => texteVisible(html.slice(html.indexOf('<h2>Taux de désinscription'), html.indexOf('<h2>Jours sans vente')));
+  /** Parties qui dépendent de la période : du constat aux devis à relancer. */
+  const sansInsecables = (texte: string) => texte.replaceAll('\u00a0', ' ');
+  const blocs = (html: string) => sansInsecables(texteVisible(html.slice(html.indexOf('id="t-decroche"'), html.indexOf('id="t-relances"'))));
+  const carte = (html: string, id: string) => sansInsecables(texteVisible(new RegExp(`<section[^>]*aria-labelledby="${id}".*?</section>`, 's').exec(html)![0]));
 
   it('cinq périodes et un calendrier du/au, borné, dans l’adresse', async () => {
     const html = await kpi({});
@@ -153,8 +155,7 @@ describe('partie C : vue détaillée', () => {
 
   it('désinscription : taux visible sur toute période, avec la mention « Provisoire » si des ventes ont moins de 120 jours', async () => {
     const bloc = async (parametres: Record<string, string>) => {
-      const html = await kpi(parametres);
-      return texteVisible(html.slice(html.indexOf('<h2>Taux de désinscription'), html.indexOf('<h2>CA par format')));
+      return carte(await kpi(parametres), 't-clients');
     };
     const mars = await bloc({ periode: 'personnalisee', du: '2026-03-01', au: '2026-03-31' });
     expect(mars).toMatch(/25,0 %/);
@@ -169,20 +170,20 @@ describe('partie C : vue détaillée', () => {
     for (const periode of ['semaine', 'semaine_precedente', 'mois_precedent', '90_jours']) {
       const texte = await bloc({ periode });
       expect(texte).toMatch(/Provisoire/);
-      expect(texte).toContain('Taux en montant (pilotage)');
+      expect(texte).toContain('Taux en montant');
       expect(texte).toContain('Taux en nombre');
     }
   });
 
   it('appels incomplets sur la période : message clair, jamais « 0 % »', async () => {
-    const mars = blocs(await kpi({ periode: 'personnalisee', du: '2026-03-01', au: '2026-03-31' }));
+    const mars = carte(await kpi({ periode: 'personnalisee', du: '2026-03-01', au: '2026-03-31' }), 't-appels');
     expect(mars).toMatch(/Non disponible : .*complets que depuis le/);
     expect(mars).not.toMatch(/Contacts joints\n/);
   });
 
-  it('variable : au mois seulement, sinon message', async () => {
-    expect(blocs(await kpi({ periode: '90_jours' }))).toMatch(/Le variable se calcule par mois/);
-    expect(blocs(await kpi({ periode: 'mois_precedent' }))).not.toMatch(/Le variable se calcule par mois/);
+  it('variable : toujours celui d’un mois, dont le nom est écrit', async () => {
+    expect(blocs(await kpi({ periode: '90_jours' }))).toContain('Variable estimé, décembre');
+    expect(blocs(await kpi({ periode: 'mois_precedent' }))).toContain('Variable estimé, novembre');
   });
 
   it.each([
@@ -193,8 +194,8 @@ describe('partie C : vue détaillée', () => {
   ])('période refusée (%s) : message, aucun bloc de période', async (_cas, dates) => {
     const html = await kpi({ periode: 'personnalisee', ...dates });
     expect(html).toContain('role="alert"');
-    expect(html).not.toContain('<h2>Taux de désinscription');
-    expect(html).toContain('<h2>Jours sans vente (à ce jour)');
+    for (const id of ['t-decroche', 't-appels', 't-signature', 't-clients', 't-ca']) expect(html).not.toContain(`id="${id}"`);
+    expect(html).toContain('id="t-reinscrire"');
   });
 });
 
@@ -241,7 +242,7 @@ describe('noms des onglets et titres de page : ceux du brief, mot pour mot (déc
   it('menu : neuf entrées, noms complets, adresses inchangées', async () => {
     const html = await rendre(() => import('@/app/plus/page'));
     const menu = /<nav aria-label="Navigation principale">.*?<\/nav>/s.exec(html)![0];
-    const liens = [...menu.matchAll(/<a[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gs)].map((m) => [m[1], texteVisible(m[2]!).trim()]);
+    const liens = [...menu.matchAll(/<a[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gs)].map((m) => [m[1], texteVisible(m[2]!).trim().replace(/\d+, \d+ alertes? aujourd’hui$/, '')]); // sans la pastille des alertes
     expect(liens).toEqual(ONGLETS.map(([adresse, nom]) => [adresse, nom]));
   });
 
