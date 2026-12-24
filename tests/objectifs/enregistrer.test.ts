@@ -18,7 +18,7 @@ figerDate();
 const AUTEUR = 'auteur-factice';
 const A = 'recCOMMERCIALA01';
 const B = 'recCOMMERCIALB01';
-const S = '\u202f';
+const S = '\u00a0';
 let base: PGlite;
 const rpc = (f: string, a: Record<string, unknown>) => sousRole(base, 'service_role', () => rpcPglite(base, f, a));
 const depot = () => creerDepotObjectifs(rpc);

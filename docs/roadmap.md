@@ -18,7 +18,7 @@ Chaque lot se fait sur sa propre branche (`lot-N-nom`), avec une PR en brouillon
 | 8 | Année glissante des clients (C17, C23 amendées) et conversion appel décroché → vente (C26) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 | 8 bis | Absences des commerciaux (C27) et alertes d'activité : premier appel tardif, activité en baisse (C18 amendée) | **En cours (21/12/2026)** — livré pour revue ; recette en production après la migration |
 | 8 ter | Qualité de ce que voit la directrice commerciale : page Alertes sans doublon, textes propres, période personnalisée dans la vue détaillée (C18, C22, C24 et C26 amendées) | **En cours (22/12/2026)** — livré pour revue ; recette locale à 0 écart |
-| 9 | Intégration de la maquette ; partie A : dépôt public nettoyé et contrôlé (montants, emails, noms) | **En cours (23/12/2026)** — partie A, 9.1, 9.2 et 9.3.1a fusionnées ; 9.3.1b livrée pour revue |
+| 9 | Intégration de la maquette ; partie A : dépôt public nettoyé et contrôlé (montants, emails, noms) | **En cours (23/12/2026)** — partie A, 9.1, 9.2 et 9.3.1 fusionnées ; conformité à la maquette livrée pour revue |
 
 ---
 
@@ -334,6 +334,7 @@ en deux PR : **a** (base et règles, sans effet visible), puis **b** (écrans).
 | 9.1 | Socle (jetons, polices, logo, navigation) et Aujourd'hui. **a** : règles C28 à C34, colonne « soir et week-end », devis archivés, journées spéciales. **b** : écrans, liste repliée des devis archivés, saisie des journées spéciales, affichage des nouveaux réglages, formats « 11 h 41 », « Comment c'est calculé ». |
 | 9.2 | Semaine, Mois, Historique. **a** : règles C35 à C42 (objectifs mensuels et journal, jour par jour, statuts, à surveiller, chiffres de l'Historique, alerte de mi-mois, note de saisonnalité). **b** : écrans ; saisie des objectifs et quatre nouveaux réglages dans les Réglages. |
 | 9.3.1 | Vue détaillée. **a** : règles C43 à C48, dates libres pour la signature (C16), spécialité du client collectée (ADR-006). **b** : écran ; les deux nouveaux réglages, et l'explication que « écart net » sert aussi à « Où ça décroche ». |
+| Conformité | Cinq écrans repris au plus près de la maquette (ordinateur, téléphone, états) ; règles C49 à C51. |
 | 9.3.2 | Fiches des commerciaux. |
 | 9.4 | Alertes, Réglages, Connexion et états ; partie « Activité » du brief Slack alignée sur la maquette. |
 
@@ -342,6 +343,9 @@ CA par heure, Direct DPC, type de client 2027 (« pas encore disponible »).
 
 **9.3.1a terminée quand** : chaque règle cassée une fois ; aucun écran ne change ; `npm run recette:lot9-3-1a` donne 0 écart sur
 novembre 2026 et sur 90 jours, face à Airtable, Aircall et Flunter.
+
+**Conformité terminée quand** : chaque écran est comparé à la maquette en 1440 et 390 px ; chaque différence qui reste cite la
+maquette, le brief ou une décision ; aucun chiffre existant ne change ; recettes existantes à 0 écart.
 
 **9.3.1b terminée quand** : la page s'affiche sans attendre « Où ça décroche » ; les lectures lourdes passent
 deux par deux (la base coupe une lecture à 8 secondes) ; chaque chiffre affiché est égal aux sources sur novembre

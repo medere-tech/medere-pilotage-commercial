@@ -95,14 +95,17 @@ describe('Semaine en cours', () => {
     const html = await rendre('semaine');
     expect(html).toMatch(/<h1>Semaine en cours<\/h1><p>du lundi 21\/12 au dimanche 27\/12, 4 jours ouvrés<\/p>/);
     const carte = mot(section(html, 't-equipe'));
-    expect(carte).toMatch(/400,50 € sur 1 000,00 €, soit 40,1 %/); // sans les 99,00 € de la freelance
+    expect(carte).toMatch(/400,50 € sur 1 000 € /); // sans les 99,00 € de la freelance
     expect(carte).toMatch(/Reste à faire 599,50 €/);
-    expect(carte).toMatch(/Projection de fin de semaine 1 200,00 €/);
-    expect(carte).toMatch(/Face à la semaine précédente \+50,0 % 200,00 € au même stade/);
+    expect(carte).toMatch(/Projection de fin de semaine Projection 1 200,00 €/);
+    expect(carte).toMatch(/Face à la semaine précédente Semaine précédente \+50,0 % 200,00 € au même stade/);
     expect(carte).toContain('Disponible à partir de février 2027');
-    // Pas de colonne pour une comparaison indisponible ; freelance à part, avec son montant.
+    // Colonne « An dernier » toujours là, avec l'état « pas encore disponible » ; freelance à part, avec son montant.
     expect(section(html, 't-personnes')).toMatch(/<th scope="col"[^>]*>Semaine précédente</);
-    expect(section(html, 't-personnes')).not.toMatch(/<th scope="col"[^>]*>An dernier</);
+    expect(section(html, 't-personnes')).toMatch(/<th scope="col"[^>]*>An dernier</);
+    const tableau = mot(/<table.*?<\/table>/s.exec(section(html, 't-personnes'))![0]);
+    expect(tableau.match(/Disponible à partir de février 2027/g)).toHaveLength(1); // dit une fois pour toute la colonne
+    for (const c of ['Avancement', 'Objectif', 'Atteint', 'Reste']) expect(section(html, 't-personnes'), c).toMatch(new RegExp(`<th scope="col"[^>]*>${c}<`));
     expect(mot(section(html, 't-personnes'))).toContain('Comparaison avec l’an dernier disponible à partir du lundi 08/02/2027');
     expect(mot(section(html, 't-freelances'))).toMatch(/Freelance F 99,00 € 1 vente/);
     expect(mot(section(html, 't-freelances'))).not.toContain('Commercial A');
@@ -119,7 +122,7 @@ describe('Semaine en cours', () => {
     expect(jours[2]).toMatch(/300,00 €.*mercredi 23\/12.*il faudrait/); // 600 € sur deux jours
     expect(jours[3]).toMatch(/300,00 €.*jeudi 24\/12.*il faudrait/);
     expect(jours[4]).toMatch(/Férié.*vendredi 25\/12/);
-    expect(jours[5]).toMatch(/0,00 €.*week-end/);
+    expect(jours[5]).toMatch(/0,00 €.*week-end compté ici/);
   });
 
   it('sans aucun objectif personnel : « pas encore disponible », jamais 0, avec le lien pour saisir', async () => {
@@ -140,29 +143,31 @@ describe('Semaine en cours', () => {
     const html = await rendre('semaine');
     const a = rangee(html, 't-personnes', 'Commercial A').replace(/\s+/g, ' ');
     expect(a).toContain('Dans le rythme'); // l'ancienne règle, journée en cours comprise, disait « Décroche »
-    expect(a).toMatch(/100,00 € 400,00 € 25,0 % 300,00 €/);
+    expect(a).toMatch(/100,00 € 400 € 25,0 % 300 €/); // CA au centime, le reste à l'euro
     expect(a).toContain('+100,0 %');
     const b = rangee(html, 't-personnes', 'Commercial B').replace(/\s+/g, ' ');
     expect(b).toContain('Atteint');
     expect(b).toContain('Aucun CA alors');
     const c = rangee(html, 't-personnes', 'Commercial C').replace(/\s+/g, ' ');
     expect(c).toContain('En congé jusqu’au jeudi 24/12');
-    expect(c).toContain('Retour lundi 28/12');
     expect(c).not.toContain('Décroche');
-    expect(c).toMatch(/400,00 € Absence/); // comparaison sans objet : jamais un écart de 100 %
+    expect(c).toMatch(/0,00 € 400 €\s*$/); // comparaison sans objet : case vide, jamais un écart de 100 %
     const noms = [...section(html, 't-personnes').matchAll(/<th scope="row">([^<]+)/g)].map((m) => m[1]);
     expect(noms).toEqual(['Commercial A', 'Commercial B', 'Commercial C', 'Équipe']);
     expect(rangee(html, 't-personnes', 'Équipe')).toMatch(/550,00\s€/);
+    const cartes = mot(section(html, 't-personnes').split('cartes-telephone')[1]!);
+    expect(cartes).toContain('25,0 % de 400 €');
+    expect(cartes).toContain('Retour lundi 28/12');
     // Téléphone : les mêmes personnes en cartes, équipe comprise ou non, mêmes chiffres.
     expect(section(html, 't-personnes').match(/<article/g)).toHaveLength(3);
   });
 
-  it('sans objectif, absente tous les jours terminés : « Absence », jamais un écart de 100 %', async () => {
+  it('sans objectif, absente tous les jours terminés : case vide, jamais un écart de 100 %', async () => {
     await vente('2026-12-14', '50.00', 'Commercial C');
     expect(rangee(await rendre('semaine'), 't-personnes', 'Commercial C')).toContain('100,0');
     await absence(C, '2026-12-21', '2026-12-24');
     const c = rangee(await rendre('semaine'), 't-personnes', 'Commercial C');
-    expect(c).toMatch(/Absence\s*$/);
+    expect(c).toContain('En congé');
     expect(c).not.toContain('100,0');
   });
 
@@ -173,10 +178,11 @@ describe('Semaine en cours', () => {
     const b = rangee(html, 't-rythme', 'Commercial B').replace(/\s+/g, ' ');
     expect(b.match(/à surveiller/g)).toHaveLength(3);
     expect(b).toContain('11 h 30, à surveiller');
+    expect(texteVisible(html.slice(html.indexOf('rythme-telephone')))).not.toMatch(/\d, à surveiller/); // téléphone : la valeur seule
     expect(rangee(html, 't-rythme', 'Commercial A')).not.toContain('à surveiller');
-    expect(rangee(html, 't-rythme', 'Moyenne de l’équipe')).toMatch(/8,0/);
+    expect(rangee(html, 't-rythme', 'Moyenne équipe')).toMatch(/8,0/);
     await absence(B, '2026-12-21', '2026-12-21');
-    expect(rangee(await rendre('semaine'), 't-rythme', 'Commercial B')).toMatch(/Absence, hors moyenne/);
+    expect(rangee(await rendre('semaine'), 't-rythme', 'Commercial B')).toMatch(/En congé, hors moyenne/);
   });
 
   it('semaine passée : titre daté, ni « en cours » ni « il faudrait », objectif jugé', async () => {
@@ -194,6 +200,15 @@ describe('Semaine en cours', () => {
     expect(mot(html)).toContain('Cette semaine n’a pas commencé.');
     expect(html).not.toContain('<table');
   });
+
+  it('constat : les jours qui restent, le férié ; comparaisons sur les jours terminés, nommés', async () => {
+    await vente('2026-12-21', '100.00');
+    const html = await rendre('semaine');
+    expect(mot(html)).toMatch(/Il manque 450,00 € par jour mercredi et jeudi pour atteindre l’objectif\./);
+    expect(mot(html)).toMatch(/Il manque 450,00 € par jour mercredi et jeudi\. /); // téléphone
+    expect(mot(html)).toMatch(/Vendredi 25\/12 est férié : il reste 2 jours ouvrés après aujourd’hui\./);
+    expect(mot(section(html, 't-personnes'))).toMatch(/même nombre de jours ouvrés terminés : lundi\. Le CA du week-end est compté dans sa semaine\./);
+  });
 });
 
 describe('Mois en cours', () => {
@@ -202,7 +217,7 @@ describe('Mois en cours', () => {
     await vente('2026-12-05', '40.00'); // samedi
     await vente('2026-12-22', '100.00');
     const html = await rendre('mois');
-    expect(html).toMatch(/<h1>Mois en cours<\/h1><p>décembre 2026, 16 jours ouvrés sur 22, aujourd’hui compris<\/p>/);
+    expect(html).toMatch(/<h1>Mois en cours<\/h1><p><span class="hors-telephone">décembre 2026, 16 jours ouvrés sur 22, aujourd’hui compris<\/span>/);
     const carte = mot(section(html, 't-equipe'));
     expect(carte).toMatch(/440,00 €/);
     expect(carte).toMatch(/Objectif pas encore disponible/);
@@ -215,8 +230,9 @@ describe('Mois en cours', () => {
     expect(comparaisons).toContain('Disponible à partir de février 2027');
     expect(comparaisons).toMatch(/Face à décembre 2025/);
     expect(comparaisons).toMatch(/Face à novembre 2026/);
-    expect(comparaisons).toMatch(/les ventes ne sont complètes que depuis février 2026/);
-    expect(mot(section(html, 't-courbe'))).toContain('Ventes du week-end, hors courbe : 40,00 €');
+    expect(comparaisons).toMatch(/Les ventes d’avant février 2026 ne sont pas complètes\. Une comparaison serait fausse\./);
+    expect(comparaisons.indexOf('novembre 2026')).toBeLessThan(comparaisons.indexOf('décembre 2025')); // ce qui est disponible d'abord
+    expect(mot(section(html, 't-courbe'))).toMatch(/Ventes du week-end, hors courbe : 40,00 € \(samedi 05\/12\)/);
   });
 
   it('avec objectifs : pourcentage, reste, projection et statut par personne ; un objectif manquant ne fait pas de somme partielle', async () => {
@@ -224,12 +240,22 @@ describe('Mois en cours', () => {
     await objectif(B, 1000);
     await vente('2026-12-01', '700.00');
     let html = await rendre('mois');
-    expect(rangee(html, 't-personnes', 'Commercial A').replace(/\s+/g, ' ')).toMatch(/Dans le rythme 700,00 € 1 000,00 € 70,0 % 300,00 €/); // repère 68,2 %
+    expect(rangee(html, 't-personnes', 'Commercial A').replace(/\s+/g, ' ')).toMatch(/Dans le rythme 700,00 € 1 000 € 70,0 % 300 €/); // repère 68,2 %
     expect(rangee(html, 't-personnes', 'Commercial C')).toMatch(/Objectif pas encore disponible/);
     expect(mot(section(html, 't-equipe'))).toMatch(/Objectif pas encore disponible/);
     await objectif(C, 500);
     html = await rendre('mois');
-    expect(mot(section(html, 't-equipe'))).toMatch(/700,00 € sur 2 500,00 €, soit 28,0 %/);
+    expect(mot(section(html, 't-equipe'))).toMatch(/700,00 € sur 2 500 €, soit 28,0 %/);
+    expect(section(html, 't-personnes')).toMatch(/<th scope="col"[^>]*>An dernier</);
+  });
+
+  it('constat du mois : où il finirait, puis l’écart avec le mois précédent quand il existe', async () => {
+    for (const id of [A, B, C]) await objectif(id, 100);
+    await vente('2026-12-01', '290.00');
+    await vente('2026-11-02', '200.00');
+    const t = mot(await rendre('mois'));
+    expect(t).toMatch(/Décembre finirait à [\d ]+ €, [\d ]+ € au-dessus de l’objectif\./);
+    expect(t).toMatch(/Le mois progresse de 45,0 % face à novembre, à date équivalente\./);
   });
 
   it('courbe : jours qui décrochent nommés avec leur montant ; jour à venir jamais à 0', async () => {
@@ -241,6 +267,10 @@ describe('Mois en cours', () => {
     expect(courbe).toMatch(/<title>lundi 14\/12 : 200,00\s€<\/title>/);
     expect(courbe).not.toMatch(/<title>mercredi 23\/12/);
     expect(mot(courbe)).toMatch(/mercredi 23\/12 à venir/);
+    expect(courbe).toMatch(/<text[^>]*>\d[\d\u00a0]*<\/text>/); // axe sans €, comme la maquette
+    expect(courbe).not.toMatch(/<text class="axe" x="[^"]*" y="[^"]*" text-anchor="end">[^<]*€/);
+    expect(mot(courbe)).toContain('Rythme de l’objectif');
+    expect(courbe).toMatch(/<text class="axe fort"[^>]*>22</); // aujourd'hui en gras
   });
 
   it('mois passé : titre daté, sans note de saisonnalité hors décembre et janvier', async () => {
@@ -259,15 +289,18 @@ describe('Historique', () => {
     const html = await rendre('historique');
     expect(html).toContain('<h1>Historique</h1>');
     const equipe = mot(section(html, 't-equipe'));
-    expect(equipe).toMatch(/Dernière semaine complète, du lundi 14\/12 au dimanche 20\/12 1 350,00 €/);
-    expect(equipe).toMatch(/Meilleure semaine, du lundi 08\/06 au dimanche 14\/06 2 000,00 €/);
+    expect(equipe).toMatch(/Dernière semaine complète, du lundi 14\/12 au dimanche 20\/12 .*?1 350,00 €/);
+    expect(equipe).toMatch(/Meilleure semaine 2 000,00 €/);
     expect(mot(html)).toContain('L’ouverture des budgets DPC gonfle décembre et janvier.');
     expect(mot(html)).toMatch(/Comparaison avec l’an dernier disponible à partir du lundi 08\/02\/2027/); // C14 : semaine 5 de 2027 face au 26/01/2026, incomplète
     const personnes = section(html, 't-personnes');
     expect([...personnes.matchAll(/<h3>([^<]+)/g)].map((m) => m[1])).toEqual(['Commercial A', 'Commercial B', 'Commercial C']);
-    expect(mot(personnes)).toMatch(/3 201,00 € depuis le lundi 02\/02/); // moins de 52 semaines couvertes : jamais « sur 12 mois »
+    expect(mot(personnes)).toMatch(/3 201 € depuis le lundi 02\/02/); // moins de 52 semaines couvertes : jamais « sur 12 mois »
     expect(new Set([...personnes.matchAll(/data-max="([^"]+)"/g)].map((m) => m[1])).size).toBe(1);
-    expect(mot(section(html, 't-freelances'))).toMatch(/77,00 €/);
+    expect(mot(section(html, 't-freelances'))).toMatch(/77 €/);
+    expect(equipe).toMatch(/Même semaine l’an dernier Face à l’an dernier Disponible à partir de février 2027/);
+    expect(html).toMatch(/<text[^>]*>juil\.</);
+    expect(html).toMatch(/<a class="retour hors-ordinateur" href="\/plus"/);
   });
 
   it('textes réduits : ni « S51 2026 », ni « N-1 », ni phrase répétée par courbe', async () => {
@@ -295,8 +328,9 @@ describe('états communs aux trois pages', () => {
     await collecte('airtable', page === 'historique' ? '2026-12-18T09:00:00Z' : '2026-12-22T09:00:00Z');
     const html = await rendre(page);
     expect(texteVisible(html)).toContain('Ventes et devis en retard');
-    expect(texteVisible(html)).toContain('Les ventes ne sont pas à jour depuis');
-    expect(html).toMatch(new RegExp(`<form(?=[^>]*action="/${page}")[^>]*>.*?Réessayer maintenant`, 's'));
+    expect(texteVisible(html)).toContain('Les ventes et les devis ne sont plus à jour depuis');
+    expect(html).toContain('class="bandeau-retard"');
+    expect(html).toMatch(new RegExp(`<form(?=[^>]*action="/${page}")[^>]*>.*?Réessayer<span class="hors-telephone"> maintenant`, 's'));
   });
 
   it.each([
@@ -318,7 +352,8 @@ describe('états communs aux trois pages', () => {
     for (const s of ['aircall', 'flunter']) await collecte(s, '2026-12-22T09:00:00Z');
     const html = await rendre('semaine');
     expect(mot(section(html, 't-rythme'))).toContain('Appels arrêtés à 10 h 00');
-    expect(texteVisible(html)).not.toContain('Les ventes ne sont pas à jour');
+    expect(texteVisible(html)).not.toContain('Les ventes et les devis ne sont plus à jour');
+    expect(texteVisible(html)).toContain('Les appels ne sont plus à jour depuis');
   });
 });
 

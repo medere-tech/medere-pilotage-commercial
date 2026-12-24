@@ -1,8 +1,7 @@
 import { anneeCourante, formaterDecimale, formaterHeure, formaterJour } from '../format/affichage.ts';
 import { heureParis } from '../temps/paris.ts';
 
-import type { Phrase } from './phrases-periodes.ts';
-import type { LigneConstat } from './phrases.ts';
+import type { LigneConstat, Phrase } from './phrases.ts';
 
 /*
  * Phrase de la Vue détaillée (C48), écrite pour la directrice commerciale. AUCUN calcul ni aucune

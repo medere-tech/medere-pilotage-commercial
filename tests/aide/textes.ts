@@ -16,7 +16,7 @@ export const INTERDITS_RENDUS: [string, RegExp][] = [
   // Seule forme admise : « 11 h 41 » avec deux espaces insécables, comme une durée (« 1 h 02 min »).
   ['heure qui n’est pas au format « 11 h 41 » (espaces insécables)', /\b\d{1,2}:\d{2}\b|\b\d{1,2}[hH](?:\s?\d{2})?\b|\b\d{1,2} h\s?\d{2}\b|\b\d{1,2}\s?h \d{2}\b/],
   ['jour de la semaine abrégé', /\b(?:lun|mar|mer|jeu|ven|sam|dim)\.\s?\d/i],
-  ['date sans le jour de la semaine', /(?<!(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s)\b\d{2}\/\d{2}\b(?!\/\d{2}\/)|\b\d{4}-\d{2}-\d{2}\b/],
+  ['date sans le jour de la semaine', /(?<!(?:[Ll]undi|[Mm]ardi|[Mm]ercredi|[Jj]eudi|[Vv]endredi|[Ss]amedi|[Dd]imanche)\s)\b\d{2}\/\d{2}\b(?!\/\d{2}\/)|\b\d{4}-\d{2}-\d{2}\b/],
   ['montant au point décimal', /\d\.\d{2}\s?€/],
   ['total mal nommé', /Total (?:Total|[A-ZÉ])/],
   ['double ponctuation', /[:;,]\s*[:;,.]|\.\s*[;,:]|(?<!\.)\.\s*\.(?!\.)/],

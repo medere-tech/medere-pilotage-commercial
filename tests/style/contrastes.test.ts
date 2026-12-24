@@ -30,7 +30,7 @@ describe('contrastes des jetons', () => {
     expect(contraste(jeton(texte!), jeton(fond!))).toBeGreaterThanOrEqual(4.5);
   });
   it.each([['champ', 'surface'], ['champ', 'fond'], ['marque', 'fond'], ['marque', 'trait-doux'], ['serie-1', 'surface'], ['serie-2', 'surface'], ['texte-second', 'surface'], ['erreur', 'surface'],
-    ...['succes', 'alerte', 'erreur'].map((t) => [t, 'trait-doux'])] as [string, string][])('élément %s sur %s : 3 au moins', (a, b) => {
+    ...['succes', 'barre-alerte', 'erreur'].map((t) => [t, 'trait-doux'])] as [string, string][])('élément %s sur %s : 3 au moins', (a, b) => {
     expect(contraste(jeton(a), jeton(b))).toBeGreaterThanOrEqual(3);
   });
 });

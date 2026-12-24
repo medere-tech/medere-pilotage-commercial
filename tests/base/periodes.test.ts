@@ -467,9 +467,9 @@ describe('constats de Semaine, Mois et Historique (C40)', () => {
   it('mois sans objectifs saisis : CA et projection, sans jugement ; puis avec', async () => {
     await collectes();
     await vente('2026-12-21', '1500.00');
-    expect(await constat('mois')).toMatchObject({ code: 'sans_objectif', titre: 'Au rythme actuel, décembre finirait à 2\u202f200,00\u00a0€.', suite: 'L’objectif du mois n’est pas encore disponible : 0 objectif saisi sur 3.' });
+    expect(await constat('mois')).toMatchObject({ code: 'sans_objectif', titre: 'Au rythme actuel, décembre finirait à 2\u00a0200,00\u00a0€.', suite: 'L’objectif du mois n’est pas encore disponible : 0 objectif saisi sur 3.' });
     await objectifs('2026-12-01', 700);
-    expect(await constat('mois')).toMatchObject({ code: 'projection_suffisante', titre: 'Au rythme actuel, décembre finirait à 2\u202f200,00\u00a0€, soit 100,00\u00a0€ au-dessus de l’objectif.' });
+    expect(await constat('mois')).toMatchObject({ code: 'projection_suffisante', titre: 'Décembre finirait à 2\u00a0200\u00a0€, 100\u00a0€ au-dessus de l’objectif.', accent: '2\u00a0200\u00a0€' });
   });
 
   it('premier jour ouvré : CA seulement', async () => {
@@ -488,7 +488,7 @@ describe('constats de Semaine, Mois et Historique (C40)', () => {
     await ventesAnciennes();
     expect((await lireConstat()).code).toBe('donnees_en_retard');
     await collectes('2026-12-21T09:00:00Z');
-    expect(await lireConstat()).toMatchObject({ code: 'objectif_atteint', titre: 'La semaine du lundi 14/12 au dimanche 20/12 a atteint l’objectif : 1\u202f000,00\u00a0€.' });
+    expect(await lireConstat()).toMatchObject({ code: 'objectif_atteint', titre: 'La semaine du lundi 14/12 au dimanche 20/12 a atteint l’objectif : 1\u00a0000,00\u00a0€.' });
     await vente('2026-12-15', '-0.01', 'Commercial A', 'desinscription');
     expect(await lireConstat()).toMatchObject({ code: 'objectif_manque', titre: 'La semaine du lundi 14/12 au dimanche 20/12 a fini 0,01\u00a0€ sous l’objectif.' });
   });
@@ -500,7 +500,7 @@ describe('note de saisonnalité (C41)', () => {
     expect(noteSaisonnalite('2027-02-01', true)).toBeNull();
     const [sans, avec] = [noteSaisonnalite('2026-12-01', false)!, noteSaisonnalite('2027-01-01', true)!];
     expect(sans).toBe('L’ouverture des budgets DPC gonfle décembre et janvier. Comparez avec prudence au mois précédent : la même période de l’an dernier est plus parlante, mais elle n’est pas encore disponible.');
-    expect(avec).toBe('L’ouverture des budgets DPC gonfle décembre et janvier. Comparez plutôt à la même période de l’an dernier qu’au mois précédent.');
+    expect(avec).toBe('L’ouverture des budgets DPC gonfle décembre et janvier. L’an dernier est donc la bonne référence.');
     for (const n of [sans, avec, noteSaisonnalite(null, false)!]) expect(n).not.toMatch(/\d/);
   });
 });

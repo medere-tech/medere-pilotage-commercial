@@ -1,9 +1,10 @@
 import { montant } from '../ca/lecteur.ts';
 import { accorder } from '../format/accords.ts';
-import { anneeCourante, formaterEuros, formaterHeure, formaterInstant, formaterJour } from '../format/affichage.ts';
+import { anneeCourante, formaterEuros, formaterEurosRonds, formaterHeure, formaterInstant, formaterJour, formaterPct } from '../format/affichage.ts';
+import { enumerer } from '../format/noms.ts';
 import { heureParis } from '../temps/paris.ts';
 
-import type { LigneConstat } from './phrases.ts';
+import { eurosTitre, type LigneConstat, type Phrase } from './phrases.ts';
 
 /*
  * Phrases de Semaine en cours, Mois en cours et Historique (C39 à C41), écrites pour la directrice
@@ -11,8 +12,6 @@ import type { LigneConstat } from './phrases.ts';
  * valeur (constat_periode, constat_historique, disponibilite_n1).
  */
 type Valeurs = Record<string, unknown>;
-/** `accent` : le passage du titre à mettre en valeur, toujours contenu tel quel dans `titre`. */
-export type Phrase = { titre: string; accent: string | null; suite: string | null };
 export type DisponibiliteN1 = { couverture: string | null; semaines_a_partir_du: string | null; mois_a_partir_du: string | null };
 
 const MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long' });
@@ -20,7 +19,16 @@ const MOIS_ANNEE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'l
 const midi = (jour: string) => new Date(`${jour}T12:00:00Z`);
 
 const euros = (v: Valeurs, cle: string) => formaterEuros(montant(v[cle], cle));
-const sansSigne = (v: Valeurs, cle: string) => euros(v, cle).replace(/^-/, '');
+const sansSigne = (v: Valeurs, cle: string) => euros(v, cle).replace(/^\u2212/, '');
+const SEMAINE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long' });
+const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const jourSeul = (jour: string) => SEMAINE.format(midi(jour));
+
+/** Ce que l'écran affiche déjà et que la phrase peut citer : jours ouvrés qui restent, fériés, écart avec le mois précédent. */
+export type Contexte = { joursRestants?: string[]; feries?: string[]; precedent?: { debut: string; ecartPct: string } | null };
+
+/** « lundi et mardi » : trois jours au plus, au-delà la liste ne se lit plus. */
+export const nommerJours = (jours: readonly string[]): string => enumerer(jours.map(jourSeul));
 
 function texte(v: Valeurs, cle: string): string {
   const t = v[cle];
@@ -44,7 +52,7 @@ function enRetard(v: Valeurs, annee: string): Phrase {
 }
 
 /** Constat de la semaine ou du mois affiché. */
-export function phrasePeriode({ code, valeurs: v }: LigneConstat, annee: string = anneeCourante()): Phrase {
+export function phrasePeriode({ code, valeurs: v }: LigneConstat, annee: string = anneeCourante(), contexte: Contexte = {}): Phrase {
   const a = v.avancement as Valeurs;
   const mois = texte(a, 'periode') === 'mois';
   const nomMois = MOIS.format(midi(texte(a, 'debut')));
@@ -82,27 +90,43 @@ export function phrasePeriode({ code, valeurs: v }: LigneConstat, annee: string 
         suite: `L’objectif ${duree} n’est pas encore disponible${mois ? ` : ${accorder(nb, 'objectif saisi', 'objectifs saisis')} sur ${entier(v, 'nb_personnes')}` : ''}.`,
       };
     }
-    case 'projection_suffisante': {
-      const avance = Number(a.avance) > 0;
-      return {
-        titre: `Au rythme actuel, ${sujet} finirait à ${euros(a, 'projection')}, ${avance ? `soit ${euros(a, 'avance')} au-dessus de l’objectif` : 'juste à l’objectif'}.`,
-        accent: avance ? `${euros(a, 'avance')} au-dessus de l’objectif` : 'juste à l’objectif',
-        suite: `Il reste ${euros(a, 'reste_a_faire')} à faire pour atteindre l’objectif de ${euros(a, 'objectif')}.`,
-      };
-    }
+    case 'projection_suffisante':
+      if (mois || a.manque_par_jour === null) {
+        const avance = Number(a.avance) > 0 ? `${eurosTitre(a, 'avance')} au-dessus de l’objectif` : 'juste à l’objectif';
+        const fin = eurosTitre(a, 'projection');
+        return { titre: `${mois ? majuscule(nomMois) : 'La semaine'} finirait à ${fin}, ${avance}.`, accent: fin, suite: face(contexte) ?? `Il reste ${euros(a, 'reste_a_faire')} à faire pour atteindre l’objectif de ${formaterEurosRonds(montant(a.objectif, 'objectif'))}.` };
+      }
+      return ilManque(a, `Au rythme actuel, la semaine finirait à ${euros(a, 'projection')}${Number(a.avance) > 0 ? `, soit ${euros(a, 'avance')} au-dessus de l’objectif` : ', juste à l’objectif'}.`, contexte, annee);
     case 'projection_insuffisante': {
       const suite = `Au rythme actuel, ${sujet} finirait à ${euros(a, 'projection')}, soit ${sansSigne(a, 'avance')} sous l’objectif.`;
       if (a.manque_par_jour === null) {
         return { titre: `Il manque ${euros(a, 'reste_a_faire')} pour atteindre l’objectif ${duree}.`, accent: euros(a, 'reste_a_faire'), suite: 'Il ne reste plus de jour ouvré après aujourd’hui.' };
       }
-      const fin = formaterJour(texte(a, 'dernier_jour_ouvre'), annee);
-      return entier(a, 'jours_ouvres_apres') === 1
-        ? { titre: `Il manque ${euros(a, 'reste_a_faire')} d’ici au ${fin} pour atteindre l’objectif.`, accent: euros(a, 'reste_a_faire'), suite }
-        : { titre: `Il manque ${euros(a, 'manque_par_jour')} par jour jusqu’au ${fin} pour atteindre l’objectif.`, accent: `${euros(a, 'manque_par_jour')} par jour`, suite };
+      return ilManque(a, suite, contexte, annee);
     }
     default:
       throw new Error(`phrase : constat « ${code} » inconnu`);
   }
+}
+
+/** Le mois face au précédent (C15), tel qu'affiché dans « Comparaisons à date équivalente ». */
+function face({ precedent }: Contexte): string | null {
+  if (!precedent) return null;
+  const pct = Number(precedent.ecartPct);
+  const mois = MOIS.format(midi(precedent.debut));
+  return pct === 0 ? `Le mois est au niveau de ${mois}, à date équivalente.` : `Le mois ${pct > 0 ? 'progresse' : 'recule'} de ${formaterPct(precedent.ecartPct.replace(/^-/, ''))} face à ${mois}, à date équivalente.`;
+}
+
+/** Ce qu'il manque par jour (C28), avec les jours nommés s'ils sont trois au plus, et le férié de la semaine. */
+function ilManque(a: Valeurs, suite: string, { joursRestants = [], feries = [] }: Contexte, annee: string): Phrase {
+  const fin = formaterJour(texte(a, 'dernier_jour_ouvre'), annee);
+  const apres = entier(a, 'jours_ouvres_apres');
+  const ferie = feries.length === 0 ? '' : ` ${majuscule(enumerer(feries.map((j) => formaterJour(j, annee))))} ${feries.length > 1 ? 'sont fériés' : 'est férié'} : il reste ${accorder(apres, 'jour ouvré', 'jours ouvrés')} après aujourd’hui.`;
+  if (apres === 1) return { titre: `Il manque ${euros(a, 'reste_a_faire')} d’ici au ${fin} pour atteindre l’objectif.`, accent: euros(a, 'reste_a_faire'), suite: suite + ferie };
+  const quand = joursRestants.length > 0 && joursRestants.length <= 3 ? nommerJours(joursRestants) : `jusqu’au ${fin}`;
+  const accent = `${euros(a, 'manque_par_jour')} par jour`;
+  // Téléphone (maquette T_Semaine) : la même phrase, plus courte.
+  return { titre: `Il manque ${accent} ${quand} pour atteindre l’objectif.`, accent, suite: suite + ferie, court: { titre: `Il manque ${accent} ${quand}.`, accent, suite: suite + ferie } };
 }
 
 /** Constat de l'Historique : la dernière semaine terminée face à l'objectif. */
@@ -128,6 +152,9 @@ export function raisonN1(d: DisponibiliteN1, periode: 'semaine' | 'mois', annee:
   return `Comparaison avec l’an dernier disponible à partir ${quand} : les ventes ne sont complètes que depuis ${MOIS_ANNEE.format(midi(d.couverture))}.`;
 }
 
+/** Sous l'état « pas encore disponible » d'une comparaison avec l'an dernier : pourquoi il ne faut pas la montrer. */
+export const raisonFausse = (d: DisponibiliteN1): string | null => (d.couverture === null ? null : `Les ventes d’avant ${MOIS_ANNEE.format(midi(d.couverture))} ne sont pas complètes. Une comparaison serait fausse.`);
+
 /**
  * Note de saisonnalité (brief) : décembre et janvier seulement, sans date d'ouverture des budgets
  * (elle n'est pas connue). `debutMois` : premier jour du mois affiché ; null pour l'Historique, qui
@@ -137,6 +164,6 @@ export function noteSaisonnalite(debutMois: string | null, n1Disponible: boolean
   if (debutMois !== null && !['12', '01'].includes(debutMois.slice(5, 7))) return null;
   const constat = 'L’ouverture des budgets DPC gonfle décembre et janvier.';
   return n1Disponible
-    ? `${constat} Comparez plutôt à la même période de l’an dernier qu’au mois précédent.`
+    ? `${constat} L’an dernier est donc la bonne référence.`
     : `${constat} Comparez avec prudence au mois précédent : la même période de l’an dernier est plus parlante, mais elle n’est pas encore disponible.`;
 }

@@ -2,10 +2,10 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
-import { EcartPct, Jauge } from '@/app/_composants/chiffres';
+import { Ecart, EcartPct, Jauge, Selon } from '@/app/_composants/chiffres';
 import { Etiquette } from '@/app/_composants/icones';
 import type { Comparaison } from '@/lib/ca/lecteur';
-import { formaterDecimale, formaterEuros, formaterJour } from '@/lib/format/affichage';
+import { formaterEuros, formaterEurosRonds, formaterJour, formaterPct } from '@/lib/format/affichage';
 import type { LignePeriode, Periode } from '@/lib/periodes/lecteur';
 
 import { EtiquetteStatut, lienObjectifs } from './equipe';
@@ -16,8 +16,8 @@ import { EtiquetteStatut, lienObjectifs } from './equipe';
  */
 const VIDE = '-';
 
-/** Une comparaison affichée en colonne. Sans référence complète, pas de colonne : la raison est dite une fois, sous le tableau. */
-export type ColonneComparaison = { titre: string; comparaison: Comparaison | null };
+/** Une comparaison en colonne, toujours là : sans référence complète, elle dit une fois quand elle le sera. */
+export type ColonneComparaison = { titre: string; court: string; comparaison: Comparaison | null; aPartirDu?: string | null };
 
 /**
  * Absente tous les jours ouvrés passés (compte de la base), ou sans statut pour cause d'absence (C37) :
@@ -27,7 +27,7 @@ const absenteToutDuLong = (l: LignePeriode, joursEcoules: number) =>
   l.ligne === 'commercial' && ((joursEcoules > 0 && l.joursAbsence >= joursEcoules) || (l.congeJusquau !== null && l.statut === null && l.objectif !== null && Number(l.reperePct) > 0));
 
 function Comparee({ comparaison, l, joursEcoules }: { comparaison: Comparaison; l: LignePeriode; joursEcoules: number }) {
-  if (absenteToutDuLong(l, joursEcoules)) return <span className="attente">Absence</span>;
+  if (absenteToutDuLong(l, joursEcoules)) return null;
   const x = comparaison.lignes.find((y) => y.bloc === l.bloc && y.ligne === l.ligne && y.commercialRecordId === l.commercialRecordId);
   if (!x || x.caReference === null) return <>{VIDE}</>;
   return x.ecartPct === null ? <span className="attente">{Number(x.caReference) === 0 ? 'Aucun CA alors' : 'CA négatif alors'}</span> : <EcartPct pct={x.ecartPct} />;
@@ -43,156 +43,158 @@ function sansStatut(l: LignePeriode): string {
 const Conge = ({ l }: { l: LignePeriode }) => (l.congeJusquau === null ? null : <Etiquette ton="neutre" icone="pause">{`En congé jusqu’au ${formaterJour(l.congeJusquau)}`}</Etiquette>);
 
 function Avancement({ l, finie }: { l: LignePeriode; finie: boolean }) {
+  if (l.objectif === null) return l.ligne === 'total' ? <>{VIDE}</> : <span className="attente">{sansStatut(l)}</span>;
   return (
     <>
       <Jauge a={finie ? { ...l, reperePct: null } : l} fine statut={l.statut} repere={l.ligne === 'total' ? 'repère de ce soir' : 'repère des jours terminés'} />
-      {l.statut !== null ? <EtiquetteStatut statut={l.statut} /> : l.congeJusquau === null || l.objectif === null ? <span className="attente">{sansStatut(l)}</span> : null}
+      {l.ligne === 'total' ? null : l.statut !== null ? <EtiquetteStatut statut={l.statut} /> : l.congeJusquau === null ? <span className="attente">{sansStatut(l)}</span> : null}
     </>
   );
 }
 
-const euros = (v: string | null) => (v === null ? VIDE : formaterEuros(v));
+const euros = (v: string | null) => (v === null ? VIDE : formaterEurosRonds(v));
 
-export function Personnes({ lignes, periode, debut, finie, titre, comparaisons, joursEcoules, notes }: { lignes: LignePeriode[]; periode: Periode; debut: string; finie: boolean; titre: string; comparaisons: ColonneComparaison[]; joursEcoules: number; notes: ReactNode }) {
+type Props = { lignes: LignePeriode[]; periode: Periode; debut: string; finie: boolean; titre: string; explication: string; comparaisons: ColonneComparaison[]; joursEcoules: number; notes: ReactNode; calcul: ReactNode };
+
+export function Personnes({ lignes, periode, debut, finie, titre, explication, comparaisons, joursEcoules, notes, calcul }: Props) {
   const equipe = lignes.filter((l) => l.bloc === 'equipe');
   const personnes = equipe.filter((l) => l.ligne === 'commercial');
+  const rangees = [...personnes, ...equipe.filter((l) => l.ligne === 'total')];
   const mois = periode === 'mois';
-  const avecObjectif = equipe.some((l) => l.objectif !== null);
   const sansAucun = personnes.every((l) => l.objectif === null);
-  const colonnes = comparaisons.filter((c): c is ColonneComparaison & { comparaison: Comparaison } => c.comparaison?.disponible === true);
-  const ventes = mois
-    ? [
-        { titre: 'Projection', valeur: (l: LignePeriode) => euros(l.projection) },
-        { titre: 'Ventes', valeur: (l: LignePeriode) => String(l.nbVentes) },
-        { titre: 'Panier moyen', valeur: (l: LignePeriode) => euros(l.panierMoyen) },
-      ]
-    : [];
   return (
     <section className="carte carte-journee" aria-labelledby="t-personnes">
       <div className="carte-tete">
         <div>
-          <h2 id="t-personnes">{titre}</h2>
-          <p className="note">
-            {sansAucun ? (
-              <>
-                Objectifs personnels pas encore disponibles pour ce mois. <Link href={lienObjectifs(debut)}>Saisir les objectifs</Link>
-              </>
-            ) : (
-              <>
-                {!mois && 'Objectif du mois ramené aux jours ouvrés de la semaine. '}
-                {!finie && 'Trait noir : où en être, jours ouvrés terminés seulement.'}
-              </>
-            )}
-          </p>
+          <h2 id="t-personnes">
+            <Selon ordinateur={titre} telephone="Par commercial" />
+          </h2>
+          {sansAucun ? (
+            <p className="note">
+              Objectifs personnels pas encore disponibles pour ce mois. <Link href={lienObjectifs(debut)}>Saisir les objectifs</Link>
+            </p>
+          ) : (
+            <p className="note hors-telephone">{explication}</p>
+          )}
         </div>
       </div>
       <div className="defilement tableau-large" role="region" aria-labelledby="t-personnes" tabIndex={0}>
-        <table className="tableau-periode">
+        <table className={`tableau-periode tableau-${periode}`}>
           <thead>
             <tr>
               <th scope="col">Commercial</th>
-              {avecObjectif && <th scope="col">Avancement</th>}
-              <th scope="col" className="nombre">CA</th>
-              {avecObjectif && (
-                <>
-                  <th scope="col" className="nombre">Objectif</th>
-                  <th scope="col" className="nombre">Atteint</th>
-                  <th scope="col" className="nombre">Reste</th>
-                </>
-              )}
-              {[...ventes, ...colonnes].map((c) => (
-                <th key={c.titre} scope="col" className="nombre">
-                  {c.titre}
+              <th scope="col">Avancement</th>
+              {['CA', 'Objectif', 'Atteint', 'Reste', ...(mois ? ['Projection', 'Ventes', 'Panier moyen'] : []), ...comparaisons.map((c) => c.titre)].map((t) => (
+                <th key={t} scope="col" className="nombre">
+                  {t}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {[...personnes, ...equipe.filter((l) => l.ligne === 'total')].map((l) => (
-              <tr key={l.commercialRecordId ?? 'total'} className={l.ligne === 'total' ? 'ligne-total' : undefined}>
-                <th scope="row">
-                  {l.ligne === 'total' ? 'Équipe' : (l.nom ?? 'Sans nom')}
-                  <Conge l={l} />
-                  {l.retour !== null && <small> Retour {formaterJour(l.retour)}</small>}
-                </th>
-                {avecObjectif && (
+            {rangees.map((l, i) => {
+              const absente = absenteToutDuLong(l, joursEcoules);
+              return (
+                <tr key={l.commercialRecordId ?? 'total'} className={l.ligne === 'total' ? 'ligne-total' : undefined}>
+                  <th scope="row">{l.ligne === 'total' ? 'Équipe' : (l.nom ?? 'Sans nom')}</th>
                   <td className="avancement">
-                    <Avancement l={l} finie={finie} />
+                    <Conge l={l} />
+                    {!absente && <Avancement l={l} finie={finie} />}
                   </td>
-                )}
-                <td className="nombre fort">{formaterEuros(l.ca)}</td>
-                {avecObjectif && (
-                  <>
-                    <td className="nombre">{euros(l.objectif)}</td>
-                    <td className="nombre">{l.atteintPct === null ? VIDE : `${formaterDecimale(l.atteintPct)} %`}</td>
-                    <td className="nombre">{euros(l.resteAFaire)}</td>
-                  </>
-                )}
-                {ventes.map((c) => (
-                  <td key={c.titre} className="nombre">
-                    {c.valeur(l)}
-                  </td>
-                ))}
-                {colonnes.map((c) => (
-                  <td key={c.titre} className="nombre">
-                    <Comparee comparaison={c.comparaison} l={l} joursEcoules={joursEcoules} />
-                  </td>
-                ))}
-              </tr>
-            ))}
+                  <td className="nombre fort">{formaterEuros(l.ca)}</td>
+                  <td className="nombre">{euros(l.objectif)}</td>
+                  <td className="nombre">{absente ? null : l.atteintPct === null ? VIDE : formaterPct(l.atteintPct)}</td>
+                  <td className="nombre">{absente ? null : euros(l.resteAFaire)}</td>
+                  {mois && (
+                    <>
+                      <td className="nombre">{absente ? null : euros(l.projection)}</td>
+                      <td className="nombre">{absente && l.nbVentes === 0 ? null : l.nbVentes}</td>
+                      <td className="nombre">{absente && l.nbVentes === 0 ? null : euros(l.panierMoyen)}</td>
+                    </>
+                  )}
+                  {comparaisons.map((c) =>
+                    c.comparaison?.disponible ? (
+                      <td key={c.titre} className="nombre">
+                        <Comparee comparaison={c.comparaison} l={l} joursEcoules={joursEcoules} />
+                      </td>
+                    ) : (
+                      // Une seule case pour toute la colonne : la raison est la même pour tout le monde.
+                      i === 0 && (
+                        <td key={c.titre} className="nombre indisponible" rowSpan={rangees.length}>
+                          <Ecart comparaison={c.comparaison} aPartirDu={c.aPartirDu} />
+                        </td>
+                      )
+                    ),
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
       <div className="cartes-telephone">
-        {personnes.map((l) => (
-          <article key={l.commercialRecordId} className="carte carte-personne">
-            <h3>
-              <span>{l.nom ?? 'Sans nom'}</span>{' '}
-              <span>{formaterEuros(l.ca)}</span>
-            </h3>
-            <Conge l={l} />
-            {l.retour !== null && <p className="raison">Retour {formaterJour(l.retour)}</p>}
-            {avecObjectif && (
+        {personnes.map((l) =>
+          l.congeJusquau !== null && Number(l.ca) === 0 ? (
+            <article key={l.commercialRecordId} className="carte carte-personne">
+              <h3>
+                <span>{l.nom ?? 'Sans nom'}</span>{' '}
+                <Etiquette ton="neutre" icone="pause">
+                  En congé
+                </Etiquette>
+              </h3>
+              <p className="raison">{l.retour === null ? `Jusqu’au ${formaterJour(l.congeJusquau)}` : `Retour ${formaterJour(l.retour)}`}</p>
+            </article>
+          ) : (
+            <article key={l.commercialRecordId} className="carte carte-personne">
+              <h3>
+                <span>{l.nom ?? 'Sans nom'}</span>{' '}
+                <span>{formaterEuros(l.ca)}</span>
+              </h3>
+              <Conge l={l} />
               <div className="avancement">
                 <Avancement l={l} finie={finie} />
                 {l.atteintPct !== null && l.objectif !== null && (
                   <span>
-                    {formaterDecimale(l.atteintPct)} % de {formaterEuros(l.objectif)}
+                    {formaterPct(l.atteintPct)} de {formaterEurosRonds(l.objectif)}
                   </span>
                 )}
               </div>
-            )}
-            <dl className="chiffres trois">
-              {l.resteAFaire !== null && (
-                <div>
-                  <dt>Reste</dt>
-                  <dd>{formaterEuros(l.resteAFaire)}</dd>
-                </div>
-              )}
-              {ventes.map((c) => (
-                <div key={c.titre}>
-                  <dt>{c.titre}</dt>
-                  <dd>{c.valeur(l)}</dd>
-                </div>
-              ))}
-              {colonnes.map((c) => (
-                <div key={c.titre}>
-                  <dt>{c.titre}</dt>
-                  <dd>
-                    <Comparee comparaison={c.comparaison} l={l} joursEcoules={joursEcoules} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </article>
-        ))}
+              <dl className="chiffres trois">
+                {mois ? (
+                  <>
+                    <div>
+                      <dt>Projection</dt>
+                      <dd>{euros(l.projection)}</dd>
+                    </div>
+                    <div>
+                      <dt>Ventes</dt>
+                      <dd>{l.panierMoyen === null ? l.nbVentes : `${l.nbVentes} à ${formaterEurosRonds(l.panierMoyen)}`}</dd>
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    <dt>Reste</dt>
+                    <dd>{euros(l.resteAFaire)}</dd>
+                  </div>
+                )}
+                {(mois ? comparaisons.slice(0, 1) : comparaisons).map((c) => (
+                  <div key={c.titre}>
+                    <dt>{c.court}</dt>
+                    <dd>{c.comparaison?.disponible ? <Comparee comparaison={c.comparaison} l={l} joursEcoules={joursEcoules} /> : <Ecart comparaison={c.comparaison} aPartirDu={c.aPartirDu} />}</dd>
+                  </div>
+                ))}
+              </dl>
+            </article>
+          ),
+        )}
       </div>
       <div className="notes">
         {notes}
         <Calcul>
+          {calcul}
           <p>Statut : CA de la personne face à la part de son objectif attendue à la fin du dernier jour ouvré terminé. La journée en cours n’est comptée dans le repère qu’une fois finie. L’équipe, elle, garde un repère qui compte aujourd’hui, comme sur KPI du jour.</p>
           <p>Aucun statut sans objectif, avant un premier jour ouvré terminé, ou pour une personne absente tous les jours terminés. Une absence ne change pas l’objectif.</p>
-          <p>La limite entre « Un peu en retard » et « Décroche » se change dans la page Réglages.</p>
+          <p>La limite entre « Un peu en retard » et « Décroche » se change dans la page Réglages. Objectif, reste, projection et panier moyen sont arrondis à l’euro.</p>
         </Calcul>
       </div>
     </section>

@@ -1,4 +1,4 @@
-import { formaterEuros, formaterEurosRonds } from '@/lib/format/affichage';
+import { formaterEuros, formaterEurosRonds, formaterNombre } from '@/lib/format/affichage';
 
 /*
  * Courbes en SVG rendues côté serveur, sans librairie ni JavaScript dans le navigateur. Les
@@ -16,14 +16,19 @@ export type PointCourbe = {
   /** Textes de l'axe : null, rien d'écrit sous ce point. */
   axe: string | null;
   axeTelephone: string | null;
+  /** Texte de l'axe en gras : aujourd'hui. */
+  fort?: boolean;
   /** Ce qu'on écrit dans le tableau quand la valeur manque. */
   siVide: string;
 };
 export type SerieCourbe = { nom: string; valeurs: (string | null)[] };
 
 type Cadre = { largeur: number; hauteur: number; gauche: number; droite: number; haut: number; bas: number };
-const ORDINATEUR: Cadre = { largeur: 1040, hauteur: 280, gauche: 64, droite: 14, haut: 14, bas: 30 };
-const TELEPHONE: Cadre = { largeur: 330, hauteur: 230, gauche: 54, droite: 8, haut: 12, bas: 28 };
+/* Dimensions de la maquette : Mois (jours) et Historique (semaines). */
+const CADRES = {
+  jours: { ordinateur: { largeur: 1092, hauteur: 280, gauche: 44, droite: 24, haut: 25, bas: 30 }, telephone: { largeur: 326, hauteur: 240, gauche: 44, droite: 12, haut: 20, bas: 28 } },
+  semaines: { ordinateur: { largeur: 1092, hauteur: 320, gauche: 52, droite: 12, haut: 26, bas: 30 }, telephone: { largeur: 326, hauteur: 240, gauche: 52, droite: 12, haut: 16, bas: 28 } },
+} satisfies Record<string, { ordinateur: Cadre; telephone: Cadre }>;
 
 function chemins(points: ({ x: number; y: number } | null)[]): string[] {
   const resultat: string[] = [];
@@ -62,10 +67,9 @@ function etendue(series: readonly SerieCourbe[]): [number, number] {
   return [Math.min(0, ...nombres), Math.max(0, ...nombres)];
 }
 
-type Donnees = { points: PointCourbe[]; serie: SerieCourbe; reference: SerieCourbe | null; repere: SerieCourbe | null; marques: ReadonlySet<string>; avecPoints: boolean };
+type Donnees = { points: PointCourbe[]; serie: SerieCourbe; reference: SerieCourbe | null; repere: SerieCourbe | null; marques: ReadonlySet<string>; avecPoints: boolean; repereEcrit: string | null };
 
-function Trace({ cadre: c, nom, classe, points, serie, reference, repere, marques, avecPoints }: Donnees & { cadre: Cadre; nom: string; classe: string }) {
-  const telephone = c === TELEPHONE;
+function Trace({ cadre: c, telephone = false, nom, classe, points, serie, reference, repere, marques, avecPoints, repereEcrit }: Donnees & { cadre: Cadre; telephone?: boolean; nom: string; classe: string }) {
   const grille = graduations(...etendue([serie, ...(reference ? [reference] : []), ...(repere ? [repere] : [])]));
   const [min, max] = [grille[0]!, grille.at(-1)!];
   const largeur = c.largeur - c.gauche - c.droite;
@@ -73,6 +77,7 @@ function Trace({ cadre: c, nom, classe, points, serie, reference, repere, marque
   const y = (v: number) => c.haut + (1 - (v - min) / (max - min || 1)) * (c.hauteur - c.haut - c.bas);
   const place = (s: SerieCourbe) => s.valeurs.map((v, i) => (v === null ? null : { x: x(i), y: y(Number(v)) }));
   const principale = place(serie);
+  const finRepere = repere === null ? null : (place(repere).filter((p) => p !== null).at(-1) ?? null);
   const dernier = principale.reduce((trouve, p, i) => (p === null ? trouve : i), -1);
   // Montant sous un jour qui décroche, seulement si le précédent écrit est assez loin pour rester lisible.
   const montants = points.reduce<number[]>((ecrits, p, i) => (marques.has(p.cle) && principale[i] !== null && (ecrits.length === 0 || x(i) - x(ecrits.at(-1)!) >= 60) ? [...ecrits, i] : ecrits), []);
@@ -82,19 +87,24 @@ function Trace({ cadre: c, nom, classe, points, serie, reference, repere, marque
         <g key={g}>
           <line className={g === 0 ? 'base' : 'grille'} x1={c.gauche} x2={c.largeur - c.droite} y1={y(g)} y2={y(g)} />
           <text className="axe" x={c.gauche - 8} y={y(g) + 4} textAnchor="end">
-            {formaterEurosRonds(g.toFixed(2))}
+            {formaterNombre(g)}
           </text>
         </g>
       ))}
       {points.map((p, i) => {
         const texte = telephone ? p.axeTelephone : p.axe;
         return texte === null ? null : (
-          <text key={p.cle} className="axe" x={x(i)} y={c.hauteur - 8} textAnchor="middle">
+          <text key={p.cle} className={p.fort ? 'axe fort' : 'axe'} x={x(i)} y={c.hauteur - 8} textAnchor="middle">
             {texte}
           </text>
         );
       })}
       {repere && chemins(marches(place(repere))).map((d) => <path key={d} d={d} className="trait trait-repere" />)}
+      {repereEcrit !== null && finRepere !== null && !telephone && (
+        <text className="axe" x={c.largeur - c.droite} y={finRepere.y - 8} textAnchor="end">
+          {repereEcrit}
+        </text>
+      )}
       {reference && chemins(place(reference)).map((d) => <path key={d} d={d} className="trait trait-reference" />)}
       {chemins(principale).map((d) => (
         <path key={d} d={d} className="trait" />
@@ -159,39 +169,43 @@ function Valeurs({ nom, points, series }: { nom: string; points: PointCourbe[]; 
 const presente = (s: SerieCourbe | null) => (s !== null && s.valeurs.some((v) => v !== null) ? s : null);
 
 /** Courbe principale d'un écran : la période, l'an dernier en tirets s'il est disponible, et l'objectif en pointillés. */
-export function Courbe({ nom, points, serie, marques = new Set(), avecPoints = false, legendeMarque = null, ...reste }: { nom: string; points: PointCourbe[]; serie: SerieCourbe; reference?: SerieCourbe | null; repere?: SerieCourbe | null; marques?: ReadonlySet<string>; avecPoints?: boolean; legendeMarque?: string | null }) {
+export function Courbe({ titre, nom, points, serie, echelle, marques = new Set(), avecPoints = false, legendeMarque = null, repereEcrit = null, ...reste }: { titre: { id: string; texte: string }; nom: string; points: PointCourbe[]; serie: SerieCourbe; echelle: keyof typeof CADRES; reference?: SerieCourbe | null; repere?: SerieCourbe | null; marques?: ReadonlySet<string>; avecPoints?: boolean; legendeMarque?: string | null; repereEcrit?: string | null }) {
   const [reference, repere] = [presente(reste.reference ?? null), presente(reste.repere ?? null)];
-  const donnees = { nom, points, serie, reference, repere, marques, avecPoints };
+  const donnees = { nom, points, serie, reference, repere, marques, avecPoints, repereEcrit };
   return (
     <div className="courbe">
-      <ul className="legende">
-        <li>
-          <Trait classe="" />
-          {serie.nom}
-        </li>
-        {reference && (
+      <div className="carte-tete">
+        <h2 id={titre.id}>{titre.texte}</h2>
+        <ul className="legende">
           <li>
-            <Trait classe="trait-reference" />
-            {reference.nom}
+            <Trait classe="" />
+            {serie.nom}
           </li>
-        )}
-        {repere && (
-          <li>
-            <Trait classe="trait-repere" />
-            {repere.nom}
-          </li>
-        )}
-        {legendeMarque !== null && marques.size > 0 && (
-          <li>
-            <svg width="14" height="14" aria-hidden="true">
-              <circle cx="7" cy="7" r="5" className="point-marque" />
-            </svg>
-            {legendeMarque}
-          </li>
-        )}
-      </ul>
-      <Trace {...donnees} cadre={ORDINATEUR} classe="hors-telephone" />
-      <Trace {...donnees} cadre={TELEPHONE} classe="hors-ordinateur" />
+          {reference && (
+            <li>
+              <Trait classe="trait-reference" />
+              {reference.nom}
+            </li>
+          )}
+          {legendeMarque !== null && marques.size > 0 && (
+            <li>
+              <svg width="14" height="14" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" className="point-marque" />
+              </svg>
+              {legendeMarque}
+            </li>
+          )}
+          {repere && (
+            // Déjà écrit dans le dessin sur ordinateur : la légende ne le répète que sur téléphone.
+            <li className={repereEcrit === null ? undefined : 'hors-ordinateur'}>
+              <Trait classe="trait-repere" />
+              {repere.nom}
+            </li>
+          )}
+        </ul>
+      </div>
+      <Trace {...donnees} cadre={CADRES[echelle].ordinateur} classe="hors-telephone" />
+      <Trace {...donnees} cadre={CADRES[echelle].telephone} telephone classe="hors-ordinateur" />
       <Valeurs nom={nom} points={points} series={[serie, ...(reference ? [reference] : []), ...(repere ? [repere] : [])]} />
     </div>
   );
@@ -199,8 +213,8 @@ export function Courbe({ nom, points, serie, marques = new Set(), avecPoints = f
 
 function Trait({ classe }: { classe: string }) {
   return (
-    <svg width="24" height="10" aria-hidden="true">
-      <line x1="0" x2="24" y1="5" y2="5" className={`trait ${classe}`} />
+    <svg width="18" height="10" aria-hidden="true">
+      <line x1="0" x2="18" y1="5" y2="5" className={`trait ${classe}`} />
     </svg>
   );
 }
@@ -213,7 +227,7 @@ export function echelleCommune(series: readonly SerieCourbe[]): [number, number]
 /** Petite courbe d'une personne : aucun texte dans le dessin, même échelle que ses voisines. */
 export function PetiteCourbe({ nom, points, serie, reference: ref, echelle: [min, max] }: { nom: string; points: PointCourbe[]; serie: SerieCourbe; reference: SerieCourbe; echelle: [number, number] }) {
   const reference = presente(ref);
-  const [L, H] = [240, 76];
+  const [L, H] = [250, 92];
   const place = (s: SerieCourbe) => s.valeurs.map((v, i) => (v === null ? null : { x: 4 + (i * (L - 12)) / Math.max(1, points.length - 1), y: 6 + (1 - (Number(v) - min) / (max - min || 1)) * (H - 12) }));
   const principale = place(serie);
   const fin = principale.filter((p) => p !== null).at(-1);
@@ -226,7 +240,7 @@ export function PetiteCourbe({ nom, points, serie, reference: ref, echelle: [min
         {chemins(principale).map((d) => (
           <path key={d} d={d} className="trait" />
         ))}
-        {fin && <circle cx={fin.x} cy={fin.y} r={4} className="point" />}
+        {fin && <circle cx={fin.x} cy={fin.y} r={3.5} className="point" />}
         {principale.map((p, i) =>
           p === null ? null : (
             <rect key={points[i]!.cle} x={p.x - 2.2} y={0} width={4.4} height={H} className="cible">
