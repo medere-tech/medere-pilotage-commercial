@@ -150,7 +150,7 @@ describe('droits', () => {
     'public.ouvrir_collecte(text, text, timestamptz)',
     'public.terminer_collecte(bigint, text, integer, text, text, timestamptz)',
     'public.activite_jour(date)',
-    'public.appels_sortants(timestamptz, timestamptz)',
+    'public.appels_sortants(timestamptz, timestamptz, text[])',
   ])('%s : exécutable par service_role seulement', async (fonction) => {
     const { rows } = await base.query<{ role: string; autorise: boolean }>(
       `select r as role, has_function_privilege(r, $1, 'execute') as autorise from unnest(array['anon', 'authenticated', 'service_role']) r`,
