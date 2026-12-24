@@ -256,19 +256,25 @@ describe('C : activité du jour en baisse (C18 amendée)', () => {
     expect((await alertes('activite_en_baisse', A)).map((l) => [l.declenchee, l.valeurs.seuil_pct])).toEqual([[true, 20]]);
   });
 
-  it('les appels passés viennent de la fonction de l’écran quotidien (activite_jour), jour et historique', async () => {
+  // Correctif du 24/12/2026 : lus en une fois dans appels_sortants, la source commune, et non plus
+  // jour par jour par activite_jour. La règle reste : les mêmes chiffres que l'écran quotidien.
+  it('les appels passés sont ceux de l’écran quotidien (activite_jour), jour et historique, lus dans la même source', async () => {
     const { rows } = await base.query<{ def: string }>(`select pg_get_functiondef('public.alertes_activite(date)'::regprocedure) as def`);
-    expect(rows[0]!.def).toMatch(/public\.activite_jour\(/);
-    expect(rows[0]!.def).not.toMatch(/appels_sortants|aircall_calls|flunter_calls/);
+    expect(rows[0]!.def).toMatch(/public\.appels_sortants\(/);
+    expect(rows[0]!.def).not.toMatch(/aircall_calls|flunter_calls/);
 
     await historique(A, CINQ_JOURS, 10);
     await appels(A, '2026-12-14T09:00:00Z', 6);
-    const { rows: r } = await base.query<{ nb_appels: number }>(`select nb_appels from alertes_activite('2026-12-14') where commercial_record_id = $1`, [A]);
-    const { rows: e } = await base.query<{ nb_appels: number }>(
-      `select nb_appels from activite_jour('2026-12-14') where commercial_record_id = $1`,
-      [A],
+    // Un doublon (même numéro, même minute) : compté une fois des deux côtés.
+    for (const s of ['05', '40']) await appelAircall(base, { utilisateur: UTILISATEUR[A]!, debut: `2026-11-18T14:00:${s}Z`, conversation: 40, numero: 'h-act-doublon' });
+    const { rows: r } = await base.query<{ nb_appels: number; total: number }>(`select nb_appels, total_appels_retenus as total from alertes_activite('2026-12-14') where commercial_record_id = $1`, [A]);
+    const { rows: e } = await base.query<{ nb_appels: number; total: number }>(
+      `select (select nb_appels from activite_jour('2026-12-14') where commercial_record_id = $1) as nb_appels,
+              (select sum(a.nb_appels)::int from unnest($2::date[]) d(jour) cross join lateral activite_jour(d.jour) a where a.commercial_record_id = $1) as total`,
+      [A, CINQ_JOURS],
     );
-    expect(r[0]!.nb_appels).toBe(e[0]!.nb_appels);
+    expect(e[0]).toEqual({ nb_appels: 6, total: 51 });
+    expect(r[0]).toEqual(e[0]);
   });
 });
 
