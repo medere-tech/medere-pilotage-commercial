@@ -1,6 +1,6 @@
 # ADR-003 — Collecte horaire déclenchée par pg_cron
 
-- Statut : accepté (03/12/2026) — à confirmer au lot 0 (durée maximale d'une fonction Vercel) ; amendé le 08/12/2026 (planification en migration versionnée, secrets lus dans Vault) ; amendé le 10/12/2026 au lot 3 (tâche Flunter, verrou, état « non configurée ») ; amendé le 18/12/2026 au lot 7 bis (journal des déclenchements, relevé des réponses, rattrapage à la demi-heure)
+- Statut : accepté (03/12/2026) — à confirmer au lot 0 (durée maximale d'une fonction Vercel) ; amendé le 08/12/2026 (planification en migration versionnée, secrets lus dans Vault) ; amendé le 10/12/2026 au lot 3 (tâche Flunter, verrou, état « non configurée ») ; amendé le 18/12/2026 au lot 7 bis (journal des déclenchements, relevé des réponses, rattrapage à la demi-heure) ; amendé le 28/12/2026 au lot 9.5 (contrôle du brief à 10 h 30)
 
 ## Contexte
 
@@ -88,6 +88,12 @@ Les projets Médéré sont sur Vercel Hobby, où les cron jobs sont limités à 
     (complète tant qu'aucune complète n'a réussi depuis 3 h de Paris), si bien qu'un rattrapage à
     3 h 30 d'une collecte de 3 h manquée est complet, et celui de l'heure précédente incrémental.
   - Lecture du journal : `docs/mise-en-service.md`, §9.
+- **Contrôle du brief (amendement du 28/12/2026, lot 9.5)** : la tâche `controle-brief`, à la minute 30
+  de chaque heure, ne déclenche `POST /api/controle-brief` qu'à 10 h de Paris : ni l'heure d'été ni
+  le fuseau de `pg_cron` ne la décalent. Déclenchement journalisé dans `declenchements`, résultat dans
+  `controles_brief` (une ligne par jour), table séparée de `alertes` pour que rien ne parte vers la
+  directrice commerciale. Limite acceptée : le message passe par le même site et le même bot Slack
+  que le brief ; si l'un des deux est en panne, il ne part pas, et seul le journal le montre.
 - **Fenêtre de relecture des appels (lot 3)** : 1 heure avant le début de la dernière réussite,
   au-dessus de l'appel le plus long mesuré (`docs/donnees.md`, « Fenêtre de relecture »).
 

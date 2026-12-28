@@ -25,6 +25,7 @@ construction (ADR-002 amendée le 08/12/2026).
 | `AIRCALL_API_ID`, `AIRCALL_API_TOKEN` | `.env.local`, Vercel | clé de l'API Aircall (Q12, pas encore fournie) ; tant qu'elles manquent, la collecte Aircall s'inscrit « non configurée » |
 | `SLACK_BOT_TOKEN` | Vercel seulement | jeton de bot de l'app Slack des alertes (« xoxb-… »), scopes `im:write` et `chat:write` seulement (lot 5, §7) ; tant qu'il manque, l'envoi est « non configuré » |
 | `SLACK_DESTINATAIRE_ID` | Vercel seulement | ID de membre Slack de la destinataire des alertes (la directrice commerciale), §7.2 ; même règle |
+| `SLACK_SUPERVISION_ID` | Vercel seulement | ID de membre Slack de Déthié, seul destinataire du contrôle du brief (lot 9.5, §7.5) ; jamais celui de la directrice commerciale : la même valeur que `SLACK_DESTINATAIRE_ID` est refusée ; tant qu'il manque, le contrôle est « non configuré » |
 | `HUBSPOT_PRIVATE_APP_TOKEN` | `.env.local` seulement | app privée HubSpot en lecture : recette Flunter et reprise unique de l'historique Aircall (§6.4), lancées depuis le poste |
 
 Une source dont la clé manque n'est **jamais** comptée comme collectée : chaque heure, elle inscrit
@@ -508,6 +509,24 @@ ceux marqués « à confirmer » n'ont pas été vus à l'écran.
 attente, taux et délai de signature de novembre 2026, clients 2025 pas encore réinscrits par
 commercial, recalculés à part depuis Airtable et comparés au centime.
 
+### 7.5 Contrôle du brief à 10 h 30 (lot 9.5)
+
+Règle C56 du cadrage. Pour recevoir le message : dans Slack, ouvrir **son propre** profil, menu **⋮** ›
+**Copy member ID** ; le coller dans Vercel, variable `SLACK_SUPERVISION_ID` (Production, type
+« Sensitive »), puis redéployer. Le jeton `SLACK_BOT_TOKEN` est déjà en place, sans nouveau scope.
+Page **Alertes**, « Détail des évaluations » : « État : configuré », puis les derniers contrôles.
+
+Vérifier que le contrôle a tourné, dans l'éditeur SQL de Supabase :
+
+```sql
+select jour, to_char(controle_le at time zone 'Europe/Paris', 'HH24:MI') as heure_paris, motif_non_controle,
+       brief_parti, cause, detail, statut_envoi, erreur_envoi
+  from public.controles_brief order by jour desc limit 10;
+```
+
+Une ligne par jour, week-ends et fériés compris (`motif_non_controle` renseigné). Jour sans ligne : la
+route n'a pas été atteinte ; la réponse est dans `declenchements`, cible `controle_brief` (§9.1).
+
 ## 8. Accès restreint et réglages (lot 7)
 
 Décisions de Déthié du 16/12/2026 (ADR-004 amendée). Connexion par lien ou code envoyé par email
@@ -638,6 +657,7 @@ laisse une ligne dans la table `declenchements`, gardée sans limite de durée (
 |---|---|---|
 | `collecte-airtable`, `collecte-aircall`, `collecte-flunter`, `alertes` | inchangé | déclenchement journalisé, type « horaire » |
 | `releve-declenchements` | toutes les 10 minutes | copie la réponse (code HTTP, délai dépassé, erreur, 500 caractères de réponse) ; « sans_reponse » 10 minutes après le délai de 300 s |
+| `controle-brief` (lot 9.5) | minute 30, n'agit qu'à 10 h 30 de Paris | contrôle du brief (§7.5), type « horaire » |
 | `rattrapage-collectes` | minute 30 | relance une fois une source sans aucune ligne `collect_runs` depuis le début de l'heure (type « rattrapage ») |
 
 La table ne contient ni adresse ni en-tête : jamais de secret. Elle n'est lisible que dans l'éditeur

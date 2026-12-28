@@ -337,6 +337,7 @@ en deux PR : **a** (base et règles, sans effet visible), puis **b** (écrans).
 | Conformité | Cinq écrans repris au plus près de la maquette (ordinateur, téléphone, états) ; règles C49 à C51. |
 | 9.3.2 | **a** : Vue détaillée plus rapide, mêmes chiffres, aucun écran modifié. **b** : fiches des commerciaux (C52 à C55) ; devis à relancer et clients à réinscrire quittent la Vue détaillée, pages numérotées. **c** : fiche plus rapide, mêmes chiffres, aucun écran modifié. |
 | 9.4 | Alertes, Réglages, Connexion et états ; partie « Activité » du brief Slack alignée sur la maquette. |
+| 9.5 | Contrôle du brief à 10 h 30 : Déthié est prévenu sur Slack quand le brief du jour n'est pas parti (C56). Décision de Déthié du 28/12/2026, option A. |
 
 **Reporté** : activation alerte par alerte ; comparaison d'activité à la même heure. **Attend la directrice commerciale** :
 CA par heure, Direct DPC, type de client 2027 (« pas encore disponible »).
@@ -357,6 +358,9 @@ et les clients de son commercial ; chaque règle cassée une fois ; aucune fonct
 
 **9.3.2c terminée quand** : la fiche sur 90 jours passe sous 2 secondes en production ; mêmes lignes avant et après, prouvé par les tests ;
 recette limitée aux fiches à 0 écart ; suite, types, lint et build au vert.
+
+**9.5 terminée quand** : brief parti, brief raté, jour férié, week-end et secret absent testés, chaque règle cassée une fois ; aucune
+fonction lue par le brief modifiée ; en production, une ligne par jour dans `controles_brief` et la réponse relevée dans `declenchements`.
 
 **9.3.1b terminée quand** : la page s'affiche sans attendre « Où ça décroche » ; les lectures lourdes passent
 deux par deux (la base coupe une lecture à 8 secondes) ; chaque chiffre affiché est égal aux sources sur novembre

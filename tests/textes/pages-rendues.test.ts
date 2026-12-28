@@ -2,9 +2,11 @@ import type { PGlite } from '@electric-sql/pglite';
 import type { ReactElement } from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { executerControleBrief } from '@/lib/alertes/controle-brief';
 import { executerAlertes } from '@/lib/alertes/executer-alertes';
 
 import { creerBaseMigree } from '../aide/base-test';
+import { creerDepotControleBriefPglite } from '../aide/depot-controle-brief-pglite';
 import { creerDepotAlertesPglite } from '../aide/depot-alertes-pglite';
 import { appelAircall, appelFlunter, insererCommerciauxAppels, insererUtilisateursAircall, utilisateurFlunter } from '../aide/donnees-appels';
 import { devis, insererDevis, reglerRegleReinscription } from '../aide/donnees-devis-clients';
@@ -66,6 +68,10 @@ beforeAll(async () => {
   await heure('2026-12-17T08:10:00Z');
   await heure('2026-12-22T08:10:00Z'); // mardi : brief et ses alertes
   await heure('2026-12-22T09:10:00Z');
+  // Lot 9.5 : trois contrôles du brief (raté sans destinataire, week-end, parti).
+  for (const jour of ['2026-12-18', '2026-12-19', '2026-12-22']) {
+    await executerControleBrief({ depot: creerDepotControleBriefPglite(base, `${jour}T09:30:00Z`), slack: { absentes: ['SLACK_SUPERVISION_ID'] } });
+  }
 });
 afterAll(async () => {
   await base.close();
@@ -135,6 +141,22 @@ describe('partie A : page Alertes', () => {
     expect(html.match(/<details/g)).toHaveLength(1);
     expect(html).toContain('<details><summary>Détail des évaluations</summary>');
     expect(texteVisible(html.slice(0, html.indexOf('<details>')))).not.toMatch(/sans alerte|non déclenchée/i);
+  });
+});
+
+describe('lot 9.5 : contrôle du brief, dans le détail replié', () => {
+  it('chaque contrôle est lisible, et l’état « non configuré » s’affiche tant que le destinataire manque', async () => {
+    vi.stubEnv('SLACK_BOT_TOKEN', 'xoxb-factice');
+    vi.stubEnv('SLACK_SUPERVISION_ID', '');
+    const html = await alertes();
+    const replie = texteVisible(html.slice(html.indexOf('<details>'), html.indexOf('</details>')));
+    expect(replie).toContain('État : non configuré');
+    expect(replie).toContain('Contrôle du vendredi 18/12 : brief non parti, la tâche du matin n’a pas tourné ; message non configuré');
+    expect(replie).toContain('Contrôle du samedi 19/12 : pas de contrôle, week-end');
+    expect(replie).toContain('Contrôle du mardi 22/12 : brief parti');
+    vi.stubEnv('SLACK_SUPERVISION_ID', 'UFACTICE02');
+    expect(texteVisible(await alertes())).toContain('État : configuré');
+    vi.unstubAllEnvs();
   });
 });
 
