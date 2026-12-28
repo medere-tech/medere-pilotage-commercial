@@ -27,6 +27,8 @@ export const FONCTIONS_ECRANS = [
   'reglages_alertes',
   // Lot 9.5 (src/lib/alertes/lecteur-pilotage.ts)
   'controles_brief_recents',
+  // Lot 9.4b (src/lib/alertes/lecteur-pilotage.ts)
+  'jours_ouvres',
   // Lot 6 (src/lib/kpi/lecteur-kpi.ts)
   'taux_desinscription',
   'ca_par_dimension',

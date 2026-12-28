@@ -122,25 +122,18 @@ describe('aucun texte interdit dans ce que la directrice commerciale reçoit', (
 });
 
 describe('partie A : page Alertes', () => {
-  it('un bloc par message reçu, une seule fois chacun, avec la date et l’heure d’envoi', async () => {
-    const html = await alertes();
-    const visible = html.slice(0, html.indexOf('<details>'));
+  it('le brief du jour ouvert, avec son heure d’envoi ; les autres dans la liste', async () => {
+    const texte = texteVisible(await alertes()).replaceAll('\u00a0', ' ');
     expect(messages).toHaveLength(3);
-    expect(visible.match(/<pre class="message">/g)).toHaveLength(3);
-    const texte = texteVisible(html);
-    // Chaque ligne d'alerte d'un brief : dans son bloc, et nulle part ailleurs sur la page.
-    const lignes = messages.flatMap((m) => m.split('\n').filter((l) => l.startsWith('• ')).map((l) => l.slice(2)));
-    expect(lignes.length).toBeGreaterThan(0);
-    for (const l of new Set(lignes)) expect(texte.split(l).length - 1).toBe(lignes.filter((x) => x === l).length);
-    expect(texte).toContain('Brief du mardi 22/12 : envoyé sur Slack à 9\u00a0h\u00a010');
-    expect(texte).toContain('Alerte du mercredi 16/12 : envoyée sur Slack à 20\u00a0h\u00a005');
+    expect(texte).toContain('Brief du mardi 22/12');
+    expect(texte).toContain('Envoyé sur Slack à 9 h 10');
+    expect(texte).toContain('Mercredi 16/12 à 20 h 05'); // alerte partie seule, le soir
   });
 
   it('« Détail des évaluations » : fermé à l’ouverture ; aucune évaluation sans alerte au-dessus', async () => {
     const html = await alertes();
-    expect(html.match(/<details/g)).toHaveLength(1);
     expect(html).toContain('<details><summary>Détail des évaluations</summary>');
-    expect(texteVisible(html.slice(0, html.indexOf('<details>')))).not.toMatch(/sans alerte|non déclenchée/i);
+    expect(texteVisible(html.slice(0, html.indexOf('<details><summary>Détail')))).not.toMatch(/sans alerte|non déclenchée|pas d’alerte/);
   });
 });
 
@@ -149,7 +142,7 @@ describe('lot 9.5 : contrôle du brief, dans le détail replié', () => {
     vi.stubEnv('SLACK_BOT_TOKEN', 'xoxb-factice');
     vi.stubEnv('SLACK_SUPERVISION_ID', '');
     const html = await alertes();
-    const replie = texteVisible(html.slice(html.indexOf('<details>'), html.indexOf('</details>')));
+    const replie = texteVisible(html.slice(html.indexOf('<details><summary>Détail des évaluations'), html.lastIndexOf('</details>')));
     expect(replie).toContain('État : non configuré');
     expect(replie).toContain('Contrôle du vendredi 18/12 : brief non parti, la tâche du matin n’a pas tourné ; message non configuré');
     expect(replie).toContain('Contrôle du samedi 19/12 : pas de contrôle, week-end');

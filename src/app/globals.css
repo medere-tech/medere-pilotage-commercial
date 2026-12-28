@@ -627,6 +627,56 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
 .barre-saisie .actions { margin: 0; flex-wrap: nowrap; }
 .barre-saisie.enregistree { justify-content: flex-start; color: var(--succes); font-weight: 600; min-height: 68px; }
 
+/* Alertes (maquette Alertes) */
+.alertes-du-jour { padding: 1.25rem 1.5rem 0.5rem; }
+.alertes-du-jour > .carte-tete { margin-bottom: 0.5rem; }
+.alertes-du-jour h2, .liste-briefs h2, .brief h2, .alertes-passees h2 { font-size: 1.125rem; line-height: 1.625rem; font-weight: 700; }
+.alertes-du-jour .carte-tete a { font-weight: 600; }
+.alertes-du-jour > .vide { padding-bottom: 0.75rem; }
+.alertes-du-jour .heure-envoi { flex: 0 1 auto; min-width: 72px; }
+.alertes-du-jour li > a { min-width: 7.25rem; }
+.briefs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; }
+.briefs > .liste-briefs { flex: 1 1 320px; padding: 1.375rem 0.875rem 0.875rem; }
+.briefs > .brief { flex: 2 1 480px; }
+.liste-briefs h2, .liste-briefs > .vide { padding: 0 0.625rem 0.5rem; }
+.liste-briefs ul { list-style: none; margin: 0; padding: 0; }
+.liste-briefs li > * { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--cible); padding: 10px 14px; border-radius: 10px; color: var(--texte); text-decoration: none; }
+.liste-briefs li > a:hover { background: var(--survol); color: var(--texte); }
+.liste-briefs li > a[aria-current] { background: var(--fond); }
+.liste-briefs .note { display: block; }
+.liste-briefs li > a > span:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.liste-briefs summary { padding: 0 0.625rem; }
+.brief { display: grid; gap: 1rem; }
+.brief p { margin: 0; }
+.brief-phrase { font-size: 1.25rem; line-height: 1.75rem; }
+.brief-phrase em { font-family: var(--police-accent), Georgia, serif; font-style: italic; color: var(--marque); }
+.brief-partie { display: grid; gap: 0.5rem; padding-top: 0.875rem; border-top: 1px solid var(--trait-doux); }
+.brief-partie h3 { margin: 0; font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
+.brief-partie ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.brief-partie dd .attente { display: block; }
+.brief-alertes li { display: flex; gap: 10px; }
+.brief-alertes .icone { margin-top: 3px; }
+.brief-alertes .note { display: block; }
+.ton-erreur { color: var(--erreur); }
+.ton-alerte { color: var(--alerte); }
+.brief-non-recu { display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--erreur-fond); }
+.brief-non-recu .icone, .brief-non-recu b { color: var(--erreur); }
+.brief-non-recu b, .brief-non-recu span { display: block; }
+.alertes-passees { padding: 1.25rem 0 0; overflow: hidden; }
+.alertes-passees > h2, .alertes-passees > .note, .alertes-passees > .vide { margin: 0; padding: 0 1.5rem 0.375rem; }
+.alertes-passees > .vide { padding-bottom: 1.25rem; }
+.alertes-passees > .defilement { margin: 0; }
+.alertes-passees table { min-width: 700px; table-layout: fixed; }
+.alertes-passees thead th:first-child { width: 22%; }
+.alertes-passees thead th:nth-child(2) { width: 38%; }
+.alertes-passees thead th:last-child { width: 12%; }
+.alertes-passees tbody th { font-weight: 600; }
+.alertes-passees th:first-child, .alertes-passees td:first-child { padding-left: 1.5rem; }
+.alertes-passees td a { display: inline-flex; align-items: center; min-height: var(--cible); min-width: var(--cible); margin: -0.75rem 0; font-weight: 600; }
+.alertes-passees ul { list-style: none; margin: 0; padding: 0; }
+.alertes-passees li { padding: 12px 0; border-top: 1px solid var(--trait-doux); }
+.alertes-passees li .note { display: block; }
+
 /* Téléphone et petite tablette */
 @media (max-width: 56rem) {
   .hors-telephone { display: none !important; }
@@ -811,4 +861,14 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
   .pagination { padding: 0.75rem 0 0.5rem; justify-content: center; }
   .pagination > div { width: 100%; justify-content: space-between; }
   .pagination ol { order: -1; flex: 1 0 100%; justify-content: center; }
+  .alertes-du-jour { padding: 1.125rem 1rem 0.25rem; }
+  .alertes-du-jour .carte-tete { min-height: 0; }
+  /* Le brief du jour d'abord, puis les précédents (maquette T_Alertes). */
+  .briefs { flex-direction: column; align-items: stretch; gap: 1.125rem; }
+  .briefs > .brief { order: -1; flex: none; }
+  .briefs > .liste-briefs { flex: none; padding: 1.125rem 0.25rem 0.5rem; }
+  .liste-briefs h2, .liste-briefs > .vide, .liste-briefs summary { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .liste-briefs li > * { padding: 10px 12px; }
+  .alertes-passees { padding: 1.125rem 1rem 0.5rem; }
+  .alertes-passees > h2, .alertes-passees > .note, .alertes-passees > .vide { padding-left: 0; padding-right: 0; }
 }

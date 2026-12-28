@@ -478,7 +478,7 @@ ceux marqués « à confirmer » n'ont pas été vus à l'écran.
 6. ID de membre de la directrice commerciale : dans Slack, ouvrir le profil de la directrice commerciale, menu **⋮** › **Copy member ID**.
    Le coller dans Vercel, variable `SLACK_DESTINATAIRE_ID` (Production). Il ne s'écrit dans aucun
    fichier du dépôt (CLAUDE.md, interdit 7).
-7. Redéployer la production. La page **Alertes** doit afficher « Envoi Slack configuré ».
+7. Redéployer la production. La page **Alertes** ne doit plus afficher « L'envoi sur Slack n'est pas branché ».
 8. Premier envoi : il part à la première exécution qui a quelque chose à envoyer (le brief du jour
    ouvré suivant, à l'heure du réglage). La directrice commerciale reçoit un message direct de l'app « Pilotage
    commercial ». Pour vérifier sans attendre, depuis PowerShell (secret lu sans affichage, comme au

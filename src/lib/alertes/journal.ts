@@ -1,14 +1,13 @@
-import { anneeCourante, formaterHeure, formaterInstant, formaterJour } from '../format/affichage.ts';
+import { anneeCourante, formaterJour } from '../format/affichage.ts';
 import { motifLisible } from '../format/motifs.ts';
-import { heureParis, jourParis } from '../temps/paris.ts';
+import { jourParis } from '../temps/paris.ts';
 
 import type { LigneJournal } from './lecteur-pilotage.ts';
-import { formaterMessage } from './message.ts';
 
 /*
- * Page Alertes (lot 8 ter) : le journal regroupé comme la directrice commerciale l'a reçu. Un message = un brief
- * (ses alertes sont dans son contenu) ou une alerte partie seule. Tout le reste (rien à
- * signaler, jamais envoyé) va dans le détail. Aucun calcul : regroupement et textes seuls.
+ * Page Alertes (lot 9.4b) : le journal rangé comme la maquette. Alertes du jour, briefs, alertes
+ * passées ; chaque alerte une seule fois. Aucun calcul d'indicateur : les valeurs sont celles que le
+ * moteur a inscrites, jamais relues à la source. Ce qui n'a pas déclenché d'alerte va dans le détail.
  */
 const REGLES: Record<string, string> = {
   equipe_mercredi: 'Équipe sous le seuil (mercredi)',
@@ -20,70 +19,94 @@ const REGLES: Record<string, string> = {
   objectif_mi_mois: 'Objectif du mois à mi-mois',
 };
 
-/** Envois réels ou attendus : ces lignes sont des messages, pas du détail. */
-const STATUTS_MESSAGE: Record<string, string> = {
-  a_envoyer: 'en attente d’envoi',
-  envoi_en_cours: 'envoi en cours',
-  echec: 'échec de l’envoi sur Slack (trois essais au plus, un par heure)',
-  expiree: 'pas d’envoi sur Slack : délai dépassé',
+export type StatutEnvoi = 'a_envoyer' | 'envoi_en_cours' | 'envoye' | 'echec' | 'expiree' | 'non_configure';
+/** `le` : envoi réussi, inscrit en base ; `prepareLe` : passage du moteur qui a préparé le message. */
+export type Envoi = { statut: StatutEnvoi; le: string | null; prepareLe: string };
+
+export type AlerteMontree = {
+  cle: string;
+  /** Règle du moteur, ou « devis_franchis » : les devis d'un même brief ne font qu'une alerte (C19). */
+  regle: string;
+  commercialRecordId: string | null;
+  nom: string | null;
+  /** Commerciaux des devis regroupés. */
+  noms: string[];
+  /** Jour de Paris de l'évaluation. */
+  jour: string;
+  valeurs: Record<string, unknown>;
+  envoi: Envoi;
 };
-
-export type MessageRecu = { id: number; titre: string; statut: string; contenu: string; devis: string[] };
+export type BriefMontre = { jour: string; envoi: Envoi; valeurs: Record<string, unknown>; nbAlertes: number; alertes: AlerteMontree[] };
 export type DetailEvaluation = { id: number; titre: string; statut: string; texte: string };
-export type JournalRegroupe = { messages: MessageRecu[]; details: DetailEvaluation[]; stockDevis: number };
+export type JournalRegroupe = { aujourdhui: AlerteMontree[]; briefs: BriefMontre[]; passees: AlerteMontree[]; details: DetailEvaluation[]; stockDevis: number };
 
-function contenu(l: LigneJournal): string {
-  try {
-    return formaterMessage({ id: l.id, regle: l.regle as never, cle: l.cle, commercial_record_id: l.commercialRecordId, valeurs: l.valeurs });
-  } catch (erreur) {
-    console.error(`journal des alertes, ligne ${l.id} : ${(erreur as Error).message}`);
-    return 'Contenu illisible : à signaler à l’équipe technique.';
-  }
-}
+const nomDe = (l: LigneJournal) => (typeof l.valeurs.nom === 'string' ? l.valeurs.nom : null);
+const jourEvalue = (l: LigneJournal) => jourParis(new Date(l.evalueeLe));
+const envoiDe = (l: LigneJournal): Envoi => ({ statut: l.statutEffectif as StatutEnvoi, le: l.statutEffectif === 'envoye' ? l.envoyeLe : null, prepareLe: l.evalueeLe });
+const instant = (a: AlerteMontree) => new Date(a.envoi.le ?? a.envoi.prepareLe).getTime();
 
-export function regrouperJournal(lignes: LigneJournal[], annee: string = anneeCourante()): JournalRegroupe {
-  const jourEvalue = (l: LigneJournal) => jourParis(new Date(l.evalueeLe));
-  const titre = (l: LigneJournal) => (l.regle === 'brief_matin' ? `Brief du ${formaterJour(jourEvalue(l), annee)}` : `Alerte du ${formaterJour(jourEvalue(l), annee)}`);
-  const estMessage = (l: LigneJournal) => l.declenchee && l.briefId === null && (l.statutEnvoi === 'envoye' || l.statutEnvoi in STATUTS_MESSAGE);
-  const briefsMontres = new Set(lignes.filter((l) => l.regle === 'brief_matin' && estMessage(l)).map((l) => l.id));
-
-  const statutMessage = (l: LigneJournal): string => {
-    if (l.statutEnvoi !== 'envoye') return STATUTS_MESSAGE[l.statutEnvoi]!;
-    const envoye = l.regle === 'brief_matin' ? 'envoyé sur Slack' : 'envoyée sur Slack';
-    if (l.envoyeLe === null) return envoye;
-    const envoi = new Date(l.envoyeLe);
-    return jourParis(envoi) === jourEvalue(l) ? `${envoye} à ${formaterHeure(heureParis(envoi))}` : `${envoye} le ${formaterInstant(envoi, annee)}`;
-  };
-  const statutDetail = (l: LigneJournal): string => {
-    if (!l.declenchee) return 'pas d’alerte';
-    if (l.briefId !== null) return `dans le brief du ${formaterJour(jourEvalue(l), annee)}`;
-    if (l.statutEnvoi === 'non_configure') return 'pas d’envoi : Slack n’était pas encore branché';
-    return 'pas d’envoi sur Slack';
-  };
-  const texteDetail = (l: LigneJournal): string => {
-    if (l.declenchee) return contenu(l);
-    const qui = typeof l.valeurs.nom === 'string' ? `${l.valeurs.nom} : ` : '';
-    return typeof l.valeurs.motif === 'string' ? `${qui}${motifLisible(l.valeurs.motif, annee)}.` : `${qui}seuil non franchi.`;
-  };
-
-  const messages: MessageRecu[] = [];
+export function regrouperJournal(lignes: LigneJournal[], jour: string, annee: string = anneeCourante()): JournalRegroupe {
+  const lignesBriefs = lignes.filter((l) => l.regle === 'brief_matin');
+  const parBrief = new Map<number, AlerteMontree[]>(lignesBriefs.map((l) => [l.id, []]));
+  const alertes: AlerteMontree[] = [];
   const details: DetailEvaluation[] = [];
   let stockDevis = 0;
-  for (const l of lignes) {
-    if (estMessage(l)) {
-      // Le brief ne donne que le compte des devis passés au-delà du seuil : leur détail va dans son bloc.
-      const devis = l.regle === 'brief_matin' ? lignes.filter((d) => d.briefId === l.id && d.regle === 'devis_non_signe').map(contenu) : [];
-      messages.push({ id: l.id, titre: titre(l), statut: statutMessage(l), contenu: contenu(l), devis });
-    } else if (l.statutEnvoi === 'etat_initial') {
-      stockDevis += 1;
-    } else if (l.briefId === null || !briefsMontres.has(l.briefId)) {
+
+  const ajouter = (a: AlerteMontree, briefId: number | null) => {
+    alertes.push(a);
+    if (briefId !== null) parBrief.get(briefId)?.push(a);
+  };
+
+  for (const l of [...lignes].sort((a, b) => a.id - b.id)) {
+    if (l.regle === 'brief_matin') continue;
+    if (l.statutEnvoi === 'etat_initial') stockDevis += 1;
+    else if (l.declenchee && !(l.regle === 'devis_non_signe' && l.briefId !== null && parBrief.has(l.briefId))) {
+      ajouter({ cle: String(l.id), regle: l.regle, commercialRecordId: l.commercialRecordId, nom: nomDe(l), noms: [], jour: jourEvalue(l), valeurs: l.valeurs, envoi: envoiDe(l) }, l.briefId);
+    } else if (!l.declenchee) {
+      const qui = nomDe(l) === null ? '' : `${nomDe(l)} : `;
       details.push({
         id: l.id,
-        titre: l.regle === 'brief_matin' ? titre(l) : `${REGLES[l.regle] ?? 'Autre alerte'}, ${formaterJour(jourEvalue(l), annee)}`,
-        statut: statutDetail(l),
-        texte: texteDetail(l),
+        titre: `${REGLES[l.regle] ?? 'Autre alerte'}, ${formaterJour(jourEvalue(l), annee)}`,
+        statut: 'pas d’alerte',
+        texte: typeof l.valeurs.motif === 'string' ? `${qui}${motifLisible(l.valeurs.motif, annee)}.` : `${qui}seuil non franchi.`,
       });
     }
   }
-  return { messages, details, stockDevis };
+
+  // Devis d'un brief : une seule alerte, avec le nombre et le montant inscrits dans le brief.
+  for (const b of lignesBriefs) {
+    const devis = lignes.filter((l) => l.briefId === b.id && l.regle === 'devis_non_signe');
+    if (devis.length === 0) continue;
+    const noms = [...new Set(devis.map(nomDe).filter((n) => n !== null))].sort((x, y) => x.localeCompare(y, 'fr'));
+    ajouter(
+      { cle: `devis-${b.id}`, regle: 'devis_franchis', commercialRecordId: null, nom: null, noms, jour: jourEvalue(b), valeurs: (b.valeurs.devis_franchis ?? {}) as Record<string, unknown>, envoi: envoiDe(b) },
+      b.id,
+    );
+  }
+
+  const briefs = lignesBriefs
+    .map((l): BriefMontre => ({ jour: l.cle, envoi: envoiDe(l), valeurs: l.valeurs, nbAlertes: parBrief.get(l.id)!.length, alertes: parBrief.get(l.id)! }))
+    .sort((a, b) => b.jour.localeCompare(a.jour));
+  return {
+    aujourdhui: alertes.filter((a) => a.jour === jour).sort((a, b) => instant(a) - instant(b)),
+    briefs,
+    passees: alertes.filter((a) => a.jour < jour).sort((a, b) => instant(b) - instant(a)),
+    details: details.reverse(),
+    stockDevis,
+  };
+}
+
+export type JourDeBrief = { jour: string; brief: BriefMontre | null };
+
+/**
+ * Derniers jours ouvrés avec leur brief, du plus récent au plus ancien : un jour ouvré sans brief se
+ * voit. Rien avant le premier brief ; aujourd'hui sans brief seulement une fois la fenêtre passée.
+ * `ouvres` à null : calendrier non lu, donc aucun manque annoncé.
+ */
+export function listerJours(briefs: BriefMontre[], ouvres: string[] | null, aujourdhui: string, fenetrePassee: boolean): JourDeBrief[] {
+  const parJour = new Map(briefs.map((b) => [b.jour, b]));
+  const premier = [...parJour.keys()].sort()[0];
+  if (premier === undefined) return [];
+  const attendus = (ouvres ?? []).filter((j) => j >= premier && (j < aujourdhui || (j === aujourdhui && fenetrePassee)));
+  return [...new Set([...parJour.keys(), ...attendus])].sort((a, b) => b.localeCompare(a)).map((jour) => ({ jour, brief: parJour.get(jour) ?? null }));
 }

@@ -336,7 +336,7 @@ en deux PR : **a** (base et règles, sans effet visible), puis **b** (écrans).
 | 9.3.1 | Vue détaillée. **a** : règles C43 à C48, dates libres pour la signature (C16), spécialité du client collectée (ADR-006). **b** : écran ; les deux nouveaux réglages, et l'explication que « écart net » sert aussi à « Où ça décroche ». |
 | Conformité | Cinq écrans repris au plus près de la maquette (ordinateur, téléphone, états) ; règles C49 à C51. |
 | 9.3.2 | **a** : Vue détaillée plus rapide, mêmes chiffres, aucun écran modifié. **b** : fiches des commerciaux (C52 à C55) ; devis à relancer et clients à réinscrire quittent la Vue détaillée, pages numérotées. **c** : fiche plus rapide, mêmes chiffres, aucun écran modifié. |
-| 9.4 | **a** : Réglages comme la maquette, un seul enregistrement pour tout l'écran (C57). **b** : Alertes et briefs. **c** : Connexion, Plus et états. Partie « Activité » du brief Slack alignée sur la maquette : hors de ces trois parties, le brief n'y change pas. |
+| 9.4 | **a** : Réglages comme la maquette, un seul enregistrement pour tout l'écran (C57). **b** : Alertes et briefs. **c** : Connexion, Plus et états. **d**, après le 9.4c : seule la partie « Activité » du brief Slack est alignée sur la maquette (appels passés, temps au téléphone, décrochés avec leur part, devis en attente avec ceux de plus de 7 jours, absents avec leur date de retour). Chaque partie attend le feu vert de Déthié. |
 | 9.5 | Contrôle du brief à 10 h 30 : Déthié est prévenu sur Slack quand le brief du jour n'est pas parti (C56). Décision de Déthié du 28/12/2026, option A. |
 
 **Reporté** : activation alerte par alerte ; comparaison d'activité à la même heure. **Attend la directrice commerciale** :
@@ -362,6 +362,14 @@ recette limitée aux fiches à 0 écart ; suite, types, lint et build au vert.
 **9.4a terminée quand** : rien n'est écrit avant « Enregistrer » ; chaque borne contrôlée par le serveur ; une ligne d'historique par
 valeur changée ; fonctions, contraintes et déclencheurs de la base identiques avant et après la migration, prouvé par un test ; aucun
 réglage de production modifié ; écran comparé à la maquette en 1440 et 390 px.
+
+**9.4b terminée quand** : alertes du jour, briefs et alertes passées viennent du journal, sans recalcul ; chaque alerte une seule fois ; un brief
+non reçu sur Slack est dit et reste lisible ; chaque règle cassée une fois ; `npm run recette:alertes` donne 0 écart ; écran comparé à la
+maquette en 1440 et 390 px, affiché en moins de 2 secondes ; ni le moteur, ni le message Slack, ni la base ne changent.
+
+**9.4d terminée quand** : `npm run recette:brief -- --migration <la nouvelle migration>` donne 0 écart hors de la partie « Activité » ; chaque
+chiffre de cette partie est égal à la source brute sur au moins 5 jours ouvrés ; le calcul du brief reste sous 1 seconde en production ; ni
+nom de client, ni tiret long, ni code technique dans le message.
 
 **9.5 terminée quand** : brief parti, brief raté, jour férié, week-end et secret absent testés, chaque règle cassée une fois ; aucune
 fonction lue par le brief modifiée ; en production, une ligne par jour dans `controles_brief` et la réponse relevée dans `declenchements`.
