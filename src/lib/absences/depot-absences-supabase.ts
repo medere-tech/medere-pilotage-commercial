@@ -7,10 +7,7 @@ import { creerClientSupabaseServeur } from '@/lib/supabase/serveur';
 import { creerDepotAbsences, type DepotAbsences } from './depot-absences';
 
 /**
- * Dépôt des absences : clé secrète, côté serveur ; même transport que les réglages. Les
- * fonctions d'écriture rendent une valeur seule (identifiant) ou rien : la réponse est
- * ramenée à une liste d'une ligne, comme le fait le transport des tests.
- */
+ * Dépôt des absences : clé secrète, côté serveur ; même transport que les réglages. */
 export function creerDepotAbsencesSupabase(): DepotAbsences {
   const recette = transportRecette(process.env);
   if (recette) return creerDepotAbsences(recette);

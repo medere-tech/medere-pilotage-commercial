@@ -203,9 +203,7 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
 .formulaire { display: grid; gap: 0.75rem; max-width: 46rem; margin: 0 0 2rem; }
 .formulaire h2 { margin: 1rem 0 0.25rem; }
 .formulaire > button { justify-self: start; }
-.formulaire-reglages .champ { display: grid; gap: 0.4rem; padding: 0.5rem 0; border-bottom: 1px solid var(--trait); justify-items: start; }
 .saisie { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-.formulaire-reglages input[type='number'] { width: 10rem; }
 .message-erreur { color: var(--erreur); font-weight: 600; margin: 0.2rem 0; }
 .message-ok { color: var(--succes); font-weight: 600; margin: 0.2rem 0; }
 .message-ok p { margin: 0; }
@@ -568,11 +566,66 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
 .pagination a.page-voisine:hover { background: var(--trait-doux); }
 .pagination span.page-voisine { color: var(--texte-discret); }
 
-/* Réglages : objectifs du mois */
-.objectifs { list-style: none; margin: 0; padding: 0; }
-.objectifs li { display: grid; grid-template-columns: minmax(8rem, 1fr) auto 9rem; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem 0; border-bottom: 1px solid var(--trait); }
-.objectifs input { width: 8.5rem; text-align: right; font-variant-numeric: tabular-nums; }
-.total-objectifs { margin: 0; font-weight: 600; }
+/* Réglages */
+.bouton.bouton-pilule { border-radius: 999px; padding: 0 20px; border-color: #bfb6b0; }
+.bouton-lien { min-height: var(--cible); border: 0; background: none; padding: 0 6px; color: var(--marque); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.bouton-lien:hover { color: var(--marque-fonce); text-decoration: underline; }
+.carte-reglage { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; scroll-margin-top: 1rem; }
+.carte-reglage > div:first-child { flex: 1 1 220px; }
+.carte-reglage > div:first-child p { margin: 4px 0 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--texte-discret); }
+.carte-reglage h2 { margin: 0; }
+.carte-reglage > div:last-child { flex: 3 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.carte-reglage p { margin: 0; }
+.champ-reglage { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.champ-reglage label, .carte-reglage .libelle, .ajout label { font-size: 0.8125rem; line-height: 1.125rem; color: var(--texte-second); }
+.champ-reglage .saisie { flex-wrap: nowrap; }
+.champ-reglage .unite { font-size: 0.875rem; color: var(--texte-discret); }
+.champ-reglage .champ-large { width: 130px; }
+.champ-reglage .champ-court { width: 90px; }
+.erreur-champ { font-size: 0.8125rem; line-height: 1.125rem; color: var(--erreur); }
+.champs { display: flex; flex-wrap: wrap; gap: 14px 32px; }
+.champs-larges { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); align-items: end; }
+.champs-larges .champ-reglage { align-self: start; height: 100%; }
+.tete-objectifs, .pied-objectifs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tete-objectifs { padding-top: 14px; border-top: 1px solid var(--trait-doux); }
+.tete-objectifs > span { display: inline-flex; align-items: center; gap: 8px; }
+.grille-objectifs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 14px 20px; }
+.grille-objectifs input { width: 110px; }
+.ligne-alerte { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; margin: 0; padding: 8px 0; border: 0; border-top: 1px solid var(--trait-doux); min-width: 0; }
+.ligne-alerte legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ligne-alerte > div:not(.champs) { flex: 1 1 260px; font-weight: 600; }
+.ligne-alerte .note { display: block; }
+.ligne-alerte .champs { gap: 8px 20px; }
+.ligne-alerte .champ-court { width: 64px; text-align: center; }
+.ajout { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 16px; border-radius: 12px; background: var(--fond); }
+.ajout > div { display: flex; flex-direction: column; gap: 4px; }
+.ajout input, .ajout select { width: 170px; }
+.ajout .extensible { flex: 1 1 200px; }
+.ajout .extensible input { width: 100%; }
+.ajout > .erreur-champ { flex: 1 0 100%; }
+.lignes-reglage { list-style: none; margin: 0; padding: 0; }
+.lignes-reglage li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 120px 150px; align-items: center; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--trait-doux); }
+.lignes-reglage .nom { font-weight: 600; }
+.lignes-reglage .etiquette { justify-self: end; }
+.lignes-reglage .dates > .erreur-champ { display: block; }
+.lignes-reglage .actions { grid-column: 4; margin: 0; flex-wrap: nowrap; justify-content: flex-end; gap: 0; }
+.lignes-reglage .supprimee .nom, .lignes-reglage .supprimee .dates { text-decoration: line-through; color: var(--texte-discret); }
+.carte-modifications { padding: 1.25rem 0 0; overflow: hidden; }
+.carte-modifications > h2, .carte-modifications > .note { margin: 0; padding: 0 1.5rem 0.375rem; }
+.carte-modifications > .note { padding-bottom: 1.25rem; }
+.carte-modifications > .defilement { margin: 0; }
+.carte-modifications table { min-width: 680px; }
+.carte-modifications th:first-child { padding-left: 1.5rem; }
+.carte-modifications td:last-child, .carte-modifications th:last-child { padding-right: 1.5rem; }
+.carte-modifications td { overflow-wrap: anywhere; }
+.carte-modifications ul { list-style: none; margin: 0; padding: 0; }
+.carte-modifications li p { margin: 0; overflow-wrap: anywhere; }
+.carte-modifications li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--trait-doux); }
+.barre-saisie { position: sticky; bottom: 16px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px 12px 24px; border-radius: 16px; background: var(--surface); border: 1px solid #bfb6b0; box-shadow: 0 8px 24px rgba(48, 45, 45, 0.12); }
+.barre-saisie > div { flex: 1 1 320px; min-width: 0; }
+.barre-saisie p { margin: 0; overflow-wrap: anywhere; }
+.barre-saisie .actions { margin: 0; flex-wrap: nowrap; }
+.barre-saisie.enregistree { justify-content: flex-start; color: var(--succes); font-weight: 600; min-height: 68px; }
 
 /* Téléphone et petite tablette */
 @media (max-width: 56rem) {
@@ -714,8 +767,27 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
   .tableau-liste .etiquette .icone, .tableau-liste .lien-fiche .icone { display: none; }
   .tableau-liste th:first-child { padding-left: 0.75rem; }
   .tableau-liste th:last-child, .tableau-liste td:last-child { padding-right: 0.75rem; }
-  .objectifs li { grid-template-columns: minmax(0, 1fr) auto; }
-  .objectifs label { grid-column: 1 / -1; font-weight: 600; }
+  .carte-reglage { flex-direction: column; flex-wrap: nowrap; gap: 14px; }
+  .carte-reglage > div:first-child, .carte-reglage > div:last-child { flex: 0 0 auto; }
+  .tete-objectifs { padding-top: 0; border-top: 0; }
+  .tete-objectifs > b { font-size: 0.8125rem; font-weight: 400; color: var(--texte-second); }
+  .tete-objectifs > span, .tete-objectifs select { width: 100%; }
+  .tete-objectifs .libelle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .grille-objectifs { grid-template-columns: minmax(0, 1fr); }
+  .grille-objectifs .champ-reglage { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+  .grille-objectifs label { font-size: inherit; color: var(--texte); }
+  .grille-objectifs input { width: 100px; text-align: right; }
+  .grille-objectifs .erreur-champ { flex: 1 0 100%; text-align: right; }
+  .pied-objectifs { padding-top: 12px; border-top: 1px solid var(--trait-doux); }
+  .lignes-reglage li { grid-template-columns: minmax(0, 1fr) auto; }
+  .lignes-reglage .dates { grid-column: 1 / -1; }
+  .lignes-reglage .etiquette { grid-area: 1 / 2; }
+  .lignes-reglage .actions { grid-column: 1 / -1; justify-content: flex-start; margin-left: -6px; }
+  .ajout > div, .ajout input, .ajout select, .ajout > .bouton { width: 100%; }
+  .carte-modifications { padding: 1.125rem 1rem 0.5rem; }
+  .carte-modifications > h2, .carte-modifications > .note { padding-left: 0; padding-right: 0; }
+  .barre-saisie { bottom: calc(5.25rem + env(safe-area-inset-bottom)); padding: 12px 16px; }
+  .barre-saisie .actions, .barre-saisie .actions .bouton { flex: 1 1 auto; }
   .discret { padding: 0.25rem 1rem; }
   .navigation-periode form { width: 100%; }
   .carte-du-mois .grand.moyen strong { font-size: 1.875rem; line-height: 2.375rem; letter-spacing: -0.5px; margin-right: 0.5rem; }

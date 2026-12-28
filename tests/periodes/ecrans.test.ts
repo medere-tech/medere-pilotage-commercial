@@ -357,44 +357,91 @@ describe('états communs aux trois pages', () => {
   });
 });
 
-describe('Réglages : objectifs du mois', () => {
-  it('mois en cours par défaut, un champ par personne de l’équipe, vide si rien n’est saisi, avec le total', async () => {
+describe('Réglages (lot 9.4a), comme la maquette', () => {
+  const champ = (html: string, nom: string) => new RegExp(`<input[^>]*name="${nom}"[^>]*>`).exec(html)?.[0];
+  const reglages = (modifications: object) => rpcPglite(base, 'enregistrer_reglages_ecran', { p_auteur: 'auteur-factice', p_modifications: modifications });
+
+  it('cartes dans l’ordre de la maquette, titre, accès, retour vers Plus sur téléphone', async () => {
+    const html = await rendre('reglages');
+    expect([...html.matchAll(/<h2[^>]*>(.*?)<\/h2>/g)].map((m) => m[1])).toEqual(['Objectifs', 'Alertes', 'Appels et clients', 'Absences', 'Journées spéciales', 'Repères et comparaisons', 'Historique des modifications']);
+    expect(html).toMatch(/<h1>Réglages<\/h1><p>modifiables par les personnes autorisées<\/p>/);
+    expect(html).toMatch(/<a[^>]*class="retour hors-ordinateur"[^>]*href="\/plus"/);
+  });
+
+  it('objectifs : mois en cours, un champ par personne de l’équipe, total quand tout est saisi', async () => {
     await objectif(A, 8000);
-    const html = await rendre('reglages');
-    expect(html).toMatch(/<h2 id="objectifs">Objectifs du mois, par commercial<\/h2>/);
-    expect(html).toMatch(/<input(?=[^>]*type="month")(?=[^>]*name="mois")(?=[^>]*value="2026-12")/);
-    expect(html).toMatch(new RegExp(`<input(?=[^>]*name="montant:${A}")(?=[^>]*value="8000")`));
-    expect(html).toMatch(new RegExp(`<input(?=[^>]*name="montant:${B}")(?=[^>]*value="")`));
-    expect(html).not.toContain('montant:recCOMMERCIALF01');
-    expect(mot(html)).toContain('Total de l’équipe : pas encore disponible, 1 sur 3 saisis.');
-    expect(html).toContain('Supprimer l’objectif de Commercial A pour décembre 2026');
-    // Le bouton « Supprimer » n'appartient pas au formulaire de saisie : Entrée enregistre, ne supprime jamais.
-    expect(html).toMatch(new RegExp(`<button[^>]*form="supprimer-objectif-${A}"`));
-    expect(mot(html)).toContain('Réglage, absence, journée spéciale ou objectif');
-    for (const cle of ['seuil_mi_mois_pct', 'seuil_statut_retard_pct', 'seuil_ecart_net_pct', 'seuil_jour_decroche_pct']) expect(html, cle).toContain(`name="reglage:${cle}"`);
+    let html = await rendre('reglages');
+    expect(html).toContain('id="objectifs"');
+    expect(html).toMatch(/<option value="2026-12-01" selected="">Décembre 2026<\/option><option value="2027-01-01">Janvier 2027<\/option>/);
+    expect(champ(html, `objectif:${A}`)).toMatch(/value="8\s000"/);
+    expect(champ(html, `objectif:${B}`)).toContain('value=""');
+    expect(html).not.toContain('objectif:recCOMMERCIALF01');
+    expect(mot(html)).toContain('Total : pas encore disponible, 1 sur 3 saisis');
+    expect(mot(html)).toContain('Reprendre ces objectifs en janvier 2027');
+    await objectif(B, 700.5);
+    await objectif(C, 300);
+    html = await rendre('reglages');
+    expect(mot(html)).toMatch(/Total : 9\s000,50 €/);
   });
 
-  it('minimums de « Où ça décroche », et le seuil d’écart expliqué comme commun aux deux usages', async () => {
-    const html = await rendre('reglages');
-    for (const cle of ['min_contacts_ecart_net', 'min_devis_ecart_net']) expect(html).toMatch(new RegExp(`<input(?=[^>]*name="reglage:${cle}")(?=[^>]*min="1")(?=[^>]*step="1")`));
-    expect(html).toMatch(/<input(?=[^>]*name="reglage:seuil_ecart_net_pct")(?=[^>]*aria-describedby="reglage-seuil_ecart_net_pct-aide")/);
-    const aide = /id="reglage-seuil_ecart_net_pct-aide"[^>]*>([^<]+)</.exec(html)![1]!;
-    expect(aide).toContain('« À surveiller »');
-    expect(aide).toContain('« Où ça décroche »');
+  it('mois par l’adresse, même passé ; adresse illisible : mois en cours', async () => {
+    await objectif(A, 8000, '2026-10-01');
+    const octobre = await rendre('reglages', { mois: '2026-10' });
+    expect(octobre).toContain('<option value="2026-10-01" selected="">Octobre 2026</option>');
+    expect(champ(octobre, `objectif:${A}`)).toMatch(/value="8\s000"/);
+    expect(mot(octobre)).toContain('Reprendre ces objectifs en novembre');
+    expect(await rendre('reglages', { mois: 'x' })).toContain('<option value="2026-12-01" selected="">');
   });
 
-  it('autre mois par l’adresse ; adresse illisible : mois en cours', async () => {
+  it('alertes : une ligne par alerte de la maquette, sans champ que le moteur ne lit pas', async () => {
+    const html = await rendre('reglages');
+    const carte = section(html, 't-alertes');
+    expect([...carte.matchAll(/<legend>(.*?)<\/legend>/g)].map((m) => m[1])).toEqual([
+      'Équipe en retard le mercredi', 'Commercial en retard à mi-mois', 'Premier appel tardif', 'Activité du jour en baisse', 'Semaine en baisse face à l’an dernier', 'Devis non signé', 'Plusieurs jours sans vente',
+    ]);
+    expect([...carte.matchAll(/name="reglage:([^"]+)"/g)].map((m) => m[1])).toEqual([
+      'heure_brief_matin', 'heure_fin_brief_matin', 'delai_expiration_envoi_heures', 'seuil_alerte_mercredi_pct', 'heure_alerte_mercredi', 'seuil_mi_mois_pct', 'heure_limite_premier_appel',
+      'seuil_baisse_activite_pct', 'jours_min_moyenne_activite', 'seuil_baisse_n1_pct', 'seuil_devis_jours', 'jours_sans_vente',
+    ]);
+    expect(carte).not.toContain('type="checkbox"');
+    expect(champ(carte, 'reglage:heure_brief_matin')).toMatch(/type="time"[^>]*value="09:00"/);
+    expect(champ(carte, 'reglage:seuil_mi_mois_pct')).toContain('value="50"');
+  });
+
+  it('absences : état du jour, retour au travail, suppression nommée', async () => {
+    await absence(A, '2026-12-21', '2026-12-24');
+    await absence(B, '2027-01-04', '2027-01-08');
+    await absence(C, '2026-11-30', '2026-12-02');
+    const carte = section(await rendre('reglages'), 't-absences');
+    expect(mot(carte)).toMatch(/Commercial B .*du lundi 04\/01\/2027 au vendredi 08\/01\/2027 .*À venir.*Commercial A .*du lundi 21\/12 au jeudi 24\/12 .*retour le lundi 28\/12 .*En cours.*Commercial C .*Terminée/);
+    expect(carte).toContain('aria-label="Supprimer l’absence de Commercial A, du lundi 21/12 au jeudi 24/12"');
+  });
+
+  it('historique : quand, qui, réglage, avant, après, sur ordinateur et sur téléphone ; écriture technique nommée', async () => {
     await objectif(A, 8000);
-    const janvier = await rendre('reglages', { mois: '2027-01' });
-    expect(janvier).toMatch(new RegExp(`<input(?=[^>]*name="montant:${A}")(?=[^>]*value="")`));
-    expect(mot(janvier)).toContain('Enregistrer les objectifs de janvier 2027');
-    expect(mot(await rendre('reglages', { mois: 'x' }))).toContain('Enregistrer les objectifs de décembre 2026');
+    await reglages({ reglages: { objectif_equipe_hebdo: 12000 } });
+    const carte = section(await rendre('reglages'), 't-historique');
+    expect([...carte.matchAll(/<th scope="col">(.*?)<\/th>/g)].map((m) => m[1])).toEqual(['Quand', 'Qui', 'Réglage', 'Avant', 'Après']);
+    expect(mot(carte)).toMatch(/auteur-factice Objectif d’équipe par semaine 1\s000\s€ 12\s000\s€/);
+    expect(mot(carte)).toMatch(/auteur-factice Objectif de décembre, Commercial A aucun 8\s000\s€/);
+    expect(mot(carte)).toMatch(/Objectif d’équipe par semaine 1\s000\s€ devient 12\s000\s€/);
+    expect(mot(carte)).toContain('mise à jour technique');
   });
 
-  it('liste illisible : le reste des réglages s’affiche', async () => {
-    pannes = ['liste_objectifs'];
+  it('rien à enregistrer : la barre n’est pas affichée', async () => {
+    expect(await rendre('reglages')).not.toContain('non enregistrée');
+  });
+
+  it.each([
+    ['liste_objectifs', 'Objectifs personnels illisibles', 'reglage:objectif_equipe_hebdo'],
+    ['liste_absences', 'Absences illisibles', 'reglage:objectif_equipe_hebdo'],
+    ['liste_journees_speciales', 'Journées spéciales illisibles', 'reglage:objectif_equipe_hebdo'],
+    ['liste_reglages', 'Réglages illisibles', `objectif:${A}`],
+    ['journal_reglages', 'Historique illisible', 'reglage:objectif_equipe_hebdo'],
+  ])('%s en panne : dit dans sa carte, le reste s’affiche', async (panne, message, reste) => {
+    pannes = [panne];
     const html = await rendre('reglages');
-    expect(mot(html)).toContain('Objectifs illisibles');
-    expect(html).toContain('name="reglage:objectif_equipe_hebdo"');
+    expect(mot(html)).toContain(message);
+    expect(champ(html, reste)).toBeDefined();
   });
 });

@@ -2,24 +2,22 @@
 
 import { revalidatePath } from 'next/cache';
 
+import { creerDepotAbsencesSupabase } from '@/lib/absences/depot-absences-supabase';
 import { exigerAcces } from '@/lib/acces/garde';
+import { creerDepotJourneesSupabase } from '@/lib/journees/depot-journees-supabase';
+import { creerDepotObjectifsSupabase } from '@/lib/objectifs/depot-objectifs-supabase';
 import { creerDepotReglagesSupabase } from '@/lib/reglages/depot-reglages-supabase';
-import { enregistrerReglages, type EtatFormulaire } from '@/lib/reglages/enregistrer';
-
-const PREFIXE = 'reglage:';
+import { enregistrerModifications, type EtatEnregistrement, type Operation } from '@/lib/reglages/modifications';
 
 /**
- * Action du formulaire des réglages. Point d'entrée public (guide « Authentication » de
- * Next.js) : le contrôle d'accès est refait ici, avant toute lecture ou écriture.
+ * Bouton « Enregistrer » de l'écran Réglages, seule voie d'écriture. Point d'entrée public (guide
+ * « Authentication » de Next.js) : le contrôle d'accès est refait ici, avant toute lecture ou écriture.
  */
-export async function enregistrerReglagesAction(_precedent: EtatFormulaire, formulaire: FormData): Promise<EtatFormulaire> {
+export async function enregistrerAction(operations: Record<string, Operation>): Promise<EtatEnregistrement> {
   const auteur = await exigerAcces();
-  const saisies: Record<string, string> = {};
-  for (const [nom, valeur] of formulaire.entries()) {
-    if (nom.startsWith(PREFIXE) && typeof valeur === 'string') saisies[nom.slice(PREFIXE.length)] = valeur;
-  }
-  const etat = await enregistrerReglages({ auteur, saisies, depot: creerDepotReglagesSupabase() });
-  // Valeurs et journal relus par la page après un enregistrement.
+  const depots = { reglages: creerDepotReglagesSupabase(), objectifs: creerDepotObjectifsSupabase(), absences: creerDepotAbsencesSupabase(), journees: creerDepotJourneesSupabase() };
+  const etat = await enregistrerModifications({ auteur, operations, depots });
+  // Valeurs et historique relus par la page après un enregistrement.
   if (etat.statut === 'enregistre') revalidatePath('/reglages');
   return etat;
 }

@@ -244,15 +244,16 @@ describe('lot 9.1b : devis archivés et journées spéciales', () => {
     expect(texteVisible(html.slice(0, debut))).not.toMatch(/1\s234,50/);
   });
 
-  it('Réglages : les quatre nouveaux réglages, la saisie et la liste des journées spéciales', async () => {
+  it('Réglages : tous les réglages de la base sont modifiables, journées spéciales comprises', async () => {
     const html = await rendre(() => import('@/app/reglages/page'));
-    for (const cle of ['heure_debut_journee', 'heure_fin_journee', 'seuil_hausse_ca_pct', 'seuil_devis_archive_jours']) expect(html, cle).toMatch(new RegExp(`name="reglage:${cle}"`));
-    expect(html).toContain('<h2>Journées spéciales</h2>');
-    expect(html).toMatch(/<input(?=[^>]*id="journee-jour")(?=[^>]*type="date")(?=[^>]*required)/);
-    expect(html).toMatch(/<input(?=[^>]*id="journee-libelle")(?=[^>]*required)/);
-    expect(html).toContain('value="Rencontres factices"');
+    const { rows } = await base.query<{ cle: string }>('select cle from reglages');
+    expect(rows).toHaveLength(28);
+    for (const { cle } of rows) expect(html.match(new RegExp(`<input[^>]*name="reglage:${cle}"`, 'g')), cle).toHaveLength(1);
+    expect(html).toContain('>Journées spéciales</h2>');
+    expect(html).toMatch(/<input(?=[^>]*id="journee-jour")(?=[^>]*type="date")/);
+    expect(html).toMatch(/<input(?=[^>]*id="journee-libelle")/);
     expect(html).toContain('Supprimer la journée spéciale du jeudi 17/12');
-    expect(texteVisible(html)).toContain('Réglage, absence, journée spéciale ou objectif');
+    expect(texteVisible(html)).toContain('Rencontres factices');
   });
 });
 

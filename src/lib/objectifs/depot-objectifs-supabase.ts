@@ -7,10 +7,7 @@ import { creerClientSupabaseServeur } from '@/lib/supabase/serveur';
 import { creerDepotObjectifs, type DepotObjectifs } from './depot-objectifs';
 
 /**
- * Dépôt des objectifs mensuels : clé secrète, côté serveur ; même transport que les réglages. Les
- * fonctions d'écriture rendent une valeur seule ou rien : la réponse est
- * ramenée à une liste d'une ligne, comme le fait le transport des tests.
- */
+ * Dépôt des objectifs mensuels : clé secrète, côté serveur ; même transport que les réglages. */
 export function creerDepotObjectifsSupabase(): DepotObjectifs {
   const recette = transportRecette(process.env);
   if (recette) return creerDepotObjectifs(recette);

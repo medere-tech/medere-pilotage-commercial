@@ -14,6 +14,8 @@ export function creerDepotReglagesSupabase(): DepotReglages {
   return creerDepotReglages(async (fonction, args) => {
     const { data, error } = await client.rpc(fonction, args);
     if (error) throw new Error(`${fonction} : ${error.message}`);
+    // L'écriture ne rend rien ; une lecture rend toujours une liste.
+    if (fonction === 'enregistrer_reglages_ecran') return [];
     if (!Array.isArray(data)) throw new Error(`${fonction} : réponse qui n’est pas une liste de lignes`);
     return data;
   });

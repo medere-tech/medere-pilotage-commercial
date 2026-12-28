@@ -336,7 +336,7 @@ en deux PR : **a** (base et règles, sans effet visible), puis **b** (écrans).
 | 9.3.1 | Vue détaillée. **a** : règles C43 à C48, dates libres pour la signature (C16), spécialité du client collectée (ADR-006). **b** : écran ; les deux nouveaux réglages, et l'explication que « écart net » sert aussi à « Où ça décroche ». |
 | Conformité | Cinq écrans repris au plus près de la maquette (ordinateur, téléphone, états) ; règles C49 à C51. |
 | 9.3.2 | **a** : Vue détaillée plus rapide, mêmes chiffres, aucun écran modifié. **b** : fiches des commerciaux (C52 à C55) ; devis à relancer et clients à réinscrire quittent la Vue détaillée, pages numérotées. **c** : fiche plus rapide, mêmes chiffres, aucun écran modifié. |
-| 9.4 | Alertes, Réglages, Connexion et états ; partie « Activité » du brief Slack alignée sur la maquette. |
+| 9.4 | **a** : Réglages comme la maquette, un seul enregistrement pour tout l'écran (C57). **b** : Alertes et briefs. **c** : Connexion, Plus et états. Partie « Activité » du brief Slack alignée sur la maquette : hors de ces trois parties, le brief n'y change pas. |
 | 9.5 | Contrôle du brief à 10 h 30 : Déthié est prévenu sur Slack quand le brief du jour n'est pas parti (C56). Décision de Déthié du 28/12/2026, option A. |
 
 **Reporté** : activation alerte par alerte ; comparaison d'activité à la même heure. **Attend la directrice commerciale** :
@@ -358,6 +358,10 @@ et les clients de son commercial ; chaque règle cassée une fois ; aucune fonct
 
 **9.3.2c terminée quand** : la fiche sur 90 jours passe sous 2 secondes en production ; mêmes lignes avant et après, prouvé par les tests ;
 recette limitée aux fiches à 0 écart ; suite, types, lint et build au vert.
+
+**9.4a terminée quand** : rien n'est écrit avant « Enregistrer » ; chaque borne contrôlée par le serveur ; une ligne d'historique par
+valeur changée ; fonctions, contraintes et déclencheurs de la base identiques avant et après la migration, prouvé par un test ; aucun
+réglage de production modifié ; écran comparé à la maquette en 1440 et 390 px.
 
 **9.5 terminée quand** : brief parti, brief raté, jour férié, week-end et secret absent testés, chaque règle cassée une fois ; aucune
 fonction lue par le brief modifiée ; en production, une ligne par jour dans `controles_brief` et la réponse relevée dans `declenchements`.

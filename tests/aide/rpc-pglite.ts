@@ -42,6 +42,8 @@ export const FONCTIONS_ECRANS = [
   'liste_reglages',
   'journal_reglages',
   'modifier_reglages',
+  // Lot 9.4a (src/lib/reglages/depot-reglages.ts)
+  'enregistrer_reglages_ecran',
   // Lot 8 bis (src/lib/absences/depot-absences.ts)
   'commerciaux_absences',
   'liste_absences',
