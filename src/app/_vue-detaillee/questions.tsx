@@ -116,7 +116,7 @@ const TRANCHES: { cle: Tranche; nom: string; ton?: Barre['ton'] }[] = [
 ];
 
 /** Nombre de devis de l'équipe à relancer (C33), compté par la base. */
-export const nbARelancer = (decroche: LigneDecroche[] | null): number | null => decroche?.find((l) => l.ligne === 'total')?.mesures.devis_en_attente.nbDetail ?? null;
+const nbARelancer = (decroche: LigneDecroche[] | null): number | null => decroche?.find((l) => l.ligne === 'total')?.mesures.devis_en_attente.nbDetail ?? null;
 
 async function LienRelances({ decroche }: { decroche: Promise<LigneDecroche[] | null> }) {
   const nb = nbARelancer(await decroche);
@@ -156,11 +156,11 @@ export async function Signature(p: { signature: Promise<LigneSignature[] | null>
                 {accorder(archives.nbDevis, 'devis archivé', 'devis archivés')} à part, {formaterEurosRonds(archives.montant)}
               </p>
             )}
-            <a href="#devis" className="lien-carte">
+            <Link href="/devis-clients" className="lien-carte">
               <Suspense fallback="Voir les devis à relancer">
                 <LienRelances decroche={p.decroche} />
               </Suspense>
-            </a>
+            </Link>
           </>
         )}
         <Calcul>
@@ -385,9 +385,3 @@ export async function OrigineCa(p: { ca: Promise<LigneCa[] | null>; specialites:
     </>
   );
 }
-
-export const LienDevis = () => (
-  <Link href="/devis-clients" className="lien-carte">
-    Tous les devis en attente et archivés
-  </Link>
-);

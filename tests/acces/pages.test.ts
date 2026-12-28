@@ -41,6 +41,7 @@ const PAGES = [
   ['devis et clients', () => import('@/app/devis-clients/page')],
   ['alertes', () => import('@/app/alertes/page')],
   ['vue détaillée', () => import('@/app/kpi/page')],
+  ['fiches commerciaux', () => import('@/app/commerciaux/page')],
   ['réglages', () => import('@/app/reglages/page')],
 ] as const;
 

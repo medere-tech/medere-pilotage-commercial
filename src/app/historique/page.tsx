@@ -3,7 +3,7 @@ import { Calcul } from '@/app/_aujourdhui/calcul';
 import { CarteErreur } from '@/app/_composants/carte-erreur';
 import { Chiffre, EcartPct, PasEncore, Selon } from '@/app/_composants/chiffres';
 import { ConstatEcran } from '@/app/_composants/constat';
-import { Courbe, echelleCommune, PetiteCourbe, type PointCourbe } from '@/app/_composants/courbe';
+import { Courbe, echelleCommune, PetiteCourbe, pointsDesSemaines, semaineDu } from '@/app/_composants/courbe';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import { TetePage } from '@/app/_composants/tete';
@@ -17,23 +17,12 @@ import { formaterEuros, formaterEurosRonds, formaterJour } from '@/lib/format/af
 import { creerLire } from '@/lib/lecture';
 import type { Statistiques } from '@/lib/periodes/lecteur';
 import { creerLecteurPeriodesSupabase } from '@/lib/periodes/lecteur-supabase';
-import { decalerJour, jourParis } from '@/lib/temps/paris';
+import { jourParis } from '@/lib/temps/paris';
 
 export const dynamic = 'force-dynamic';
 
 const lire = creerLire('écran historique');
-const MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'short' });
 const MOIS_ANNEE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
-const semaineDu = (lundi: string) => `du ${formaterJour(lundi)} au ${formaterJour(decalerJour(lundi, 6))}`;
-
-/** Un nom de mois au premier lundi de chaque mois ; un sur trois sur téléphone. Aucun autre texte dans le dessin. */
-function pointsDe(semaines: SemaineHistorique[]): PointCourbe[] {
-  return semaines.map((s, i) => {
-    const nouveau = i > 0 && s.lundi.slice(0, 7) !== semaines[i - 1]!.lundi.slice(0, 7) && i < semaines.length - 1;
-    const mois = MOIS.format(new Date(`${s.lundi}T12:00:00Z`));
-    return { cle: s.lundi, libelle: `Semaine ${semaineDu(s.lundi)}${s.enCours ? ' (en cours)' : ''}`, axe: nouveau ? mois : null, axeTelephone: nouveau && ['01', '04', '07', '10'].includes(s.lundi.slice(5, 7)) ? mois : null, siVide: 'non disponible' };
-  });
-}
 
 /** Une carte par personne : nom, écart avec l'an dernier s'il existe, courbe, total. */
 function CartePersonne({ s, semaines, echelle }: { s: Statistiques; semaines: SemaineHistorique[]; echelle: [number, number] }) {
@@ -44,7 +33,7 @@ function CartePersonne({ s, semaines, echelle }: { s: Statistiques; semaines: Se
         <h3>{nom}</h3>
         {s.ecartPct !== null && <EcartPct pct={s.ecartPct} />}
       </div>
-      <PetiteCourbe nom={nom} points={pointsDe(semaines)} serie={{ nom: '12 derniers mois', valeurs: semaines.map((x) => x.ca) }} reference={{ nom: 'Un an plus tôt', valeurs: semaines.map((x) => x.caN1) }} echelle={echelle} />
+      <PetiteCourbe nom={nom} points={pointsDesSemaines(semaines)} serie={{ nom: '12 derniers mois', valeurs: semaines.map((x) => x.ca) }} reference={{ nom: 'Un an plus tôt', valeurs: semaines.map((x) => x.caN1) }} echelle={echelle} />
       <p className="note hors-telephone">{s.total === null || s.depuis === null ? 'Pas encore disponible' : `${formaterEurosRonds(s.total)} ${s.periodeComplete ? 'sur 12 mois' : `depuis le ${formaterJour(s.depuis)}`}`}</p>
     </article>
   );
@@ -111,7 +100,7 @@ export default async function Historique() {
               titre={{ id: 't-equipe', texte: 'Équipe' }}
               echelle="semaines"
               nom="CA de l’équipe par semaine"
-              points={pointsDe(total)}
+              points={pointsDesSemaines(total)}
               serie={{ nom: '12 derniers mois', valeurs: total.map((s) => s.ca) }}
               reference={{ nom: 'Un an plus tôt', valeurs: total.map((s) => s.caN1) }}
               repere={equipe?.derniereObjectif ? { nom: `Objectif de ${formaterEurosRonds(equipe.derniereObjectif)}`, valeurs: total.map(() => equipe.derniereObjectif) } : null}

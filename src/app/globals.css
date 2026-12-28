@@ -29,6 +29,9 @@
   --part-claire: #cfe6ee;
   --erreur: #a03a26;
   --erreur-fond: #fbe8e3;
+  /* Tuile de la plus forte baisse. */
+  --baisse-fond: #fdf4f1;
+  --baisse-trait: #dca395;
   --squelette: #ebe3dd;
   /* Séries des courbes : marque, puis gris en tirets pour l'an dernier (jamais la couleur seule). */
   --serie-1: #006e90;
@@ -504,14 +507,66 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
 .tableau-liste th:first-child { text-align: left; padding-left: 1.5rem; }
 .tableau-liste th:last-child, .tableau-liste td:last-child { padding-right: 1.5rem; }
 .tableau-liste td { padding-top: 0.25rem; padding-bottom: 0.25rem; }
-.tableau-relances thead th:nth-child(1) { width: 22%; }
-.tableau-relances thead th:nth-child(2) { width: 18%; }
-.tableau-relances thead th:nth-child(3) { width: 22%; }
-.tableau-relances thead th:nth-child(4) { width: 20%; }
-.tableau-relances thead th:nth-child(5) { width: 18%; }
 .lien-fiche { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: var(--cible); min-width: var(--cible); font-weight: 600; }
-.suite-liste { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; padding-bottom: 1rem; }
-.suite-liste p { margin: 0; }
+.lien-personne { display: inline-flex; align-items: center; min-height: var(--cible); min-width: var(--cible); margin: -0.75rem 0; font-weight: 600; }
+
+/* Fiche d'un commercial */
+.choix-fiche { display: flex; gap: 0.625rem; }
+.choix-fiche > div { display: flex; align-items: center; gap: 0.5rem 1rem; }
+.choix-fiche label { font-size: 0.8125rem; line-height: 1.125rem; color: var(--texte-second); }
+.choix-personne { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+.choix-personne > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.choix-personne p { margin: 0; }
+.carte-etapes, .carte-entretien, .carte-du-mois, .carte-detail { display: flex; flex-direction: column; gap: 1rem; }
+.carte-etapes > .calcul { margin: -0.5rem 0 -0.75rem; }
+.carte-etapes > p, .carte-detail > p, .carte-du-mois > p { margin: 0; }
+.etapes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.etape { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 14px 16px; border-radius: 12px; background: var(--fond); border: 1px solid var(--fond); }
+.etape-baisse { background: var(--baisse-fond); border-color: var(--baisse-trait); }
+.etape h3 { margin: 0; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 400; color: var(--texte-discret); }
+.etape p { margin: 0; font-size: 0.875rem; }
+.etape .note { font-size: 0.8125rem; }
+.etape .etape-valeur { font-size: 1.625rem; line-height: 2rem; font-weight: 600; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; }
+.etape .attente { padding: 0.375rem 0; font-size: 0.875rem; }
+.etape .etiquette { margin-top: 6px; }
+.squelette-etapes { min-height: 128px; }
+.squelette-liste { min-height: 420px; margin: 0.5rem 1.5rem 1.5rem; }
+.fiche-deux, .fiche-detail { display: flex; flex-wrap: wrap; gap: 1rem; align-items: stretch; }
+.fiche-detail { align-items: flex-start; }
+.carte-entretien { flex: 2 1 480px; }
+.carte-du-mois { flex: 1 1 320px; }
+.carte-du-mois h2 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; }
+.carte-du-mois.squelette { min-height: 320px; }
+.carte-du-mois .lignes, .carte-detail .lignes { padding-top: 0.875rem; border-top: 1px solid var(--trait-doux); }
+.carte-detail { flex: 1 1 360px; }
+.fiche-detail > .carte-liste { flex: 2 1 480px; }
+.sujets { list-style: none; counter-reset: sujet; margin: 0; padding: 0; display: grid; gap: 0.875rem; }
+.sujets li { counter-increment: sujet; position: relative; padding: 0.875rem 0 0 30px; border-top: 1px solid var(--trait-doux); }
+.sujets li::before { content: counter(sujet); position: absolute; left: 0; top: 0.875rem; font-family: var(--police-accent), Georgia, serif; font-size: 1.5rem; line-height: 1.75rem; color: var(--marque); }
+.sujets p { margin: 0; color: var(--texte-second); }
+.tableau-fiche { min-width: 460px; table-layout: fixed; }
+.tableau-fiche thead th:nth-child(1) { width: 34%; }
+.tableau-fiche thead th:nth-child(2) { width: 22%; }
+.tableau-fiche thead th:nth-child(3) { width: 26%; }
+.tableau-fiche thead th:nth-child(4) { width: 18%; }
+.tableau-fiche tbody .note { display: block; }
+.carte-liste { scroll-margin-top: 1rem; }
+.carte-liste > .defilement { border-bottom: 1px solid var(--trait-doux); }
+.carte-liste > .notes { padding-bottom: 1rem; }
+
+/* Pages numérotées : pilules du choix de période, page courante en sombre. */
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.75rem 1.5rem 1rem; font-size: 0.875rem; }
+.pagination p { margin: 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--texte-discret); }
+.pagination > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.pagination ol { display: flex; list-style: none; margin: 0; padding: 0; gap: 0.25rem; }
+.pagination a, .pagination li > span, .page-voisine { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--cible); min-height: var(--cible); border-radius: 999px; font-variant-numeric: tabular-nums; }
+.pagination a { color: var(--texte); text-decoration: none; border: 1px solid transparent; }
+.pagination a:hover { background: var(--trait-doux); }
+.pagination li a[aria-current] { background: var(--texte); color: var(--surface); font-weight: 600; }
+.pagination .page-voisine { padding: 0 14px; }
+.pagination a.page-voisine { border-color: var(--champ); background: var(--surface); }
+.pagination a.page-voisine:hover { background: var(--trait-doux); }
+.pagination span.page-voisine { color: var(--texte-discret); }
 
 /* Réglages : objectifs du mois */
 .objectifs { list-style: none; margin: 0; padding: 0; }
@@ -663,4 +718,25 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
   .objectifs label { grid-column: 1 / -1; font-weight: 600; }
   .discret { padding: 0.25rem 1rem; }
   .navigation-periode form { width: 100%; }
+  .carte-du-mois .grand.moyen strong { font-size: 1.875rem; line-height: 2.375rem; letter-spacing: -0.5px; margin-right: 0.5rem; }
+  .choix-fiche { grid-column: 1 / -1; }
+  .choix-fiche > div { flex: 1 1 0; min-width: 0; display: grid; gap: 0; }
+  .choix-fiche select { width: 100%; }
+  .etape { flex: 0 0 calc(50% - 0.25rem); padding: 14px 10px; }
+  .etape:last-child { flex-grow: 1; }
+  .fiche-deux, .fiche-detail { flex-direction: column; flex-wrap: nowrap; gap: 1.125rem; align-items: stretch; }
+  .fiche-deux > *, .fiche-detail > * { flex: 0 0 auto; }
+  .carte.carte-liste { background: var(--surface); border: 1px solid var(--trait); border-radius: var(--rayon-carte); padding: 1.125rem 1rem 0.5rem; }
+  .rangees { list-style: none; margin: 0; padding: 0; }
+  .rangees li { border-top: 1px solid var(--trait-doux); }
+  .rangees a { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 6px 0; color: var(--texte); text-decoration: none; }
+  .rangees a .note { display: block; }
+  .rangees b { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rangees .icone { color: var(--marque); }
+  .rangees .etiquette .icone { color: inherit; }
+  .squelette-liste { margin: 0.5rem 0 1rem; }
+  /* Les numéros sur leur ligne, « Précédent » et « Suivant » dessous. */
+  .pagination { padding: 0.75rem 0 0.5rem; justify-content: center; }
+  .pagination > div { width: 100%; justify-content: space-between; }
+  .pagination ol { order: -1; flex: 1 0 100%; justify-content: center; }
 }

@@ -4,12 +4,16 @@
  *
  *   npm run recette:lot9-3-1a
  *   npm run recette:lot9-3-1a -- --jour 2026-12-22 --mois 2026-11-01
+ *   npm run recette:lot9-3-1a -- --fiches --mois 2026-12-01 --appels-depuis 2026-10-28
+ *     (fiches seulement, sur moins d'appels : plus léger en mémoire)
  *
  * 1. Base PGlite migrée comme la production, VRAIES collectes en lecture seule : Airtable,
  *    Flunter et Aircall (GET /v1/calls seulement), appels depuis --appels-depuis.
- * 2. Les mêmes sources relues BRUTES ; règles du cadrage (C16, C22, C23, C26, C43 à C48) réécrites ici.
+ * 2. Les mêmes sources relues BRUTES ; règles du cadrage (C16, C22, C23, C26, C43 à C55) réécrites ici.
  * 3. Un mois réel et les 90 jours finissant --jour : chaque chiffre et chaque repère, par personne ;
  *    devis par ancienneté, parts, liste des clients à réinscrire, constat face aux 90 jours d'avant.
+ * 4. Fiches des commerciaux (C52, C55), équipe et freelances : les cinq étapes et leur période
+ *    précédente, puis les devis à relancer et les clients à réinscrire, page par page (20 lignes).
  * L'historique Aircall repris de HubSpot n'est pas dans la base locale : « jamais appelés » y est
  * donc plus élevé qu'en production, des deux côtés de la comparaison.
  * N'affiche que des comptes, des montants et « commercial n°1 » : jamais un nom, un email ni un numéro.
@@ -36,6 +40,7 @@ const option = (nom: string, defaut: string) => {
 const JOUR = option('--jour', '2026-12-22');
 const APPELS_DEPUIS = option('--appels-depuis', '2026-06-20');
 const MOIS = option('--mois', '2026-11-01');
+const FICHES = process.argv.includes('--fiches');
 const jeton = exiger('AIRTABLE_TOKEN');
 exiger('PHONE_HASH_SECRET');
 const cleFlunter = exiger('FLUNTER_API_KEY');
@@ -133,7 +138,7 @@ const transactions = (await lireBrut(T.id, [T.champs.dateCa.id, T.champs.montant
 const devis = (await lireBrut(D.id, [D.champs.statut.id, D.champs.createdAt.id, D.champs.dateSignature.id, D.champs.montantFinal.id, D.champs.commercial.id])).map((r) => {
   const qui = r.fields[D.champs.commercial.id];
   const cree = Date.parse(r.fields[D.champs.createdAt.id] as string);
-  return { statut: r.fields[D.champs.statut.id], cree, jour: paris(new Date(cree)).jour, signe: (r.fields[D.champs.dateSignature.id] as string | undefined) ?? null, centimes: cents(r.fields[D.champs.montantFinal.id]), qui: Array.isArray(qui) ? (qui[0] as string) : null };
+  return { id: r.id, statut: r.fields[D.champs.statut.id], cree, jour: paris(new Date(cree)).jour, signe: (r.fields[D.champs.dateSignature.id] as string | undefined) ?? null, centimes: cents(r.fields[D.champs.montantFinal.id]), qui: Array.isArray(qui) ? (qui[0] as string) : null };
 });
 const clients = (await lireBrut(CL.id, [CL.champs.proprietaireContact.id, CL.champs.dernierAppelAircall.id, CL.champs.specialite.id, CL.champs.numeroTelephone.id])).map((r) => {
   const s = r.fields[CL.champs.specialite.id];
@@ -146,7 +151,10 @@ if (creesDepuis > 0) console.log(`ventes ou devis créés après la collecte (ab
 
 // Les appels ensuite : leur lecture est longue, et Airtable vient d'être relu juste après sa collecte.
 const repriseJours = Math.ceil((Date.now() - Date.parse(`${APPELS_DEPUIS}T00:00:00Z`)) / 86_400_000) + 1;
+// Début lu par chaque collecte : la relecture brute part du même instant, sinon un appel du premier jour n'est que d'un côté.
+const debutLu = {} as Record<'flunter' | 'aircall', Date>;
 for (const [nom, executer] of [['flunter', executerCollecteFlunter], ['aircall', executerCollecteAircall]] as const) {
+  debutLu[nom] = new Date(Date.now() - repriseJours * 86_400_000);
   const r = await executer({ depotCollectes, creerDepot: () => depotAppels, env: process.env, repriseJours });
   if (r.statut !== 'succes') throw new Error(`collecte ${nom} : ${r.message}`);
   console.log(`collecte ${nom} : ${r.lignes} appels`);
@@ -156,13 +164,12 @@ const AUJ = paris(maintenant).jour;
 
 type Appel = { qui: string; numero: string | null; debut: number; jour: string; parle: number };
 const appels: Appel[] = [];
-const de = new Date(`${plusJours(APPELS_DEPUIS, -1)}T00:00:00Z`);
-for (const a of await lireAppelsAircall({ id: aircallId, jeton: aircallJeton, de, a: maintenant })) {
+for (const a of await lireAppelsAircall({ id: aircallId, jeton: aircallJeton, de: debutLu.aircall, a: maintenant })) {
   const qui = parEmail.get(nomPropre(a.user?.email));
   if (qui) appels.push({ qui, numero: normaliserE164(a.raw_digits), debut: a.started_at * 1000, jour: paris(new Date(a.started_at * 1000)).jour, parle: a.answered_at !== null && a.ended_at !== null ? a.ended_at - a.answered_at : 0 });
 }
 const nbAircall = appels.length;
-for (const f of await lireAppelsFlunter({ cle: cleFlunter, du: plusJours(APPELS_DEPUIS, -1), au: AUJ })) {
+for (const f of await lireAppelsFlunter({ cle: cleFlunter, du: plusJours(paris(debutLu.flunter).jour, -1), au: AUJ })) {
   const qui = parEmail.get(nomPropre(f.user.email));
   if (qui) appels.push({ qui, numero: normaliserE164(f.to), debut: Date.parse(f.createdAt), jour: paris(new Date(f.createdAt)).jour, parle: f.callDuration });
 }
@@ -268,7 +275,7 @@ function repere(indicateur: string, m: Mesure, e: Mesure, provisoire: boolean): 
 
 // ---------- 3 : où ça décroche, sur un mois et sur 90 jours ----------
 type L = { commercial_record_id: string | null; bloc: string; indicateur: string; valeur: string | null; base: number | null; nb: number | null; montant: string | null; nb_detail: number | null; repere: string | null; motif: string | null };
-for (const [periode, jour, du, au] of [['mois', finDeMois(MOIS), MOIS, finDeMois(MOIS)], ['90_jours', JOUR, plusJours(JOUR, -89), JOUR]] as const) {
+for (const [periode, jour, du, au] of FICHES ? [] : ([['mois', finDeMois(MOIS), MOIS, finDeMois(MOIS)], ['90_jours', JOUR, plusJours(JOUR, -89), JOUR]] as const)) {
   console.log(`\n=== où ça décroche, ${periode} du ${du} au ${au} (source brute | base | écart) ===`);
   const t0 = Date.now();
   const lignes = await un<L>(`select commercial_record_id, bloc, indicateur, valeur::text, base, nb, montant::text, nb_detail, repere, motif from ou_ca_decroche($1, $2::date, $3::timestamptz)`, [periode, jour, maintenant.toISOString()]);
@@ -336,19 +343,95 @@ ligne('lignes en écart (ordre, montant, spécialité, dernier appel)', 0, atten
 }).length);
 console.log(`spécialité connue : ${attendus.filter((c) => c.specialite).length} sur ${attendus.length} ; plusieurs spécialités (non devinée) : ${attendus.filter((c) => c.plusieurs).length}`);
 
-console.log('\n=== constat, 90 jours face aux 90 jours d’avant ===');
-// Horloge du constat : la veille au soir est couverte par la collecte de ce passage.
-const [constat] = await un<{ code: string; valeurs: { etape: { nom: string; maintenant: number; avant: number } | null; debut_avant: string; fin_avant: string } }>(`select * from constat_vue_detaillee('90_jours', $1::date, $2::timestamptz)`, [JOUR, maintenant.toISOString()]);
-const ids = cibles.at(-1)!.ids;
-const [du, avantDu, avantAu] = [plusJours(JOUR, -89), plusJours(JOUR, -179), plusJours(JOUR, -90)];
-const etapes = ([['conversion', conversion(ids, du, JOUR), conversion(ids, avantDu, avantAu), 'haut', R.min_contacts_ecart_net!], ['signature', signature(ids, du, JOUR)[0], signature(ids, avantDu, avantAu)[0], 'haut', R.min_devis_ecart_net!], ['delai_signature', signature(ids, du, JOUR)[1], signature(ids, avantDu, avantAu)[1], 'bas', R.min_devis_ecart_net!]] as const)
-  .filter(([, m, a, , min]) => m.base >= min && a.base >= min && m.valeur !== null && a.valeur)
-  .map(([nom, m, a, sens]) => ({ nom, maintenant: m.valeur!, avant: a.valeur!, pire: ((sens === 'haut' ? a.valeur! - m.valeur! : m.valeur! - a.valeur!) * 100) / a.valeur! }));
-for (const e of etapes) console.log(`${e.nom} : ${e.maintenant}, contre ${e.avant} (${e.pire > 0 ? 'moins bien' : 'mieux'} de ${Math.abs(e.pire).toFixed(1)} %)`);
-const max = [...etapes].sort((a, b) => Math.abs(b.pire) - Math.abs(a.pire))[0];
-ligne('étape et chiffres', max ? `${max.nom} ${max.maintenant} ${max.avant}` : null, constat!.valeurs.etape ? `${constat!.valeurs.etape.nom} ${constat!.valeurs.etape.maintenant} ${constat!.valeurs.etape.avant}` : null);
-ligne('constat', !max ? 'sans_comparaison' : Math.abs(max.pire) < R.seuil_ecart_net_pct! ? 'stable' : max.pire > 0 ? 'etape_moins_bonne' : 'etape_meilleure', constat!.code);
-console.log(phraseVueDetaillee(constat!));
+// ---------- 4 : fiches des commerciaux ----------
+const personnes = [...cibles.filter((c) => c.id !== null).map((c) => ({ nom: c.nom, id: c.id! })), ...[...freelances].sort((a, b) => (a.id < b.id ? -1 : 1)).map((p, i) => ({ nom: `freelance n°${i + 1}`, id: p.id }))];
+const suivis = new Set(freelances.map((p) => p.id));
+// Une période qui commence avant le premier jour complet des appels n'a pas de chiffre d'appels.
+const premierJour = (l: Appel[]) => paris(new Date(l.reduce((m, a) => Math.min(m, a.debut), Infinity))).jour;
+const COUVERTURE = plusJours([premierJour(appels.slice(0, nbAircall)), premierJour(appels.slice(nbAircall))].sort()[1]!, 1);
+console.log(`\nappels complets depuis le ${COUVERTURE} (base : ${(await un<{ j: string }>('select debut_appels_complets()::text as j'))[0]!.j})`);
+const joursOuvres = (du: string, au: string) => { const l: string[] = []; for (let j = du; j <= au && j < AUJ; j = plusJours(j, 1)) if (ouvre(j)) l.push(j); return l; };
+const arrondi1 = (x: number) => (Math.floor(x * 10 + 0.5 + 1e-9) / 10).toFixed(1);
+// Une mesure : valeur, dénominateur. Absences et journées spéciales : aucune dans la base locale.
+function etapesBrutes(id: string, du: string, au: string): Record<string, string | null> {
+  const ids = new Set([id]);
+  const jours = new Set(joursOuvres(du, au));
+  const siens = uniques.filter((a) => a.qui === id && a.jour >= du && a.jour <= au);
+  // C13 : CA net (désinscriptions déduites) ÷ nombre de ventes.
+  const siennes = transactions.filter((t) => t.qui === id && t.jour >= du && t.jour <= au);
+  const nbVentes = siennes.filter((t) => t.vente).length;
+  const suivi = !caSeulement.has(id) && du >= COUVERTURE;
+  return {
+    appels_par_jour: suivi && jours.size ? arrondi1(siens.filter((a) => jours.has(a.jour)).length / jours.size) : null,
+    taux_decroche: suivi ? un1(pct(siens.filter((a) => a.parle > R.seuil_decroche_secondes!).length, siens.length)) : null,
+    conversion: suivi ? un1(conversion(ids, du, au).valeur) : null,
+    signature: un1(signature(ids, du, au)[0].valeur),
+    panier_moyen: nbVentes ? euros(Math.floor(siennes.reduce((s, t) => s + t.centimes, 0) / nbVentes + 0.5)) : null,
+  };
+}
+const DECIMALES: Record<string, number> = { panier_moyen: 2 };
+for (const [periode, jour, du, au, duAvant, auAvant] of [['mois', finDeMois(MOIS), MOIS, finDeMois(MOIS), `${plusJours(MOIS, -1).slice(0, 7)}-01`, plusJours(MOIS, -1)], ['90_jours', JOUR, plusJours(JOUR, -89), JOUR, plusJours(JOUR, -179), plusJours(JOUR, -90)]] as const) {
+  console.log(`\n=== fiches, ${periode} du ${du} au ${au}, face à la période du ${duAvant} au ${auAvant} (maintenant / avant / équipe) ===`);
+  const appelsEquipe = equipe.filter((p) => !caSeulement.has(p.id)).map((p) => p.id);
+  const jours = new Set(joursOuvres(du, au));
+  const moyenne = jours.size && du >= COUVERTURE ? arrondi1(appelsEquipe.reduce((s, id) => s + uniques.filter((a) => a.qui === id && jours.has(a.jour)).length / jours.size, 0) / appelsEquipe.length) : null;
+  for (const p of personnes) {
+    const t2 = Date.now();
+    const lignes = await un<{ etape: string; valeur: string | null; avant: string | null; equipe: string | null }>('select etape, valeur::text, avant::text, equipe::text from fiche_etapes($1, $2, $3::date, $4::timestamptz) where ordre <= 5 order by ordre', [p.id, periode, jour, maintenant.toISOString()]);
+    const [ici, avant] = [etapesBrutes(p.id, du, au), etapesBrutes(p.id, duAvant, auAvant)];
+    const dire = (e: string, v: string | null | undefined) => (v === null || v === undefined ? '-' : Number(v).toFixed(DECIMALES[e] ?? 1));
+    const etapes = ['appels_par_jour', 'taux_decroche', 'conversion', 'signature', 'panier_moyen'];
+    ligne(`${p.nom} : cinq étapes (${Date.now() - t2} ms)`, etapes.map((e) => `${dire(e, ici[e])} / ${dire(e, avant[e])}`).join(' ; '), lignes.map((l) => `${dire(l.etape, l.valeur)} / ${dire(l.etape, l.avant)}`).join(' ; '));
+    if (p === personnes.find((x) => !caSeulement.has(x.id))) ligne('équipe : appels par jour', moyenne ?? '-', dire('appels_par_jour', lignes[0]!.equipe));
+    if (suivis.has(p.id)) ligne(`${p.nom} : aucun repère d’équipe`, 0, lignes.filter((l) => l.equipe !== null).length);
+  }
+}
+
+console.log('\n=== fiches : devis à relancer et clients à réinscrire, page par page (20 lignes) ===');
+const TAILLE = 20;
+async function toutesLesPages<L extends { rang: number; nb_total: number }>(sql: string, id: string): Promise<{ lignes: L[]; pages: number; fautes: number }> {
+  const lignes: L[] = [];
+  let [pages, fautes] = [0, 0];
+  for (;;) {
+    const page = await un<L>(sql, [maintenant.toISOString(), id, TAILLE, pages * TAILLE]);
+    if (page.length === 0) break;
+    // Page pleine sauf la dernière, rangs qui se suivent, même total partout.
+    const attendu = Math.min(TAILLE, page[0]!.nb_total - pages * TAILLE);
+    if (page.length !== attendu || page.some((l, i) => l.rang !== pages * TAILLE + i + 1 || l.nb_total !== page[0]!.nb_total)) fautes++;
+    lignes.push(...page);
+    pages++;
+  }
+  return { lignes, pages, fautes };
+}
+const relances = enAttente.filter((d) => AGE(d) > R.seuil_devis_jours! * JOUR_MS && AGE(d) <= R.seuil_devis_archive_jours! * JOUR_MS);
+let [vusClients, vusDevis] = [0, 0];
+for (const p of personnes) {
+  const d = await toutesLesPages<{ rang: number; nb_total: number; id: string; montant: string; total: string }>('select rang, nb_total, devis_record_id as id, montant::text, montant_total::text as total from devis_a_relancer_page($2, $1::timestamptz, $3, $4)', p.id);
+  const siens = relances.filter((x) => x.qui === p.id).sort((a, b) => a.cree - b.cree || (a.id < b.id ? -1 : 1));
+  ligne(`${p.nom} : devis à relancer, ${d.pages} page(s)`, `${siens.length} ; ${euros(siens.reduce((s, x) => s + x.centimes, 0))} ; 0 en écart`, `${d.lignes.length} ; ${d.lignes[0]?.total ?? '0.00'} ; ${d.fautes + siens.filter((x, i) => d.lignes[i]?.id !== x.id || d.lignes[i]?.montant !== euros(x.centimes)).length} en écart`);
+  const c = await toutesLesPages<Page>('select rang, nb_total, client_record_id as id, specialite, montant_reference::text as montant, jours_depuis_appel as age, etat_appel as etat from clients_a_reinscrire_page($1::timestamptz, $2, $3, $4)', p.id);
+  const sesClients = attendus.filter((x) => x.qui === p.id);
+  ligne(`${p.nom} : clients à réinscrire, ${c.pages} page(s)`, `${sesClients.length} ; ${euros(sesClients.reduce((s, x) => s + x.montant, 0))} ; 0 en écart`, `${c.lignes.length} ; ${euros(c.lignes.reduce((s, l) => s + Math.round(Number(l.montant) * 100), 0))} ; ${c.fautes + sesClients.filter((x, i) => { const l = c.lignes[i]; return !l || l.id !== x.id || l.montant !== euros(x.montant) || l.specialite !== x.specialite || l.age !== x.age; }).length} en écart`);
+  vusDevis += d.lignes.length;
+  vusClients += c.lignes.length;
+}
+console.log(`dans aucune fiche (sans commercial du dashboard) : ${attendus.length - vusClients} clients sur ${attendus.length}, ${relances.length - vusDevis} devis sur ${relances.length}`);
+
+if (!FICHES) {
+  console.log('\n=== constat, 90 jours face aux 90 jours d’avant ===');
+  // Horloge du constat : la veille au soir est couverte par la collecte de ce passage.
+  const [constat] = await un<{ code: string; valeurs: { etape: { nom: string; maintenant: number; avant: number } | null; debut_avant: string; fin_avant: string } }>(`select * from constat_vue_detaillee('90_jours', $1::date, $2::timestamptz)`, [JOUR, maintenant.toISOString()]);
+  const ids = cibles.at(-1)!.ids;
+  const [du, avantDu, avantAu] = [plusJours(JOUR, -89), plusJours(JOUR, -179), plusJours(JOUR, -90)];
+  const etapes = ([['conversion', conversion(ids, du, JOUR), conversion(ids, avantDu, avantAu), 'haut', R.min_contacts_ecart_net!], ['signature', signature(ids, du, JOUR)[0], signature(ids, avantDu, avantAu)[0], 'haut', R.min_devis_ecart_net!], ['delai_signature', signature(ids, du, JOUR)[1], signature(ids, avantDu, avantAu)[1], 'bas', R.min_devis_ecart_net!]] as const)
+    .filter(([, m, a, , min]) => m.base >= min && a.base >= min && m.valeur !== null && a.valeur)
+    .map(([nom, m, a, sens]) => ({ nom, maintenant: m.valeur!, avant: a.valeur!, pire: ((sens === 'haut' ? a.valeur! - m.valeur! : m.valeur! - a.valeur!) * 100) / a.valeur! }));
+  for (const e of etapes) console.log(`${e.nom} : ${e.maintenant}, contre ${e.avant} (${e.pire > 0 ? 'moins bien' : 'mieux'} de ${Math.abs(e.pire).toFixed(1)} %)`);
+  const max = [...etapes].sort((a, b) => Math.abs(b.pire) - Math.abs(a.pire))[0];
+  ligne('étape et chiffres', max ? `${max.nom} ${max.maintenant} ${max.avant}` : null, constat!.valeurs.etape ? `${constat!.valeurs.etape.nom} ${constat!.valeurs.etape.maintenant} ${constat!.valeurs.etape.avant}` : null);
+  ligne('constat', !max ? 'sans_comparaison' : Math.abs(max.pire) < R.seuil_ecart_net_pct! ? 'stable' : max.pire > 0 ? 'etape_moins_bonne' : 'etape_meilleure', constat!.code);
+  console.log(phraseVueDetaillee(constat!));
+}
 
 console.log(`\nécarts au total : ${ecarts}`);
 await base.close();

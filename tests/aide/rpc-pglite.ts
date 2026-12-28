@@ -86,6 +86,9 @@ export const FONCTIONS_ECRANS = [
   'devis_par_anciennete',
   'parts_par_dimension',
   'clients_a_reinscrire_page',
+  // Lot 9.3.2b (src/lib/kpi/lecteur-kpi.ts)
+  'fiche_commercial',
+  'devis_a_relancer_page',
   // Conformité à la maquette (src/lib/kpi/lecteur-kpi.ts)
   'parts_type_client',
   'appels_periode',

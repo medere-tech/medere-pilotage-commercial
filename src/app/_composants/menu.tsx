@@ -18,6 +18,7 @@ export const ECRANS = [
   { cle: 'mois', chemin: '/mois', libelle: 'Mois en cours', icone: 'mois', barre: true },
   { cle: 'historique', chemin: '/historique', libelle: 'Historique', icone: 'historique', barre: false },
   { cle: 'kpi', chemin: '/kpi', libelle: 'Vue détaillée', icone: 'analyse', barre: true },
+  { cle: 'commerciaux', chemin: '/commerciaux', libelle: 'Commerciaux', icone: 'personne', barre: false },
   { cle: 'devis-clients', chemin: '/devis-clients', libelle: 'Devis', icone: 'devis', barre: false },
   { cle: 'alertes', chemin: '/alertes', libelle: 'Alertes', icone: 'cloche', barre: false },
   { cle: 'reglages', chemin: '/reglages', libelle: 'Réglages', icone: 'reglages', barre: false },

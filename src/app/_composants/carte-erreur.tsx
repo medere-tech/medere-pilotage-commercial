@@ -5,7 +5,7 @@ import { heureParis } from '@/lib/temps/paris';
 
 import { Icone } from './icones';
 
-export type Ecran = '/' | '/semaine' | '/mois' | '/historique' | '/kpi';
+export type Ecran = '/' | '/semaine' | '/mois' | '/historique' | '/kpi' | '/commerciaux';
 /** Ce que l'adresse portait déjà (période de la Vue détaillée) : à garder en rechargeant. */
 export type Champs = Record<string, string>;
 

@@ -1,4 +1,8 @@
-import { formaterEuros, formaterEurosRonds, formaterNombre } from '@/lib/format/affichage';
+import type { SemaineHistorique } from '@/lib/ca/lecteur';
+import { formaterJour, formaterEuros, formaterEurosRonds, formaterNombre } from '@/lib/format/affichage';
+import { decalerJour } from '@/lib/temps/paris';
+
+import { Selon } from './chiffres';
 
 /*
  * Courbes en SVG rendues côté serveur, sans librairie ni JavaScript dans le navigateur. Les
@@ -23,10 +27,23 @@ export type PointCourbe = {
 };
 export type SerieCourbe = { nom: string; valeurs: (string | null)[] };
 
+const MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'short' });
+export const semaineDu = (lundi: string) => `du ${formaterJour(lundi)} au ${formaterJour(decalerJour(lundi, 6))}`;
+
+/** Un nom de mois au premier lundi de chaque mois ; un sur trois sur téléphone. Aucun autre texte dans le dessin. */
+export function pointsDesSemaines(semaines: SemaineHistorique[]): PointCourbe[] {
+  return semaines.map((s, i) => {
+    const nouveau = i > 0 && s.lundi.slice(0, 7) !== semaines[i - 1]!.lundi.slice(0, 7) && i < semaines.length - 1;
+    const mois = MOIS.format(new Date(`${s.lundi}T12:00:00Z`));
+    return { cle: s.lundi, libelle: `Semaine ${semaineDu(s.lundi)}${s.enCours ? ' (en cours)' : ''}`, axe: nouveau ? mois : null, axeTelephone: nouveau && ['01', '04', '07', '10'].includes(s.lundi.slice(5, 7)) ? mois : null, siVide: 'non disponible' };
+  });
+}
+
 type Cadre = { largeur: number; hauteur: number; gauche: number; droite: number; haut: number; bas: number };
 /* Dimensions de la maquette : Mois (jours) et Historique (semaines). */
 const CADRES = {
   jours: { ordinateur: { largeur: 1092, hauteur: 280, gauche: 44, droite: 24, haut: 25, bas: 30 }, telephone: { largeur: 326, hauteur: 240, gauche: 44, droite: 12, haut: 20, bas: 28 } },
+  fiche: { ordinateur: { largeur: 1092, hauteur: 230, gauche: 52, droite: 12, haut: 16, bas: 30 }, telephone: { largeur: 326, hauteur: 190, gauche: 46, droite: 12, haut: 14, bas: 28 } },
   semaines: { ordinateur: { largeur: 1092, hauteur: 320, gauche: 52, droite: 12, haut: 26, bas: 30 }, telephone: { largeur: 326, hauteur: 240, gauche: 52, droite: 12, haut: 16, bas: 28 } },
 } satisfies Record<string, { ordinateur: Cadre; telephone: Cadre }>;
 
@@ -169,13 +186,13 @@ function Valeurs({ nom, points, series }: { nom: string; points: PointCourbe[]; 
 const presente = (s: SerieCourbe | null) => (s !== null && s.valeurs.some((v) => v !== null) ? s : null);
 
 /** Courbe principale d'un écran : la période, l'an dernier en tirets s'il est disponible, et l'objectif en pointillés. */
-export function Courbe({ titre, nom, points, serie, echelle, marques = new Set(), avecPoints = false, legendeMarque = null, repereEcrit = null, ...reste }: { titre: { id: string; texte: string }; nom: string; points: PointCourbe[]; serie: SerieCourbe; echelle: keyof typeof CADRES; reference?: SerieCourbe | null; repere?: SerieCourbe | null; marques?: ReadonlySet<string>; avecPoints?: boolean; legendeMarque?: string | null; repereEcrit?: string | null }) {
+export function Courbe({ titre, nom, points, serie, echelle, marques = new Set(), avecPoints = false, legendeMarque = null, repereEcrit = null, ...reste }: { titre: { id: string; texte: string; telephone?: string }; nom: string; points: PointCourbe[]; serie: SerieCourbe; echelle: keyof typeof CADRES; reference?: SerieCourbe | null; repere?: SerieCourbe | null; marques?: ReadonlySet<string>; avecPoints?: boolean; legendeMarque?: string | null; repereEcrit?: string | null }) {
   const [reference, repere] = [presente(reste.reference ?? null), presente(reste.repere ?? null)];
   const donnees = { nom, points, serie, reference, repere, marques, avecPoints, repereEcrit };
   return (
     <div className="courbe">
       <div className="carte-tete">
-        <h2 id={titre.id}>{titre.texte}</h2>
+        <h2 id={titre.id}>{titre.telephone === undefined ? titre.texte : <Selon ordinateur={titre.texte} telephone={titre.telephone} />}</h2>
         <ul className="legende">
           <li>
             <Trait classe="" />

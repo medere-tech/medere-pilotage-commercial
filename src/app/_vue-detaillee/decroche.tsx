@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
@@ -115,12 +116,24 @@ const COLONNES: Colonne[] = [
 const cle = (l: LigneDecroche) => l.commercialRecordId ?? l.bloc;
 const nom = (l: LigneDecroche) => (l.ligne === 'total' ? 'Équipe' : (l.nom ?? 'Sans nom'));
 
+/** Le nom mène à la fiche de la personne, sur la même période. */
+function NomPersonne({ l, champs }: { l: LigneDecroche; champs: Record<string, string> }) {
+  if (l.commercialRecordId === null) return nom(l);
+  return (
+    <Link href={{ pathname: '/commerciaux', query: { commercial: l.commercialRecordId, ...champs } }} className="lien-personne">
+      {nom(l)}
+    </Link>
+  );
+}
+
 /** Un groupe de lignes. Une colonne pas encore disponible pour tout le groupe n'est dite qu'une fois, sur toute sa hauteur. */
-function Rangees({ lignes }: { lignes: LigneDecroche[] }) {
+function Rangees({ lignes, champs }: { lignes: LigneDecroche[]; champs: Record<string, string> }) {
   const fusionnees = new Set(COLONNES.filter((c) => lignes.length > 0 && lignes.every((l) => ['pas_encore_disponible', 'sans_objet'].includes(l.mesures[c.cle].motif ?? '')) && lignes.some((l) => l.mesures[c.cle].motif === 'pas_encore_disponible')).map((c) => c.cle));
   return lignes.map((l, i) => (
     <tr key={cle(l)} className={l.ligne === 'total' ? 'ligne-total' : undefined}>
-      <th scope="row">{nom(l)}</th>
+      <th scope="row">
+        <NomPersonne l={l} champs={champs} />
+      </th>
       {COLONNES.map((c) =>
         !fusionnees.has(c.cle) ? (
           <td key={c.cle}>{c.contenu(l)}</td>
@@ -136,7 +149,7 @@ function Rangees({ lignes }: { lignes: LigneDecroche[] }) {
   ));
 }
 
-function Telephone({ lignes }: { lignes: LigneDecroche[] }) {
+function Telephone({ lignes, champs }: { lignes: LigneDecroche[]; champs: Record<string, string> }) {
   const personnes = lignes.filter((l) => l.ligne === 'commercial' && l.bloc === 'equipe');
   const ecarts = (l: LigneDecroche) => COLONNES.filter((c) => l.mesures[c.cle].repere !== null);
   const sans = personnes.filter((l) => ecarts(l).length === 0);
@@ -148,7 +161,9 @@ function Telephone({ lignes }: { lignes: LigneDecroche[] }) {
           .filter((l) => ecarts(l).length > 0)
           .map((l) => (
             <li key={cle(l)}>
-              <h3>{nom(l)}</h3>
+              <h3>
+                <NomPersonne l={l} champs={champs} />
+              </h3>
               <ul>
                 {ecarts(l).map((c) => {
                   const repere = l.mesures[c.cle].repere!;
@@ -205,7 +220,7 @@ export function DecrocheAttente() {
   );
 }
 
-export async function Decroche({ lecture, mois, annee, joursSansAppel }: { lecture: Promise<LigneDecroche[] | null>; mois: string; annee: Promise<number | null>; joursSansAppel: Promise<string | null> }) {
+export async function Decroche({ lecture, mois, annee, joursSansAppel, champs }: { champs: Record<string, string>; lecture: Promise<LigneDecroche[] | null>; mois: string; annee: Promise<number | null>; joursSansAppel: Promise<string | null> }) {
   const [lignes, a, delai] = await Promise.all([lecture, annee, joursSansAppel]);
   const reperes: Reperes = { mois, annee: a, joursSansAppel: delai };
   if (lignes === null) {
@@ -237,10 +252,10 @@ export async function Decroche({ lecture, mois, annee, joursSansAppel }: { lectu
             </tr>
           </thead>
           <tbody>
-            <Rangees lignes={lignes.filter((l) => l.bloc === 'equipe' && l.ligne === 'commercial')} />
+            <Rangees lignes={lignes.filter((l) => l.bloc === 'equipe' && l.ligne === 'commercial')} champs={champs} />
           </tbody>
           <tbody>
-            <Rangees lignes={lignes.filter((l) => l.ligne === 'total')} />
+            <Rangees lignes={lignes.filter((l) => l.ligne === 'total')} champs={champs} />
           </tbody>
           {freelances.length > 0 && (
             <tbody>
@@ -249,12 +264,12 @@ export async function Decroche({ lecture, mois, annee, joursSansAppel }: { lectu
                   Freelances, sans comparaison avec l’équipe
                 </th>
               </tr>
-              <Rangees lignes={freelances} />
+              <Rangees lignes={freelances} champs={champs} />
             </tbody>
           )}
         </table>
       </div>
-      <Telephone lignes={lignes} />
+      <Telephone lignes={lignes} champs={champs} />
       <div className="notes">
         {raisons.map((r) => (
           <p key={r}>Non disponible : {motifLisible(r)}.</p>

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import Link from 'next/link';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { Icone, type NomIcone } from '@/app/_composants/icones';
 import { formaterDecimale } from '@/lib/format/affichage';
@@ -81,3 +82,19 @@ export const Ligne = ({ nom, children }: { nom: ReactNode; children: ReactNode }
     <dd>{children}</dd>
   </div>
 );
+
+/** État « vide » de la maquette : une période sans aucun jour ouvré, ni appel, ni vente, ni devis. */
+export function PeriodeVide({ raison, retour }: { raison: string; retour: ComponentProps<typeof Link>['href'] }) {
+  return (
+    <section className="carte periode-vide" aria-labelledby="t-vide">
+      <span className="rond" aria-hidden="true">
+        <Icone nom="analyse" taille={26} />
+      </span>
+      <h2 id="t-vide">Aucune donnée sur cette période.</h2>
+      <p>{raison} : ni appel, ni vente, ni devis. Choisissez une période qui contient au moins un jour ouvré.</p>
+      <Link href={retour} className="bouton bouton-fort">
+        Revenir à 90 jours
+      </Link>
+    </section>
+  );
+}

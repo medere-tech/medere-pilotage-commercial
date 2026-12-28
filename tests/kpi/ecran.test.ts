@@ -119,7 +119,7 @@ const section = (html: string, id: string) => {
 /** Cartes repliables du téléphone, dans l'ordre de la page. */
 const volets = (html: string) => [...html.matchAll(/<details class="carte volet[^"]*"( open="")?>.*?<\/details>/gs)].map((m) => ({ ouvert: m[1] !== undefined, texte: mot(m[0]) }));
 const rangee = (html: string, nom: string) => {
-  const m = new RegExp(`<tr[^>]*><th scope="row">${nom}.*?</tr>`, 's').exec(section(html, 't-decroche'));
+  const m = new RegExp(`<tr[^>]*><th scope="row">(?:<a[^>]*>)?${nom}.*?</tr>`, 's').exec(section(html, 't-decroche'));
   if (!m) throw new Error(`pas de ligne pour ${nom}`);
   return m[0];
 };
@@ -137,7 +137,7 @@ describe('Où ça décroche', () => {
     expect(equipe).toContain('12,5 %');
     expect(equipe).toContain('50 %');
     expect(equipe).not.toContain('que l’équipe');
-    const noms = [...section(html, 't-decroche').matchAll(/<th scope="row">([^<]+)/g)].map((m) => m[1]);
+    const noms = [...section(html, 't-decroche').matchAll(/<th scope="row">(?:<a[^>]*>)?([^<]+)/g)].map((m) => m[1]);
     expect(noms).toEqual(['Commercial A', 'Commercial B', 'Commercial C', 'Équipe', 'Freelance F']);
   });
 
@@ -219,6 +219,7 @@ describe('les quatre questions', () => {
     expect(carte).toContain('Plus de 30 jours 10 devis, 1 000 €');
     expect(carte).toContain('1 devis archivé à part, 999 €');
     expect(carte).toContain('Voir les 11 devis à relancer');
+    expect(section(await rendre(), 't-signature')).toContain('href="/devis-clients"');
   });
 
   it('clients : nombre et montant, parts du CA en pourcentage dans une barre, clients non appelés avec le délai du réglage', async () => {
@@ -281,29 +282,23 @@ describe('les quatre questions', () => {
   });
 });
 
-describe('devis à relancer et clients à réinscrire', () => {
-  it('devis de l’équipe à relancer seulement, du plus ancien au plus récent, avec leur fiche', async () => {
-    const html = section(await rendre(), 't-relances');
-    expect(mot(html)).toContain('Sans signature depuis plus de 7 jours. Les noms des clients ne sont pas affichés ici.');
-    expect(html.match(/<tr><th scope="row">/g)).toHaveLength(11);
-    expect(html).not.toMatch(/777,00|999,00|\b30,00/);
-    expect(mot(html)).toContain('Total 11 devis 1 040,00 €');
-    expect(mot(html)).toMatch(/jeudi 10\/12 12 jours 40,00 €/);
-    expect(html.match(/etiquette-erreur/g)).toHaveLength(10); // plus de 30 jours
-    expect(html).toContain('href="/devis-clients"');
+describe('listes parties dans les fiches', () => {
+  it('ni devis à relancer, ni clients à réinscrire : la page ne les lit plus et ne les montre plus', async () => {
+    const html = await rendre();
+    expect(html).not.toMatch(/t-relances|t-reinscrire/);
+    for (const f of ['clients_a_reinscrire_page', 'devis_en_attente_liste']) expect(appels).not.toContain(f);
   });
 
-  it('20 clients puis la suite, spécialité, dernier appel et fiche, sans nom de client', async () => {
-    const html = section(await rendre(), 't-reinscrire');
-    expect(html.match(/<tr><th scope="row">/g)).toHaveLength(20);
-    const texte = mot(html);
-    expect(texte).toContain('20 clients affichés sur 23');
-    expect(texte).toContain('Voir les 3 suivants');
-    expect(texte).toMatch(/Commercial A Spécialité client 999,00 € samedi 12\/12/);
-    expect(texte).toContain('Sans numéro lisible');
-    expect(texte).toContain('Jamais appelé');
-    expect(html).toMatch(/href="https:\/\/airtable\.com\/[^"]+\/recCP000000000001"/);
-    expect(texte).not.toContain('recCP');
+  it('chaque nom mène à la fiche de la personne, sur la même période ; « Équipe » n’a pas de fiche', async () => {
+    const lien = (html: string) => [...section(html, 't-decroche').matchAll(/<th scope="row"><a[^>]*href="([^"]+)"[^>]*>([^<]+)</g)].map((m) => [m[2], m[1]]);
+    expect(lien(await rendre())).toEqual([
+      ['Commercial A', `/commerciaux?commercial=${A}&amp;periode=mois_precedent`],
+      ['Commercial B', `/commerciaux?commercial=${B}&amp;periode=mois_precedent`],
+      ['Commercial C', '/commerciaux?commercial=recCOMMERCIALC01&amp;periode=mois_precedent'],
+      ['Freelance F', '/commerciaux?commercial=recCOMMERCIALF01&amp;periode=mois_precedent'],
+    ]);
+    const libres = await rendre({ periode: 'personnalisee', du: '2026-11-01', au: '2026-11-30' });
+    expect(lien(libres)[0]![1]).toBe(`/commerciaux?commercial=${A}&amp;periode=personnalisee&amp;du=2026-11-01&amp;au=2026-11-30`);
   });
 });
 
@@ -336,7 +331,7 @@ describe('états', () => {
     expect(texte).toContain('Mercredi 11/11 était férié : ni appel, ni vente, ni devis. Choisissez une période qui contient au moins un jour ouvré.');
     expect(html).toMatch(/href="\/kpi\?periode=90_jours"[^>]*>Revenir à 90 jours/);
     expect(html).toContain('aria-label="Période"');
-    expect(html).not.toMatch(/t-decroche|t-reinscrire|constat-titre/);
+    expect(html).not.toMatch(/t-decroche|constat-titre/);
     expect(mot(await rendre({ periode: 'personnalisee', du: '2026-11-14', au: '2026-11-15' }))).toContain('Aucun jour ouvré sur cette période : ni appel, ni vente, ni devis.');
   });
 
@@ -367,22 +362,21 @@ describe('états', () => {
 
   it.each([
     ['ou_ca_decroche', 't-decroche'], ['conversion_appels', 't-appels'], ['signature_devis', 't-signature'], ['taux_desinscription', 't-clients'],
-    ['clients_a_reinscrire', 't-clients'], ['parts_par_dimension', 't-ca'], ['clients_a_reinscrire_page', 't-reinscrire'], ['devis_en_attente_liste', 't-relances'], ['ca_par_ligne', 't-ca'],
+    ['clients_a_reinscrire', 't-clients'], ['parts_par_dimension', 't-ca'], ['ca_par_ligne', 't-ca'],
   ])('%s en panne : dit dans sa carte, les autres restent', async (fonction, id) => {
     pannes = [fonction];
     const html = await rendre();
     expect(section(html, id)).toContain('role="alert"');
-    const touchees = fonction === 'ou_ca_decroche' ? ['t-decroche', 't-relances', 't-clients', 't-signature'] : [id];
-    for (const autre of ['t-decroche', 't-appels', 't-signature', 't-clients', 't-ca', 't-reinscrire', 't-relances'].filter((x) => !touchees.includes(x))) {
+    const touchees = fonction === 'ou_ca_decroche' ? ['t-decroche', 't-clients', 't-signature'] : [id];
+    for (const autre of ['t-decroche', 't-appels', 't-signature', 't-clients', 't-ca'].filter((x) => !touchees.includes(x))) {
       expect(section(html, autre), autre).not.toContain('role="alert"');
     }
   });
 
-  it('période refusée : message, aucune lecture de période, la liste des clients reste', async () => {
+  it('période refusée : message, aucune lecture de période', async () => {
     const html = await rendre({ periode: 'personnalisee', du: '2025-01-01', au: '2026-03-31' });
     expect(html).toContain('role="alert"');
     expect(html).not.toContain('t-decroche');
-    expect(section(html, 't-reinscrire')).toContain('Commercial A');
     for (const f of ['ou_ca_decroche', 'constat_vue_detaillee', 'conversion_appels', 'parts_par_dimension', 'taux_desinscription']) expect(appels).not.toContain(f);
   });
 
