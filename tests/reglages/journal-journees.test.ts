@@ -24,10 +24,10 @@ describe('journal : journées spéciales', () => {
     await expect(lire({ objet: 'autre' })).rejects.toThrow(/journal_reglages \(7\) : objet « autre » inconnu/);
   });
 
-  it('lot 9.2a : objectif mensuel, mois et montant avant et après', async () => {
+  it('lot 9.2a : objectif mensuel, montant avant et après (le mois est dans le libellé)', async () => {
     const o = (montant: number) => ({ commercial_record_id: 'recFACTICE0000001', mois: '2027-01-01', montant });
     const objectif = { objet: 'objectif', cle: 'objectif' };
-    expect(afficherJournal(await lire({ ...objectif, action: 'ajout', objectif_apres: o(1000) }))).toEqual({ avant: 'aucun', apres: 'janvier 2027 : 1\u00a0000,00\u00a0€' });
-    expect(afficherJournal(await lire({ ...objectif, action: 'suppression', objectif_avant: o(1000) }))).toEqual({ avant: 'janvier 2027 : 1\u00a0000,00\u00a0€', apres: 'aucun' });
+    expect(afficherJournal(await lire({ ...objectif, action: 'ajout', objectif_apres: o(1000) }))).toEqual({ avant: 'aucun', apres: '1\u00a0000\u00a0€' });
+    expect(afficherJournal(await lire({ ...objectif, action: 'suppression', objectif_avant: o(1000) }))).toEqual({ avant: '1\u00a0000\u00a0€', apres: 'aucun' });
   });
 });

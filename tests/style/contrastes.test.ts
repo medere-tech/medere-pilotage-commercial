@@ -36,6 +36,12 @@ describe('contrastes des jetons', () => {
 });
 
 describe('feuille de style', () => {
+  it('une classe n’est définie qu’une fois hors des règles d’écran : aucun écran ne modifie le composant d’un autre', () => {
+    const seules = [...css.matchAll(/^\.([a-z0-9-]+) \{/gm)].map((m) => m[1]!);
+    expect(seules.length).toBeGreaterThan(50);
+    expect(seules.filter((c, i) => seules.indexOf(c) !== i)).toEqual([]);
+  });
+
   it('une seule courbe par taille d’écran : aucune règle ne réaffiche celle qui est masquée', () => {
     expect(css).toMatch(/\.hors-ordinateur[^{]*\{[^}]*display:\s*none/);
     expect(css).toMatch(/\.hors-telephone[^{]*\{[^}]*display:\s*none/);

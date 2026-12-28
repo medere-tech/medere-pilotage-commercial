@@ -7,10 +7,7 @@ import { creerClientSupabaseServeur } from '@/lib/supabase/serveur';
 import { creerDepotJournees, type DepotJournees } from './depot-journees';
 
 /**
- * Dépôt des journées spéciales : clé secrète, côté serveur ; même transport que les réglages. Les
- * fonctions d'écriture rendent une valeur seule (identifiant) ou rien : la réponse est
- * ramenée à une liste d'une ligne, comme le fait le transport des tests.
- */
+ * Dépôt des journées spéciales : clé secrète, côté serveur ; même transport que les réglages. */
 export function creerDepotJourneesSupabase(): DepotJournees {
   const recette = transportRecette(process.env);
   if (recette) return creerDepotJournees(recette);

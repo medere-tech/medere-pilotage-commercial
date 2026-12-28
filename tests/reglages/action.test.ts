@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLE_PUBLIABLE_SUPABASE_FACTICE, emailFactice, URL_SUPABASE_FACTICE } from '../aide/factices';
 
 /*
- * Action serveur du formulaire des réglages : un point d'entrée public (guide
- * « Authentication » de Next.js, « Treat Server Actions with the same security
- * considerations as public-facing API endpoints »). Le contrôle d'accès s'y refait.
+ * Action serveur de l'écran Réglages : un point d'entrée public (guide « Authentication » de Next.js,
+ * « Treat Server Actions with the same security considerations as public-facing API endpoints »).
+ * Le contrôle d'accès s'y refait, avant toute lecture. Seule voie d'écriture de l'écran.
  */
 const A = emailFactice('personne-a');
 let claims: Record<string, unknown> | null = null;
@@ -18,27 +18,27 @@ vi.mock('next/navigation', () => ({
     throw new Redirection(chemin);
   },
 }));
-const modifier = vi.fn<(auteur: string, valeurs: Record<string, number>) => Promise<unknown[]>>(async () => [{ cle: 'objectif_equipe_hebdo', ancienneValeur: '13000.00', nouvelleValeur: '14000.00' }]);
+const enregistrer = vi.fn(async () => undefined);
 const creerDepot = vi.fn(() => ({
   lire: async () => [{ cle: 'objectif_equipe_hebdo', valeur: '13000.00', unite: 'euros', libelle: 'Objectif', modifieLe: '2026-12-16T09:00:00Z' }],
   journal: async () => [],
-  modifier,
+  enregistrer,
 }));
 const revalidatePath = vi.fn();
 vi.mock('next/cache', () => ({ revalidatePath }));
 vi.mock('@/lib/reglages/depot-reglages-supabase', () => ({ creerDepotReglagesSupabase: creerDepot }));
+vi.mock('@/lib/objectifs/depot-objectifs-supabase', () => ({ creerDepotObjectifsSupabase: () => ({}) }));
+vi.mock('@/lib/absences/depot-absences-supabase', () => ({ creerDepotAbsencesSupabase: () => ({}) }));
+vi.mock('@/lib/journees/depot-journees-supabase', () => ({ creerDepotJourneesSupabase: () => ({}) }));
 
-function formulaire(valeur: string): FormData {
-  const f = new FormData();
-  f.set('reglage:objectif_equipe_hebdo', valeur);
-  return f;
-}
+const OPERATIONS = { a: { type: 'reglage', cle: 'objectif_equipe_hebdo', valeur: '14000' } } as const;
 
-describe('action « enregistrer les réglages »', () => {
+describe('action « enregistrer »', () => {
   beforeEach(() => {
     claims = null;
-    modifier.mockClear();
+    enregistrer.mockClear();
     creerDepot.mockClear();
+    revalidatePath.mockClear();
     vi.stubEnv('SUPABASE_URL', URL_SUPABASE_FACTICE);
     vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', CLE_PUBLIABLE_SUPABASE_FACTICE);
     vi.stubEnv('DASHBOARD_EMAILS', A);
@@ -50,18 +50,17 @@ describe('action « enregistrer les réglages »', () => {
     ['session d’un email de la liste d’un autre domaine', { email: emailFactice('personne-a', 'autre-domaine.example') }, '/connexion?motif=refuse'],
   ])('%s : refusée, aucune lecture ni écriture', async (_cas, session, chemin) => {
     claims = session;
-    const { enregistrerReglagesAction } = await import('@/app/reglages/actions');
-    await expect(enregistrerReglagesAction({ statut: 'initial', message: null, erreurs: {}, saisies: {} }, formulaire('14000'))).rejects.toThrow(chemin);
+    const { enregistrerAction } = await import('@/app/reglages/actions');
+    await expect(enregistrerAction(OPERATIONS)).rejects.toThrow(chemin);
     expect(creerDepot).not.toHaveBeenCalled();
-    expect(modifier).not.toHaveBeenCalled();
+    expect(enregistrer).not.toHaveBeenCalled();
   });
 
-  it('personne autorisée : enregistre avec son email comme auteur', async () => {
+  it('personne autorisée : enregistre avec son email comme auteur, puis la page est relue', async () => {
     claims = { email: A };
-    const { enregistrerReglagesAction } = await import('@/app/reglages/actions');
-    const etat = await enregistrerReglagesAction({ statut: 'initial', message: null, erreurs: {}, saisies: {} }, formulaire('14000'));
-    expect(etat.statut).toBe('enregistre');
-    expect(modifier).toHaveBeenCalledWith(A, { objectif_equipe_hebdo: 14000 });
+    const { enregistrerAction } = await import('@/app/reglages/actions');
+    expect((await enregistrerAction(OPERATIONS)).statut).toBe('enregistre');
+    expect(enregistrer).toHaveBeenCalledWith(A, { reglages: { objectif_equipe_hebdo: 14000 }, objectifs: [], absences: [], journees: [] });
     expect(revalidatePath).toHaveBeenCalledWith('/reglages');
   });
 });

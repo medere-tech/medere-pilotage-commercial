@@ -641,11 +641,13 @@ Après le déploiement de la PR du lot 7 et les étapes 8.1 à 8.5 :
 
 ### 8.8 Réglages
 
-Page **Réglages** : tous les réglages de la table `reglages`, modifiables par les personnes autorisées.
+Page **Réglages** : tous les réglages de la table `reglages`, les objectifs personnels, les absences et les
+journées spéciales, modifiables par les personnes autorisées. Rien n'est écrit avant **Enregistrer** ; tout
+part ensemble par la fonction `enregistrer_reglages_ecran` (tout ou rien, C57).
 Chaque modification entre au journal `reglages_journal` (qui, quand, réglage, ancienne et nouvelle
-valeur), affiché sous le formulaire ; le journal refuse toute modification ou suppression. Une
+valeur), affiché en bas de la page ; le journal refuse toute modification ou suppression. Une
 modification faite à la main dans l'éditeur SQL est journalisée aussi, avec l'auteur « SQL : » suivi
-du rôle.
+du rôle ; la page l'affiche « mise à jour technique ».
 
 ## 9. Journal des déclenchements (lot 7 bis)
 

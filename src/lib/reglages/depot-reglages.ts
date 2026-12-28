@@ -3,8 +3,8 @@ import { montant, type AppelRpc } from '@/lib/ca/lecteur';
 import type { Reglage } from './validation';
 
 /**
- * Accès aux réglages par les fonctions SQL du lot 7 (migration …_reglages_journal.sql).
- * Aucune fonction n'écrit dans le journal : il est rempli par la base seule.
+ * Accès aux réglages par les fonctions SQL des lots 7 et 9.4a (migrations …_reglages_journal.sql et
+ * …_reglages_ecran.sql). Seule voie d'écriture de l'écran Réglages. Aucune fonction n'écrit dans le journal : il est rempli par la base seule.
  */
 export type AbsenceJournal = { commercial_record_id: string; du: string; au: string };
 export type JourneeJournal = { jour: string; libelle: string };
@@ -29,12 +29,21 @@ export type LigneJournalReglage = {
   auteur: string;
   modifieLe: string;
 };
-export type Modification = { cle: string; ancienneValeur: string; nouvelleValeur: string };
+/** Toutes les modifications d'un clic sur « Enregistrer », déjà validées (src/lib/reglages/modifications.ts). */
+export type Modifications = {
+  reglages: Record<string, number>;
+  /** montant null : objectif retiré. */
+  objectifs: { commercial: string; mois: string; montant: number | null }[];
+  /** id null : ajout. */
+  absences: { id: number | null; commercial: string; du: string; au: string; supprimer: boolean }[];
+  journees: { id: number | null; jour: string; libelle: string; supprimer: boolean }[];
+};
 
 export type DepotReglages = {
   lire(): Promise<Reglage[]>;
   journal(limite: number): Promise<LigneJournalReglage[]>;
-  modifier(auteur: string, valeurs: Record<string, number>): Promise<Modification[]>;
+  /** Une seule transaction : tout est enregistré et journalisé, ou rien. */
+  enregistrer(auteur: string, modifications: Modifications): Promise<void>;
 };
 
 type Ligne = Record<string, unknown>;
@@ -84,12 +93,8 @@ export function creerDepotReglages(appeler: AppelRpc): DepotReglages {
         };
       });
     },
-    async modifier(auteur, valeurs) {
-      return ((await appeler('modifier_reglages', { p_auteur: auteur, p_valeurs: valeurs })) as Ligne[]).map((l) => ({
-        cle: texte(l.cle, 'modifier_reglages'),
-        ancienneValeur: montant(l.ancienne_valeur, 'modifier_reglages'),
-        nouvelleValeur: montant(l.nouvelle_valeur, 'modifier_reglages'),
-      }));
+    async enregistrer(auteur, modifications) {
+      await appeler('enregistrer_reglages_ecran', { p_auteur: auteur, p_modifications: modifications });
     },
   };
 }
