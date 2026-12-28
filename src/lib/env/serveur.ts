@@ -107,6 +107,18 @@ export function lireConfigSlack(env: Record<string, string | undefined>): { jeto
 }
 
 /**
+ * Contrôle du brief (lot 9.5) : même jeton de bot, mais destinataire à part (la personne qui
+ * supervise le dashboard). Aucun repli sur SLACK_DESTINATAIRE_ID, et le même identifiant dans
+ * les deux est refusé : ce message ne part jamais vers la destinataire du brief.
+ */
+export function lireConfigControleBrief(env: Record<string, string | undefined>): { jeton: string; destinataire: string } | VariablesAbsentes {
+  const v = lireFacultatives(env, ['SLACK_BOT_TOKEN', 'SLACK_SUPERVISION_ID'] as const);
+  if ('absentes' in v) return v;
+  if (v.SLACK_SUPERVISION_ID === env.SLACK_DESTINATAIRE_ID?.trim()) return { absentes: ['SLACK_SUPERVISION_ID'] };
+  return { jeton: v.SLACK_BOT_TOKEN, destinataire: v.SLACK_SUPERVISION_ID };
+}
+
+/**
  * Connexion des personnes (lot 7, Supabase Auth) : URL du projet et clé publiable
  * (`sb_publishable_…`). La clé publiable n'est lue que par le serveur (aucune variable
  * NEXT_PUBLIC_) : le navigateur ne parle jamais à Supabase. Jamais la clé secrète, qui

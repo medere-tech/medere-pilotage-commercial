@@ -29,7 +29,7 @@ describe('chemins pris par le proxy', () => {
     expect(correspond(url)).toBe(true);
   });
 
-  it.each(['/api/collecte/airtable', '/api/collecte/flunter', '/api/collecte/aircall', '/api/alertes', '/_next/static/chunks/app.js', '/favicon.ico'])(
+  it.each(['/api/collecte/airtable', '/api/collecte/flunter', '/api/collecte/aircall', '/api/alertes', '/api/controle-brief', '/_next/static/chunks/app.js', '/favicon.ico'])(
     '%s n’y passe pas (pg_cron : CRON_SECRET seul, sans session ; fichiers statiques)',
     (url) => {
       expect(correspond(url)).toBe(false);
@@ -38,6 +38,7 @@ describe('chemins pris par le proxy', () => {
 
   it('une route voisine d’une route pg_cron y passe (exclusion exacte, pas par préfixe)', () => {
     expect(correspond('/api/alertes-test')).toBe(true);
+    expect(correspond('/api/controle-brief-test')).toBe(true);
     expect(correspond('/api/collecteur')).toBe(true);
   });
 });

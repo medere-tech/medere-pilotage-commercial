@@ -82,6 +82,8 @@ export type LigneJournal = {
 
 export type ExecutionAlertes = { id: number; debut: string; fin: string | null; statut: string; motifs: string[]; nbCreees: number | null; nbEnvoyees: number | null; message: string | null };
 
+export type ControleBrief = { jour: string; motifNonControle: string | null; briefParti: boolean | null; cause: string | null; statutEnvoi: string };
+
 export type ReglageAlerte = { cle: string; valeur: string; unite: string; libelle: string };
 
 function entier(v: unknown): number {
@@ -233,6 +235,17 @@ export function creerLecteurPilotage(rpc: AppelRpc) {
         nbCreees: entierOuNull(l.nb_creees),
         nbEnvoyees: entierOuNull(l.nb_envoyees),
         message: (l.message as string | null) ?? null,
+      }));
+    },
+
+    /** Derniers contrôles du brief à 10 h 30 (lot 9.5), du plus récent au plus ancien. */
+    async controlesBrief(nombre = 10): Promise<ControleBrief[]> {
+      return (await appeler('controles_brief_recents', { p_nombre: nombre })).map((l) => ({
+        jour: jourOuNull(l.jour, 'controles_brief_recents')!,
+        motifNonControle: (l.motif_non_controle as string | null) ?? null,
+        briefParti: (l.brief_parti as boolean | null) ?? null,
+        cause: (l.cause as string | null) ?? null,
+        statutEnvoi: String(l.statut_envoi),
       }));
     },
 
