@@ -2,7 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { executerAlertes } from '@/lib/alertes/executer-alertes';
-import { regrouperJournal } from '@/lib/alertes/journal';
+import { listerJours, regrouperJournal, type BriefMontre } from '@/lib/alertes/journal';
 import { creerLecteurPilotage, type LigneJournal } from '@/lib/alertes/lecteur-pilotage';
 
 import { creerBaseMigree } from '../aide/base-test';
@@ -16,8 +16,8 @@ import { figerDate } from '../aide/horloge';
 figerDate();
 
 /*
- * Lot 8 ter, partie A : la page Alertes montre ce que la directrice commerciale a reçu. Un bloc par brief avec
- * ses alertes dedans, un bloc par alerte envoyée seule ; le reste dans le détail. Et une
+ * Page Alertes (lots 8 ter et 9.4b) : alertes du jour, briefs, alertes passées, chacune une
+ * seule fois, avec l'envoi inscrit en base ; le reste dans le détail. Et une
  * alerte groupée dans un brief ne part jamais seule sur Slack. Moteur réel sur PGlite,
  * Slack factice, données inventées. Le 09/12/2026 est un mercredi (Paris = UTC + 1).
  */
@@ -82,65 +82,84 @@ describe('A4 : une alerte groupée dans un brief ne part jamais seule', () => {
   });
 });
 
+const JOUR = '2026-12-09';
+
 describe('regrouperJournal', () => {
-  it('un bloc par message reçu, alertes du brief dans leur bloc, évaluations sans alerte dans le détail', async () => {
-    await heure('2026-12-08T08:10:00Z');
-    await insererDevis(base, [devis('envoye', '2026-12-01T09:00:00Z', '300.00', A)]);
-    const [brief] = await heure('2026-12-09T08:10:00Z');
-    const [seule] = await heure('2026-12-09T19:10:00Z');
+  it('alertes du jour, briefs et alertes passées : chaque alerte une seule fois, avec son envoi réel', async () => {
+    await base.query(`update reglages set valeur = 1 where cle = 'jours_sans_vente'`);
+    await insererDevis(base, [devis('envoye', '2026-11-20T12:00:00Z', '200.00', A)]);
+    await heure('2026-12-07T08:10:00Z'); // lundi : premier brief, le stock est l'état initial
+    await insererDevis(base, [devis('envoye', '2026-12-01T09:00:00Z', '300.00', A), devis('envoye', '2026-12-01T10:00:00Z', '100.50', A)]);
+    await heure('2026-12-09T08:10:00Z');
+    await heure('2026-12-09T19:10:00Z');
+    await base.query(`update reglages set valeur = 3 where cle = 'jours_sans_vente'`);
     const lignes = await journal('2026-12-09T20:00:00Z');
-    const { messages, details } = regrouperJournal(lignes, ANNEE);
+    const { aujourdhui, briefs, passees, details } = regrouperJournal(lignes, JOUR, ANNEE);
 
-    expect(messages.map((m) => m.titre)).toEqual(['Alerte du mercredi 09/12', 'Brief du mercredi 09/12', 'Brief du mardi 08/12']);
-    expect(messages.map((m) => m.statut)).toEqual(['envoyée sur Slack à 20\u00a0h\u00a010', 'envoyé sur Slack à 9\u00a0h\u00a010', 'envoyé sur Slack à 9\u00a0h\u00a010']);
-    expect(messages[0]!.contenu).toBe(seule);
-    expect(messages[1]!.contenu.split('\n').slice(0, 3)).toEqual(brief!.split('\n').slice(0, 3));
-    // Le brief ne donne que le compte des devis : le bloc les détaille, avec leur statut exact.
-    expect(messages[1]!.devis).toEqual([expect.stringMatching(/^Devis non signé depuis 7 jours \(Commercial A\) : 300,00/)]);
+    // Les deux devis du brief font une alerte, avec le nombre et le montant inscrits par la base.
+    const groupe = aujourdhui.filter((a) => a.regle === 'devis_franchis');
+    expect(groupe).toHaveLength(1);
+    expect(groupe[0]!.valeurs).toMatchObject({ nb: 2, montant: 400.5, seuil_jours: 7 });
+    expect(groupe[0]!.noms).toEqual(['Commercial A']);
+    expect(groupe[0]!.envoi).toMatchObject({ statut: 'envoye' });
+    // L'alerte du soir, partie seule, garde sa propre heure.
+    expect(aujourdhui.at(-1)).toMatchObject({ regle: 'equipe_mercredi', envoi: { statut: 'envoye' } });
+    expect(new Date(aujourdhui.at(-1)!.envoi.le!).toISOString()).toBe('2026-12-09T19:10:00.000Z');
+    // Même compte que la pastille du menu, calculée par la base.
+    const { rows } = await base.query<{ nb: number }>(`select nb from nb_alertes_du_jour('2026-12-09T20:00:00Z')`);
+    expect(aujourdhui).toHaveLength(rows[0]!.nb);
 
-    // Rien n'est répété : aucune ligne groupée ni envoyée dans le détail.
-    const montrees = new Set(lignes.filter((l) => l.declenchee && (l.regle === 'brief_matin' || l.briefId !== null || l.statutEnvoi === 'envoye')).map((l) => l.id));
-    expect(montrees.size).toBeGreaterThanOrEqual(5);
-    for (const d of details) expect(montrees.has(d.id)).toBe(false);
-    expect(details.every((d) => d.statut !== 'envoyé')).toBe(true);
-    expect(details.some((d) => d.statut === 'pas d’alerte')).toBe(true);
+    expect(briefs.map((b) => b.jour)).toEqual(['2026-12-09', '2026-12-07']);
+    expect(briefs[0]!.nbAlertes).toBe(aujourdhui.length - 1); // tout sauf celle du soir
+    expect(passees.length).toBeGreaterThan(0);
+    expect(passees.every((a) => a.jour === '2026-12-07')).toBe(true);
+    const cles = [...aujourdhui, ...passees].map((a) => a.cle);
+    expect(new Set(cles).size).toBe(cles.length);
+    expect(details.every((d) => d.statut === 'pas d’alerte')).toBe(true);
   });
 
-  it('brief jamais envoyé (Slack non branché) : dans le détail, pas parmi les messages reçus', async () => {
+  it('brief jamais envoyé (Slack non branché) : dans la liste, avec son état exact', async () => {
     await heure('2026-12-08T08:10:00Z', { slack: false });
-    const { messages, details } = regrouperJournal(await journal('2026-12-08T12:00:00Z'), ANNEE);
-    expect(messages).toEqual([]);
-    expect(details.find((d) => d.titre === 'Brief du mardi 08/12')).toMatchObject({ statut: 'pas d’envoi : Slack n’était pas encore branché' });
+    const { briefs } = regrouperJournal(await journal('2026-12-08T12:00:00Z'), JOUR, ANNEE);
+    expect(briefs).toMatchObject([{ jour: '2026-12-08', envoi: { statut: 'non_configure', le: null } }]);
   });
 
   const ligne = (l: Partial<LigneJournal>): LigneJournal => ({
     id: 1, regle: 'jours_sans_vente', cle: 'x', periodeDebut: null, periodeFin: null, commercialRecordId: null, devisRecordId: null, declenchee: true,
     valeurs: { nom: 'Commercial A', nb_jours: 3, jours: ['2026-12-16'], derniere_vente: null }, evalueeLe: '2026-12-22T08:10:00+00:00',
-    statutEnvoi: 'dans_le_brief', envoyeLe: null, erreurEnvoi: null, briefId: 9, ...l,
+    statutEnvoi: 'dans_le_brief', statutEffectif: 'envoye', envoyeLe: '2026-12-22T08:10:05+00:00', erreurEnvoi: null, briefId: 9, ...l,
   });
 
-  it('alerte groupée : « dans le brief du mardi 22/12 », jamais « envoyé »', () => {
-    // Brief hors de la fenêtre lue : l'alerte n'est pas perdue, et son statut reste exact.
-    const { messages, details } = regrouperJournal([ligne({})], ANNEE);
-    expect(messages).toEqual([]);
-    expect(details).toMatchObject([{ statut: 'dans le brief du mardi 22/12' }]);
+  it('alerte groupée : l’envoi est celui de son brief', () => {
+    const { passees } = regrouperJournal([ligne({ statutEffectif: 'echec', envoyeLe: null })], '2026-12-23', ANNEE);
+    expect(passees).toMatchObject([{ jour: '2026-12-22', envoi: { statut: 'echec', le: null } }]);
   });
 
-  it.each([
-    ['echec', 'échec de l’envoi sur Slack (trois essais au plus, un par heure)'],
-    ['a_envoyer', 'en attente d’envoi'],
-    ['expiree', 'pas d’envoi sur Slack : délai dépassé'],
-  ])('envoi « %s » : visible parmi les messages, avec un statut exact', (statutEnvoi, attendu) => {
-    const { messages } = regrouperJournal(
-      [ligne({ regle: 'equipe_mercredi', briefId: null, statutEnvoi, valeurs: { seuil_pct: 50, heure: '20:10', ca_equipe: 1, objectif: 2, seuil_montant: 1 } })],
-      ANNEE,
-    );
-    expect(messages).toMatchObject([{ statut: attendu }]);
+  it('alertes passées : la plus récente d’abord ; minuit passé, l’alerte du jour devient passée', () => {
+    const lignes = ['2026-12-21T08:10:00Z', '2026-12-22T22:59:00Z', '2026-12-22T23:01:00Z'].map((le, i) => ligne({ id: i + 1, evalueeLe: le, envoyeLe: le }));
+    const { aujourdhui, passees } = regrouperJournal(lignes, '2026-12-23', ANNEE);
+    expect(aujourdhui.map((a) => a.cle)).toEqual(['3']);
+    expect(passees.map((a) => a.cle)).toEqual(['2', '1']);
   });
 
-  it('devis du stock de départ : comptés sur une ligne, pas listés un par un', () => {
-    const stock = [1, 2, 3].map((id) => ligne({ id, regle: 'devis_non_signe', briefId: null, statutEnvoi: 'etat_initial' }));
-    const { messages, details, stockDevis } = regrouperJournal(stock, ANNEE);
-    expect({ messages, details, stockDevis }).toEqual({ messages: [], details: [], stockDevis: 3 });
+  it('devis du stock de départ : comptés sur une ligne, jamais une alerte', () => {
+    const stock = [1, 2, 3].map((id) => ligne({ id, regle: 'devis_non_signe', briefId: null, statutEnvoi: 'etat_initial', statutEffectif: 'etat_initial', envoyeLe: null }));
+    expect(regrouperJournal(stock, '2026-12-22', ANNEE)).toEqual({ aujourdhui: [], briefs: [], passees: [], details: [], stockDevis: 3 });
+  });
+});
+
+describe('listerJours : un jour ouvré sans brief se voit', () => {
+  const brief = (jour: string) => ({ jour }) as BriefMontre;
+  const ouvres = ['2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-28'];
+
+  it('du plus récent au plus ancien ; rien avant le premier brief ; aujourd’hui seulement une fois sa fenêtre passée', () => {
+    const briefs = [brief('2026-12-23'), brief('2026-12-21')];
+    const jours = (passee: boolean) => listerJours(briefs, ouvres, '2026-12-28', passee).map((j) => [j.jour, j.brief !== null]);
+    expect(jours(false)).toEqual([['2026-12-24', false], ['2026-12-23', true], ['2026-12-22', false], ['2026-12-21', true]]);
+    expect(jours(true)[0]).toEqual(['2026-12-28', false]);
+  });
+
+  it('calendrier non lu : les briefs seuls, sans inventer de manque', () => {
+    expect(listerJours([brief('2026-12-23')], null, '2026-12-28', true).map((j) => j.jour)).toEqual(['2026-12-23']);
   });
 });

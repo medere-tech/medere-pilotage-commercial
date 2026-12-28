@@ -1,202 +1,426 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { exigerAcces } from '@/lib/acces/garde';
+import { CarteErreur } from '@/app/_composants/carte-erreur';
+import { EcartPct } from '@/app/_composants/chiffres';
+import { Constat } from '@/app/_composants/constat';
+import { Etiquette, Icone } from '@/app/_composants/icones';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
-import { causeLisible } from '@/lib/alertes/controle-brief';
-import { regrouperJournal, type JournalRegroupe } from '@/lib/alertes/journal';
-import type { ControleBrief, ExecutionAlertes, ReglageAlerte } from '@/lib/alertes/lecteur-pilotage';
+import { Pagination } from '@/app/_composants/pagination';
+import { TetePage } from '@/app/_composants/tete';
+import { exigerAcces } from '@/lib/acces/garde';
+import { listerJours, regrouperJournal, type AlerteMontree, type BriefMontre, type JourDeBrief } from '@/lib/alertes/journal';
 import { creerLecteurPilotageSupabase } from '@/lib/alertes/lecteur-pilotage-supabase';
+import { formaterMessage } from '@/lib/alertes/message';
+import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
+import { caDuBrief, detailBrief, majuscule, phraseAlerte, phraseConstatAlertes, texteEnvoi } from '@/lib/constats/phrases-alertes';
 import { lireConfigControleBrief, lireConfigSlack } from '@/lib/env/serveur';
 import { accorder } from '@/lib/format/accords';
 import { formaterHeure, formaterInstant, formaterJour } from '@/lib/format/affichage';
-import { motifLisible } from '@/lib/format/motifs';
-import { afficherValeurReglage } from '@/lib/reglages/affichage';
+import { nomsCourts } from '@/lib/format/noms';
+import { lireNumeroPage, nbPages, TAILLE_PAGE } from '@/lib/kpi/pagination';
+import { creerLire } from '@/lib/lecture';
+import { valeurFormulaire } from '@/lib/reglages/validation';
+import { decalerJour, heureParis, jourParis } from '@/lib/temps/paris';
+
+import { ControlesBrief, Details } from './details';
 
 export const dynamic = 'force-dynamic';
 
 const JOURS_JOURNAL = 30;
 const NB_EXECUTIONS = 24;
+/** Jours montrés d'emblée, comme dans la maquette ; les autres se déplient. */
+const JOURS_MONTRES = 7;
+const lire = creerLire('page alertes');
 
-function texteExecution(e: ExecutionAlertes): string {
-  const debut = `Passage du ${formaterInstant(new Date(e.debut))}`;
-  if (e.statut === 'en_cours') return `${debut} : en cours`;
-  // Le message d'un échec est technique : il reste en base et dans les journaux du serveur.
-  if (e.statut !== 'succes') return `${debut} : échec, à signaler à l’équipe technique`;
-  const morceaux = [
-    accorder(e.nbCreees ?? 0, 'évaluation', 'évaluations'),
-    accorder(e.nbEnvoyees ?? 0, 'envoi', 'envois'),
-    ...e.motifs.map((m) => motifLisible(m)),
-    ...(e.message ? [motifLisible(e.message)] : []),
-  ];
-  return `${debut} : ${morceaux.join(' ; ')}`;
+type Parametres = Record<string, string | string[] | undefined>;
+type Court = (nom: string) => string;
+
+const TONS = { urgent: ['erreur', 'attention', 'Urgent'], a_relancer: ['alerte', 'horloge', 'À relancer'] } as const;
+
+/** Une ligne du journal illisible se signale à sa place, sans emporter la page. */
+function lisible<T>(cle: string, texte: () => T): T | null {
+  try {
+    return texte();
+  } catch (erreur) {
+    console.error(`page alertes, ${cle} : ${(erreur as Error).message}`);
+    return null;
+  }
 }
+const ILLISIBLE = { niveau: 'urgent', titre: 'Alerte illisible', detail: 'À signaler à l’équipe technique' } as const;
+const textesAlerte = (a: AlerteMontree, court: Court) => lisible(`alerte ${a.cle}`, () => phraseAlerte(a, court)) ?? ILLISIBLE;
 
-const SANS_CONTROLE: Record<string, string> = {
-  week_end: 'week-end',
-  jour_ferie: 'jour férié',
-  brief_plus_tard: 'brief réglé plus tard dans la matinée',
-};
-const MESSAGE_CONTROLE: Record<string, string> = {
-  non_configure: 'message non configuré',
-  envoi_en_cours: 'envoi du message coupé avant la fin',
-  envoye: 'message envoyé',
-  echec: 'échec de l’envoi du message',
-};
-
-function texteControle(c: ControleBrief): string {
-  const debut = `Contrôle du ${formaterJour(c.jour)}`;
-  if (c.briefParti === null) return `${debut} : pas de contrôle, ${SANS_CONTROLE[c.motifNonControle ?? ''] ?? 'motif inconnu'}`;
-  if (c.briefParti) return `${debut} : brief parti`;
-  return `${debut} : brief non parti, ${causeLisible(c.cause)} ; ${MESSAGE_CONTROLE[c.statutEnvoi] ?? 'message non suivi'}`;
-}
-
-/** Contrôle du brief à 10 h 30 (lot 9.5) : son état et ses derniers passages. `null` : lecture impossible. */
-function ControlesBrief({ controles, configure }: { controles: ControleBrief[] | null; configure: boolean }) {
+/** Où agir : la fiche de la personne, ou les devis. Une alerte d'équipe n'a pas de lien. */
+function LienAlerte({ alerte: a, court, forme }: { alerte: AlerteMontree; court: Court; forme: 'action' | 'ouvrir' }) {
+  if (a.commercialRecordId !== null) {
+    return (
+      <Link href={{ pathname: '/commerciaux', query: { commercial: a.commercialRecordId } }}>
+        {forme === 'action' ? 'Préparer un point' : 'Ouvrir'}
+        {a.nom !== null && <span className="lecture">{forme === 'action' ? ` avec ${court(a.nom)}` : ` la fiche de ${court(a.nom)}`}</span>}
+      </Link>
+    );
+  }
+  if (a.regle !== 'devis_franchis') return null;
   return (
-    <>
-      <h3>Contrôle du brief à {formaterHeure('10:30')}</h3>
-      <p className="note">
-        État : {configure ? 'configuré' : 'non configuré'}. Si le brief n’est pas parti, l’équipe technique est prévenue sur Slack.
-      </p>
-      {controles === null ? (
-        <p role="alert">Contrôles indisponibles : la base n’a pas répondu.</p>
-      ) : controles.length === 0 ? (
-        <p className="note">Aucun contrôle pour l’instant.</p>
+    <Link href="/devis-clients">
+      {forme === 'action' ? 'Voir les devis' : 'Ouvrir'}
+      {forme === 'ouvrir' && <span className="lecture"> les devis</span>}
+    </Link>
+  );
+}
+
+function Aujourdhui({ alertes, vide, court }: { alertes: AlerteMontree[]; vide: string; court: Court }) {
+  return (
+    <section className="carte a-traiter alertes-du-jour" aria-labelledby="t-du-jour">
+      <div className="carte-tete">
+        <h2 id="t-du-jour">Aujourd’hui</h2>
+        <Link href="/reglages#alertes">Modifier les seuils</Link>
+      </div>
+      {alertes.length === 0 ? (
+        <p className="vide">{vide}</p>
       ) : (
         <ul>
-          {controles.map((c) => (
-            <li key={c.jour}>{texteControle(c)}</li>
-          ))}
+          {alertes.map((a) => {
+            const p = textesAlerte(a, court);
+            const [ton, icone, mot] = TONS[p.niveau];
+            const envoi = a.envoi.le !== null ? formaterHeure(heureParis(new Date(a.envoi.le))) : texteEnvoi(a.envoi, undefined, true).court;
+            const agir = a.commercialRecordId !== null || a.regle === 'devis_franchis';
+            return (
+              <li key={a.cle} className={agir ? 'avec-lien' : undefined}>
+                <Etiquette ton={ton} icone={icone}>
+                  {mot}
+                </Etiquette>
+                <div>
+                  <b>{p.titre}</b> <span className="note hors-telephone">{p.detail}</span>{' '}
+                  <span className="note hors-ordinateur">
+                    {envoi}. {p.detail}
+                  </span>
+                </div>
+                <span className="note heure-envoi hors-telephone">{envoi}</span>
+                {agir && <LienAlerte alerte={a} court={court} forme="action" />}
+                {agir && <Icone nom="droite" taille={18} />}
+              </li>
+            );
+          })}
         </ul>
       )}
-    </>
+    </section>
   );
 }
 
-/** Détail replié : évaluations sans alerte, briefs non partis, stock de devis du départ, passages du moteur, contrôles du brief. */
-function Details({ journal, executions, controles }: { journal: JournalRegroupe; executions: ExecutionAlertes[]; controles: ReactNode }) {
+function LigneJour({ jour, brief, choisi }: JourDeBrief & { choisi: boolean }) {
+  const nom = <b>{majuscule(formaterJour(jour))}</b>;
+  if (brief === null) {
+    return (
+      <li>
+        <div>
+          <span>
+            {nom} <span className="note">Pas de brief ce jour-là</span>
+          </span>
+        </div>
+      </li>
+    );
+  }
+  const ca = lisible(`brief du ${jour}`, () => caDuBrief(brief.valeurs));
+  const alertes = brief.nbAlertes === 0 ? 'Aucune alerte' : accorder(brief.nbAlertes, 'alerte', 'alertes');
+  const { titre } = texteEnvoi(brief.envoi);
   return (
-    <details>
-      <summary>Détail des évaluations</summary>
-      {journal.stockDevis > 0 && (
-        <p className="note">
-          {accorder(journal.stockDevis, 'devis déjà ancien', 'devis déjà anciens')} à la mise en service des alertes : jamais envoyé
-          {journal.stockDevis > 1 ? 's' : ''}, à suivre dans la page Devis.
-        </p>
-      )}
-      {journal.details.length === 0 ? (
-        <p className="note">Aucune autre évaluation sur la période.</p>
-      ) : (
-        <ul className="journal">
-          {journal.details.map((d) => (
-            <li key={d.id}>
-              <p>
-                <strong>{d.titre}</strong> : {d.statut}
-              </p>
-              <pre className="message">{d.texte}</pre>
-            </li>
-          ))}
-        </ul>
-      )}
-      <h3>Derniers passages</h3>
-      <ul>
-        {executions.map((e) => (
-          <li key={e.id}>{texteExecution(e)}</li>
-        ))}
-      </ul>
-      {controles}
-    </details>
+    <li>
+      <Link href={{ pathname: '/alertes', query: { brief: jour }, hash: 'brief' }} aria-current={choisi ? 'true' : undefined}>
+        <span>
+          {nom} <span className="note">{alertes}</span> {titre !== null && <span className="note">{majuscule(titre.replace(/^Brief /, ''))}</span>}
+        </span>{' '}
+        <span>
+          <b>{ca?.ca ?? 'Non disponible'}</b>{' '}
+          <span className="note">{ca?.dernierJourOuvre === false ? 'veille' : 'dernier jour ouvré'}</span>
+        </span>
+      </Link>
+    </li>
   );
 }
 
-/** Page Alertes : les messages tels que la directrice commerciale les a reçus, le détail replié, les réglages. Affichage seul. */
-export default async function Alertes() {
-  // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
+function ListeBriefs({ jours, choisi }: { jours: JourDeBrief[]; choisi: string | null }) {
+  const liste = (js: JourDeBrief[]) => (
+    <ul>
+      {js.map((j) => (
+        <LigneJour key={j.jour} {...j} choisi={j.jour === choisi} />
+      ))}
+    </ul>
+  );
+  const anciens = jours.slice(JOURS_MONTRES);
+  return (
+    <section className="carte liste-briefs" aria-labelledby="t-briefs">
+      <h2 id="t-briefs">Briefs du matin</h2>
+      {jours.length === 0 ? (
+        <p className="vide">Aucun brief sur les {JOURS_JOURNAL} derniers jours.</p>
+      ) : (
+        <>
+          {liste(jours.slice(0, JOURS_MONTRES))}
+          {anciens.length > 0 && (
+            <details open={anciens.some((j) => j.jour === choisi)}>
+              <summary>Briefs plus anciens</summary>
+              {liste(anciens)}
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+const Ligne = ({ nom, children }: { nom: string; children: ReactNode }) => (
+  <div>
+    <dt>{nom}</dt>
+    <dd>{children}</dd>
+  </div>
+);
+
+/** Un brief tel qu'il est inscrit au journal : rien n'est recalculé. */
+function Brief({ brief, court }: { brief: BriefMontre; court: Court }) {
+  const envoi = texteEnvoi(brief.envoi);
+  const d = lisible(`brief du ${brief.jour}`, () => detailBrief(brief.valeurs, court));
+  const message = lisible(`message du ${brief.jour}`, () => formaterMessage({ id: 0, regle: 'brief_matin', cle: brief.jour, commercial_record_id: null, valeurs: brief.valeurs }));
+  return (
+    <section className="carte brief" aria-labelledby="brief">
+      <div className="carte-tete">
+        <h2 id="brief">Brief du {formaterJour(brief.jour)}</h2>
+        {envoi.titre === null && (
+          <Etiquette ton={brief.envoi.statut === 'envoye' ? 'succes' : 'neutre'} icone={brief.envoi.statut === 'envoye' ? 'coche' : 'horloge'}>
+            {envoi.court}
+          </Etiquette>
+        )}
+      </div>
+      {envoi.titre !== null && (
+        <div className="brief-non-recu">
+          <Icone nom="attention" trait={2} />
+          <p>
+            <b>{envoi.titre}</b> <span>{envoi.raison}</span>
+          </p>
+        </div>
+      )}
+      {d === null ? (
+        <p role="alert">Brief illisible : à signaler à l’équipe technique.</p>
+      ) : (
+        <>
+          <p className="brief-phrase">
+            {majuscule(d.quand)}
+            {'\u00a0'}: {d.ca === null ? 'CA non disponible.' : <><em>{d.ca}</em> de CA.</>}
+          </p>
+          <div className="brief-partie">
+            <h3>Semaine à date</h3>
+            <dl className="lignes">
+              <Ligne nom="CA">
+                {d.semaine.ca} sur {d.semaine.objectif}
+              </Ligne>
+              <Ligne nom="Reste à faire">{d.semaine.reste}</Ligne>
+              <Ligne nom="Projection">
+                {d.semaine.projection ?? <span className="attente">{d.semaine.projectionLe === null ? 'Après un premier jour ouvré terminé' : `Disponible ${d.semaine.projectionLe}`}</span>}
+              </Ligne>
+              <Ligne nom="Face à la semaine précédente">
+                {d.comparaison.pct !== null && <EcartPct pct={d.comparaison.pct} />} <span className="attente">{d.comparaison.texte}</span>
+              </Ligne>
+            </dl>
+          </div>
+          <div className="brief-partie">
+            <h3>Devis en attente</h3>
+            <p>{d.devis}</p>
+            {d.franchis !== null && <p className="note">{d.franchis}</p>}
+          </div>
+          {d.activite !== null && (
+            <>
+              <div className="brief-partie">
+                <h3>Activité du {d.activite.jour ?? 'dernier jour ouvré'}</h3>
+                {d.activite.nonVerifiee !== null ? (
+                  <p>Alertes d’appels non vérifiées : {d.activite.nonVerifiee}</p>
+                ) : (
+                  <p>{d.activite.sansAppel.length === 0 ? 'Personne sans appel' : `Sans appel : ${d.activite.sansAppel.join(', ')}`}</p>
+                )}
+              </div>
+              <div className="brief-partie">
+                <h3>Absents</h3>
+                {d.activite.absents.length === 0 ? (
+                  <p>Personne</p>
+                ) : (
+                  <ul>
+                    {d.activite.absents.map((a) => (
+                      <li key={a}>{a}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </>
+          )}
+        </>
+      )}
+      <div className="brief-partie">
+        <h3>Alertes du jour</h3>
+        {brief.alertes.length === 0 ? (
+          <p>Aucune alerte</p>
+        ) : (
+          <ul className="brief-alertes">
+            {brief.alertes.map((a) => {
+              const p = textesAlerte(a, court);
+              const [ton, icone] = TONS[p.niveau];
+              return (
+                <li key={a.cle}>
+                  <span className={`ton-${ton}`}>
+                    <Icone nom={icone} taille={16} trait={2} />
+                  </span>
+                  <span>
+                    {p.titre} <span className="note">{p.detail}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      {message !== null && (
+        <details className="brief-partie">
+          <summary>Texte du message Slack</summary>
+          <p className="note">Les chiffres sont ceux inscrits au moment du brief. La formulation est celle d’aujourd’hui : elle a pu changer depuis.</p>
+          <pre className="message">{message}</pre>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function AlertesPassees({ alertes, page, brief, court }: { alertes: AlerteMontree[]; page: number; brief: string | null; court: Court }) {
+  const courante = Math.min(page, Math.max(1, nbPages(alertes.length)));
+  const lignes = alertes.slice((courante - 1) * TAILLE_PAGE, courante * TAILLE_PAGE).map((a) => ({
+    a,
+    ...textesAlerte(a, court),
+    quand: a.envoi.le !== null ? majuscule(formaterInstant(new Date(a.envoi.le))) : `${majuscule(formaterJour(a.jour))}, ${texteEnvoi(a.envoi, undefined, true).court.replace(/^[EN]/, (l) => l.toLowerCase())}`,
+  }));
+  return (
+    <section className="carte alertes-passees" aria-labelledby="t-passees">
+      <h2 id="t-passees">Alertes passées</h2>
+      <p className="note">Chaque alerte est envoyée une seule fois. Vous la retrouvez ensuite ici pendant {JOURS_JOURNAL} jours.</p>
+      {lignes.length === 0 ? (
+        <p className="vide">Aucune alerte sur les {JOURS_JOURNAL} derniers jours.</p>
+      ) : (
+        <>
+          <div className="defilement hors-telephone">
+            <table aria-labelledby="t-passees">
+              <thead>
+                <tr>
+                  <th scope="col">Envoyée</th>
+                  <th scope="col">Alerte</th>
+                  <th scope="col">Détail</th>
+                  <th scope="col">Voir</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lignes.map((l) => (
+                  <tr key={l.a.cle}>
+                    <td>{l.quand}</td>
+                    <th scope="row">{l.titre}</th>
+                    <td>{l.detail}</td>
+                    <td>
+                      <LienAlerte alerte={l.a} court={court} forme="ouvrir" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="hors-ordinateur">
+            {lignes.map((l) => (
+              <li key={l.a.cle}>
+                <b>{l.titre}</b>{' '}
+                <span className="note">
+                  {l.quand}. {l.detail}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Pagination nom="alertes passées" unite="Alertes" page={courante} total={alertes.length} adresse={(n) => `/alertes?${brief === null ? '' : `brief=${brief}&`}page=${n}#t-passees`} />
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Tous les noms du journal : deux personnes au même prénom gardent leur nom entier, même si une seule a une alerte. */
+function nomsDuJournal(lignes: { valeurs: Record<string, unknown> }[]): string[] {
+  const nom = (x: unknown) => (typeof (x as { nom?: unknown } | null)?.nom === 'string' ? [(x as { nom: string }).nom] : []);
+  return lignes.flatMap(({ valeurs: v }) => {
+    const a = (v.activite ?? {}) as Record<string, unknown>;
+    return [v, ...[a.en_conge, a.sans_appel].flatMap((l) => (Array.isArray(l) ? l : []))].flatMap(nom);
+  });
+}
+
+/** Page Alertes (maquette) : alertes du jour, briefs du matin, alertes passées, lus au journal. Affichage seul. */
+export default async function Alertes({ searchParams }: { searchParams: Promise<Parametres> }) {
+  // Contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
   await exigerAcces();
+  const parametres = await searchParams;
   const lecteur = creerLecteurPilotageSupabase();
-  const slack = lireConfigSlack(process.env);
+  const maintenant = new Date();
+  const jour = jourParis(maintenant);
 
-  let journal: JournalRegroupe | null = null;
-  let executions: ExecutionAlertes[] = [];
-  let reglages: ReglageAlerte[] = [];
-  try {
-    const [lignes, passages, valeurs] = await Promise.all([lecteur.journal(JOURS_JOURNAL), lecteur.executions(NB_EXECUTIONS), lecteur.reglages()]);
-    journal = regrouperJournal(lignes);
-    executions = passages;
-    reglages = valeurs;
-  } catch (erreur) {
-    console.error(`page alertes : ${(erreur as Error).message}`);
+  const [lignes, fraicheur, ouvres, reglages, executions, controles] = await Promise.all([
+    lire('journal', () => lecteur.journal(JOURS_JOURNAL)),
+    lire('mises à jour', () => creerLecteurAujourdhuiSupabase().fraicheur()),
+    lire('jours ouvrés', () => lecteur.joursOuvres(decalerJour(jour, -JOURS_JOURNAL), jour)),
+    lire('réglages', () => lecteur.reglages()),
+    lire('passages', () => lecteur.executions(NB_EXECUTIONS)),
+    lire('contrôles du brief', () => lecteur.controlesBrief()),
+  ]);
+  const tete = <TetePage titre={titreEcran('alertes')} precision={formaterJour(jour)} fraicheur={fraicheur} retour="/plus" fraicheurTelephone={false} horsLigne={lignes === null} />;
+
+  if (lignes === null) {
+    return (
+      <>
+        <EnTete actif="alertes" />
+        <main id="contenu" className="aujourdhui">
+          {tete}
+          <CarteErreur action="/alertes" jour={null} />
+        </main>
+      </>
+    );
   }
 
-  // Lecture à part : sans elle, le reste de la page s'affiche quand même.
-  let controles: ControleBrief[] | null = null;
-  try {
-    controles = await lecteur.controlesBrief();
-  } catch (erreur) {
-    console.error(`page alertes, contrôles du brief : ${(erreur as Error).message}`);
-  }
-  const supervision = !('absentes' in lireConfigControleBrief(process.env));
+  const heure = (cle: string) => {
+    const r = reglages?.find((x) => x.cle === cle);
+    return r === undefined ? null : valeurFormulaire(r);
+  };
+  const fin = heure('heure_fin_brief_matin');
+  const fenetrePassee = fin !== null && heureParis(maintenant) >= fin;
+  const journal = regrouperJournal(lignes, jour);
+  const court = nomsCourts(nomsDuJournal(lignes));
+  const jours = listerJours(journal.briefs, ouvres, jour, fenetrePassee);
+  const demande = journal.briefs.find((b) => b.jour === parametres.brief) ?? null;
+  const brief = demande ?? journal.briefs[0] ?? null;
+  const constat = phraseConstatAlertes(
+    { alertes: journal.aujourdhui, briefDuJour: journal.briefs.find((b) => b.jour === jour) ?? null, jourOuvre: ouvres === null ? null : ouvres.includes(jour), heureBrief: heure('heure_brief_matin'), fenetrePassee },
+    court,
+  );
 
   return (
     <>
       <EnTete actif="alertes" />
-      <main id="contenu">
-        <h1>{titreEcran('alertes')}</h1>
-        <p className="sous-titre">
-          Évaluées chaque heure, heure de Paris. Aucune alerte ni brief si la collecte Airtable est en retard ; aucune alerte d’appels (premier appel tardif,
-          activité en baisse) si la collecte Aircall ou Flunter est en retard.
-        </p>
-        {'absentes' in slack ? (
+      <main id="contenu" className="aujourdhui">
+        {tete}
+        <Constat phrase={constat} />
+        {'absentes' in lireConfigSlack(process.env) && (
           <div className="alerte" role="status">
             <p>L’envoi sur Slack n’est pas branché. Les alertes restent visibles ici.</p>
           </div>
-        ) : (
-          <p className="note">Les messages partent sur Slack, en message direct à la destinataire.</p>
         )}
-
-        <h2>Messages des {JOURS_JOURNAL} derniers jours</h2>
-        {journal === null ? (
-          <p role="alert">Journal indisponible : la base n’a pas répondu.</p>
-        ) : (
-          <>
-            {journal.messages.length === 0 ? (
-              <p>Aucun message sur la période.</p>
-            ) : (
-              <ul className="journal">
-                {journal.messages.map((m) => (
-                  <li key={m.id}>
-                    <p>
-                      <strong>{m.titre}</strong> : {m.statut}
-                    </p>
-                    <pre className="message">{m.contenu}</pre>
-                    {m.devis.length > 0 && (
-                      <>
-                        <p className="note">Devis comptés dans ce brief :</p>
-                        <ul>
-                          {m.devis.map((d, i) => (
-                            <li key={i}>{d}</li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Details journal={journal} executions={executions} controles={<ControlesBrief controles={controles} configure={supervision} />} />
-          </>
-        )}
-
-        <h2>Réglages</h2>
-        <p className="note">Modifiables dans la page Réglages ; chaque modification y est journalisée.</p>
-        <ul>
-          {reglages.map((r) => (
-            <li key={r.cle}>
-              {r.libelle} : {afficherValeurReglage(r.valeur, r.unite)}
-            </li>
-          ))}
-        </ul>
+        <Aujourdhui alertes={journal.aujourdhui} vide={constat.suite ?? constat.titre} court={court} />
+        <div className="briefs">
+          <ListeBriefs jours={jours} choisi={brief?.jour ?? null} />
+          {brief !== null && <Brief brief={brief} court={court} />}
+        </div>
+        <AlertesPassees alertes={journal.passees} page={lireNumeroPage(parametres.page)} brief={demande?.jour ?? null} court={court} />
+        <Details
+          journal={journal}
+          executions={executions}
+          controles={<ControlesBrief controles={controles} configure={!('absentes' in lireConfigControleBrief(process.env))} />}
+        />
       </main>
     </>
   );

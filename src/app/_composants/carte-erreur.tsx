@@ -5,7 +5,7 @@ import { heureParis } from '@/lib/temps/paris';
 
 import { Icone } from './icones';
 
-export type Ecran = '/' | '/semaine' | '/mois' | '/historique' | '/kpi' | '/commerciaux';
+export type Ecran = '/' | '/semaine' | '/mois' | '/historique' | '/kpi' | '/commerciaux' | '/alertes';
 /** Ce que l'adresse portait déjà (période de la Vue détaillée) : à garder en rechargeant. */
 export type Champs = Record<string, string>;
 
@@ -38,9 +38,11 @@ export function CarteErreur({ action, jour, champs }: { action?: Ecran; jour: st
       <p>La connexion aux ventes, aux devis et aux appels a échoué à {formaterHeure(heureParis(new Date()))}. Vos données sont intactes : les chiffres reviendront dès que la connexion sera rétablie.</p>
       <div className="actions">
         <Reessayer action={action} jour={jour} champs={champs} />
-        <Link href="/alertes" className="bouton bouton-second">
-          Voir le brief de ce matin
-        </Link>
+        {action !== '/alertes' && (
+          <Link href="/alertes" className="bouton bouton-second">
+            Voir le brief de ce matin
+          </Link>
+        )}
       </div>
     </section>
   );

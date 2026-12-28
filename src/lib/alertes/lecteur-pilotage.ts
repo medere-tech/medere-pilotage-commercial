@@ -75,6 +75,8 @@ export type LigneJournal = {
   valeurs: Record<string, unknown>;
   evalueeLe: string;
   statutEnvoi: string;
+  /** Sort réel de l'envoi : celui du brief pour une alerte partie dedans. */
+  statutEffectif: string;
   envoyeLe: string | null;
   erreurEnvoi: string | null;
   briefId: number | null;
@@ -219,6 +221,7 @@ export function creerLecteurPilotage(rpc: AppelRpc) {
         valeurs: (l.valeurs as Record<string, unknown>) ?? {},
         evalueeLe: String(l.evaluee_le),
         statutEnvoi: String(l.statut_envoi),
+        statutEffectif: String(l.statut_effectif),
         envoyeLe: (l.envoye_le as string | null) ?? null,
         erreurEnvoi: (l.erreur_envoi as string | null) ?? null,
         briefId: entierOuNull(l.brief_id),
@@ -236,6 +239,11 @@ export function creerLecteurPilotage(rpc: AppelRpc) {
         nbEnvoyees: entierOuNull(l.nb_envoyees),
         message: (l.message as string | null) ?? null,
       }));
+    },
+
+    /** Jours ouvrés du calendrier du brief, bornes comprises, du plus ancien au plus récent (lot 9.4b). */
+    async joursOuvres(debut: string, fin: string): Promise<string[]> {
+      return (await appeler('jours_ouvres', { p_debut: debut, p_fin: fin })).map((l) => jourOuNull(l.jour, 'jours_ouvres')!);
     },
 
     /** Derniers contrôles du brief à 10 h 30 (lot 9.5), du plus récent au plus ancien. */
