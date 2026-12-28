@@ -2,6 +2,8 @@ import type { Comparaison, LigneComparaison, MoyenneActivite } from '@/lib/ca/le
 import { accorder } from '@/lib/format/accords';
 import { formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJour } from '@/lib/format/affichage';
 
+import { NomPersonne } from './nom';
+
 /*
  * Comparaisons à périmètre égal (règle C15) et moyennes d'activité (lot 4). Aucun
  * calcul : k, référence, écarts, pourcentages et moyennes viennent des fonctions
@@ -90,7 +92,9 @@ export function TableauComparaison({ id, comparaison }: { id: string; comparaiso
                   .filter((l) => l.bloc === g.bloc && l.ligne === 'commercial')
                   .map((l) => (
                     <tr key={l.commercialRecordId}>
-                      <th scope="row">{l.nom}</th>
+                      <th scope="row">
+                        <NomPersonne id={l.commercialRecordId} nom={l.nom} />
+                      </th>
                       <Cellules l={l} />
                     </tr>
                   ))}
@@ -147,7 +151,7 @@ export function TableauMoyennes(props: { id: string; titre: string; lignes: Moye
           {personnes.map((l) => (
             <tr key={l.commercialRecordId}>
               <th scope="row">
-                {l.nom}
+                <NomPersonne id={l.commercialRecordId} nom={l.nom} />
                 {l.joursAbsence > 0 && (
                   <small className="note">
                     {' '}

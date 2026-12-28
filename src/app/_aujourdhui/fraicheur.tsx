@@ -73,7 +73,7 @@ export function BandeauFraicheur({ fraicheur, horsLigne = false }: { fraicheur: 
         </span>
       ))}
       {retard === null && <span className="hors-telephone">Prochaine mise à jour {quand(fraicheur[0]!.prochaineMiseAJour)}</span>}
-      {ancienne !== null && <span className="hors-ordinateur">{retard === null ? `${ancienne}, prochaine à ${quand(fraicheur[0]!.prochaineMiseAJour)}` : `${nommer(justes)} ${ancienne}`}</span>}
+      {ancienne !== null && <span className="hors-ordinateur">{retard === null ? `${ancienne}, prochaine ${quand(fraicheur[0]!.prochaineMiseAJour).replace(/^(?=\d)/, 'à ')}` : `${nommer(justes)} ${ancienne}`}</span>}
     </div>
   );
 }

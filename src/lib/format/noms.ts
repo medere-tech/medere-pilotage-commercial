@@ -12,3 +12,24 @@ export function nomsCourts(noms: readonly (string | null)[]): (nom: string) => s
 
 /** « A », « A et B », « A, B et C ». */
 export const enumerer = (mots: readonly string[]): string => (mots.length < 2 ? (mots[0] ?? '') : `${mots.slice(0, -1).join(', ')} et ${mots.at(-1)}`);
+
+/** Qui est derrière un nom écrit dans une phrase : nom entier, ou prénom s'il est unique. */
+export type Annuaire = ReadonlyMap<string, string>;
+
+/** Un nom porté par deux personnes n'y figure pas : jamais la fiche d'une autre. */
+export function creerAnnuaire(personnes: readonly { id: string | null; nom: string | null }[], court = nomsCourts(personnes.map((p) => p.nom))): Annuaire {
+  const ids = new Map<string, Set<string>>();
+  for (const { id, nom } of personnes) {
+    if (id === null || nom === null) continue;
+    for (const n of [nom, court(nom)]) ids.set(n, (ids.get(n) ?? new Set<string>()).add(id));
+  }
+  return new Map([...ids].filter(([, s]) => s.size === 1).map(([n, s]) => [n, [...s][0]!]));
+}
+
+/** Découpe une phrase autour des noms connus, sans rien y changer. Un nom n'est jamais pris au milieu d'un mot. */
+export function decouperNoms(texte: string, annuaire: Annuaire): { texte: string; id: string | null }[] {
+  const noms = [...annuaire.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (noms.length === 0) return [{ texte, id: null }];
+  const morceaux = texte.split(new RegExp(`(?<![\\p{L}\\p{N}])(${noms.join('|')})(?![\\p{L}\\p{N}])`, 'u'));
+  return morceaux.map((m, i) => ({ texte: m, id: i % 2 === 1 ? annuaire.get(m)! : null })).filter((m) => m.texte !== '');
+}

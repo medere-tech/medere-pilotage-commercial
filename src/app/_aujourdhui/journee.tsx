@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 
 import { Etiquette, Icone } from '@/app/_composants/icones';
+import { NomPersonne, TexteAvecNoms } from '@/app/_composants/nom';
 import { placerBarre, type Groupe, type LignePersonne } from '@/lib/aujourdhui/journee';
 import type { PlusLongTrou } from '@/lib/aujourdhui/lecteur';
 import { formaterDureeHeures, formaterEuros, formaterEurosRonds, formaterHeure, formaterJour, formaterPct, formaterPctRond } from '@/lib/format/affichage';
 import { accorder } from '@/lib/format/accords';
+import type { Annuaire } from '@/lib/format/noms';
 
 /*
  * La journée par personne : un tableau sur ordinateur, des cartes sur téléphone. Un seul des deux est
@@ -62,7 +64,7 @@ const soir = (p: LignePersonne) => {
   return { appels: p.soir.appels === null ? null : accorder(p.soir.appels, 'appel', 'appels'), ventes: accorder(p.soir.ventes, 'vente', 'ventes') };
 };
 
-function CellulesAppels({ p, trouEquipe, lePlusLong = false }: { p: LignePersonne; trouEquipe?: PlusLongTrou | null; lePlusLong?: boolean }) {
+function CellulesAppels({ p, trouEquipe, annuaire, lePlusLong = false }: { p: LignePersonne; trouEquipe?: PlusLongTrou | null; annuaire?: Annuaire; lePlusLong?: boolean }) {
   const a = p.activite!;
   const t = trou(p);
   return (
@@ -76,7 +78,7 @@ function CellulesAppels({ p, trouEquipe, lePlusLong = false }: { p: LignePersonn
       <td>{a.contactsUniques}</td>
       <td>
         {trouEquipe ? formaterDureeHeures(trouEquipe.dureeSecondes) : lePlusLong ? <span className="tardif">{t.duree}</span> : t.duree}
-        {trouEquipe ? sous(trouEquipe.nom) : t.debut && sous(`dès ${t.debut}`)}
+        {trouEquipe ? sous(annuaire && trouEquipe.nom !== null ? <TexteAvecNoms texte={trouEquipe.nom} annuaire={annuaire} /> : trouEquipe.nom) : t.debut && sous(`dès ${t.debut}`)}
       </td>
     </>
   );
@@ -137,7 +139,7 @@ function raisonSansAppels(p: LignePersonne, aujourdhui: boolean): ReactNode | nu
 
 type Props = { groupe: Groupe; bornes: Bornes | null; aujourdhui: boolean };
 
-export function TableauJournee({ groupe, bornes, aujourdhui, nom, total, trouEquipe }: Props & { nom: string; total: string | null; trouEquipe: PlusLongTrou | null }) {
+export function TableauJournee({ groupe, bornes, aujourdhui, nom, total, trouEquipe, annuaire }: Props & { nom: string; total: string | null; trouEquipe: PlusLongTrou | null; annuaire?: Annuaire }) {
   const plage = bornes === null ? 'Journée' : `Journée, de ${formaterHeure(bornes.debut)} à ${formaterHeure(bornes.fin)}`;
   return (
     <div className="defilement tableau-large" role="region" aria-label={nom} tabIndex={0}>
@@ -163,7 +165,7 @@ export function TableauJournee({ groupe, bornes, aujourdhui, nom, total, trouEqu
             return (
               <tr key={p.cle}>
                 <th scope="row">
-                  {p.nom ?? 'Sans nom'}
+                  <NomPersonne id={p.cle} nom={p.nom} />
                   {p.retour !== null && enConge}
                 </th>
                 {raison ? (
@@ -204,7 +206,7 @@ export function TableauJournee({ groupe, bornes, aujourdhui, nom, total, trouEqu
                   <td>
                     <Barre p={groupe.total} bornes={null} />
                   </td>
-                  <CellulesAppels p={groupe.total} trouEquipe={trouEquipe} />
+                  <CellulesAppels p={groupe.total} trouEquipe={trouEquipe} annuaire={annuaire} />
                 </>
               )}
               <CellulesVentes p={groupe.total} />
@@ -267,7 +269,9 @@ function Carte({ p, bornes, aujourdhui }: { p: LignePersonne; bornes: Bornes | n
   return (
     <article className="carte carte-personne">
       <h3>
-        <span>{p.nom ?? 'Sans nom'}</span>{' '}
+        <span>
+          <NomPersonne id={p.cle} nom={p.nom} />
+        </span>{' '}
         {p.retour !== null && Number(p.ca?.ca ?? 0) === 0 ? enConge : <span>{p.ca === null ? NON_LU : formaterEuros(p.ca.ca)}</span>}
       </h3>
       {p.retour !== null && Number(p.ca?.ca ?? 0) !== 0 && enConge}

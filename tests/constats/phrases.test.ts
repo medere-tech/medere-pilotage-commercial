@@ -100,6 +100,17 @@ describe('constat du jour', () => {
     expect(dire(f('appels', true, null), f('ventes', true, null))!.slice(0, 2)).toEqual(['Les ventes, les devis et les appels ne sont plus à jour.', 'Ne tirez pas de conclusion avant la prochaine mise à jour, à 17 h 00.']);
   });
 
+  it('retard en fin de soirée : la prochaine mise à jour, le lendemain, s’écrit « le mardi », jamais « à le »', () => {
+    const l = (donnee: 'appels' | 'ventes') => ({ donnee, enRetard: true, derniereMiseAJour: '2026-12-21T12:00:00Z', prochaineMiseAJour: '2026-12-21T23:00:00Z' });
+    for (const x of [[l('appels')], [l('ventes')], [l('appels'), l('ventes')]]) {
+      const p = phraseRetard(x, '2026-12-21', '2026')!;
+      for (const t of [p.suite!, p.court!.suite!].map(lisible)) {
+        expect(t).toContain('le mardi 22/12 à 0 h 00');
+        expect(t).not.toMatch(/à le /);
+      }
+    }
+  });
+
   it('constat inconnu : erreur, jamais une phrase vide', () => {
     expect(() => constat('autre')).toThrow(/constat « autre » inconnu/);
   });

@@ -63,7 +63,7 @@ afterEach(() => {
 });
 
 type Page = (p: { searchParams: Promise<Record<string, string>> }) => Promise<ReactElement>;
-const PAGES = { semaine: () => import('@/app/semaine/page'), mois: () => import('@/app/mois/page'), historique: () => import('@/app/historique/page'), reglages: () => import('@/app/reglages/page') };
+const PAGES = { semaine: () => import('@/app/semaine/page'), mois: () => import('@/app/mois/page'), historique: () => import('@/app/historique/page'), reglages: () => import('@/app/reglages/page'), 'devis-clients': () => import('@/app/devis-clients/page') };
 async function rendre(page: keyof typeof PAGES, parametres: Record<string, string> = {}): Promise<string> {
   const { default: P } = (await PAGES[page]()) as { default: unknown };
   const html = renderToStaticMarkup(await (P as Page)({ searchParams: Promise.resolve(parametres) }));
@@ -80,7 +80,7 @@ const section = (html: string, id: string) => {
   return m[0];
 };
 const rangee = (html: string, id: string, nom: string) => {
-  const m = new RegExp(`<tr[^>]*><th scope="row">${nom}.*?</tr>`, 's').exec(section(html, id));
+  const m = new RegExp(`<tr[^>]*><th scope="row">(?:<a [^>]*>)?${nom}.*?</tr>`, 's').exec(section(html, id));
   if (!m) throw new Error(`pas de ligne pour ${nom}`);
   return texteVisible(m[0]);
 };
@@ -152,7 +152,7 @@ describe('Semaine en cours', () => {
     expect(c).toContain('En congé jusqu’au jeudi 24/12');
     expect(c).not.toContain('Décroche');
     expect(c).toMatch(/0,00 € 400 €\s*$/); // comparaison sans objet : case vide, jamais un écart de 100 %
-    const noms = [...section(html, 't-personnes').matchAll(/<th scope="row">([^<]+)/g)].map((m) => m[1]);
+    const noms = [...section(html, 't-personnes').matchAll(/<th scope="row">(?:<a [^>]*>)?([^<]+)/g)].map((m) => m[1]);
     expect(noms).toEqual(['Commercial A', 'Commercial B', 'Commercial C', 'Équipe']);
     expect(rangee(html, 't-personnes', 'Équipe')).toMatch(/550,00\s€/);
     const cartes = mot(section(html, 't-personnes').split('cartes-telephone')[1]!);
@@ -294,7 +294,7 @@ describe('Historique', () => {
     expect(mot(html)).toContain('L’ouverture des budgets DPC gonfle décembre et janvier.');
     expect(mot(html)).toMatch(/Comparaison avec l’an dernier disponible à partir du lundi 08\/02\/2027/); // C14 : semaine 5 de 2027 face au 26/01/2026, incomplète
     const personnes = section(html, 't-personnes');
-    expect([...personnes.matchAll(/<h3>([^<]+)/g)].map((m) => m[1])).toEqual(['Commercial A', 'Commercial B', 'Commercial C']);
+    expect([...personnes.matchAll(/<h3><a [^>]*>([^<]+)/g)].map((m) => m[1])).toEqual(['Commercial A', 'Commercial B', 'Commercial C']);
     expect(mot(personnes)).toMatch(/3 201 € depuis le lundi 02\/02/); // moins de 52 semaines couvertes : jamais « sur 12 mois »
     expect(new Set([...personnes.matchAll(/data-max="([^"]+)"/g)].map((m) => m[1])).size).toBe(1);
     expect(mot(section(html, 't-freelances'))).toMatch(/77 €/);
@@ -443,5 +443,46 @@ describe('Réglages (lot 9.4a), comme la maquette', () => {
     const html = await rendre('reglages');
     expect(mot(html)).toContain(message);
     expect(champ(html, reste)).toBeDefined();
+  });
+});
+
+describe('Devis et Réglages : mêmes états que les autres écrans (lot 9.4c)', () => {
+  it.each(['devis-clients', 'reglages'] as const)('%s, base en panne : carte d’erreur, aucun chiffre, bouton qui recharge cette page', async (page) => {
+    pannes = ['*'];
+    const html = await rendre(page);
+    expect(texteVisible(html)).toContain('Les données ne s’affichent pas.');
+    expect(texteVisible(html)).not.toMatch(/€|illisible/);
+    expect(html).toMatch(new RegExp(`<form(?=[^>]*action="/${page}")`));
+    expect(html).not.toContain('name="reglage:');
+  });
+
+  it('devis, ventes et devis en retard : dit en tête et dans le bandeau, avec un bouton', async () => {
+    await base.exec(`delete from collect_runs where source = 'airtable'`);
+    await collecte('airtable', '2026-12-22T09:00:00Z');
+    const html = await rendre('devis-clients');
+    expect(texteVisible(html)).toContain('Ventes et devis en retard');
+    expect(html).toContain('class="bandeau-retard"');
+    expect(html).toMatch(/<form(?=[^>]*action="\/devis-clients")/);
+  });
+
+  it('devis, seuls les appels en retard : pas de bandeau, cet écran ne montre aucun appel', async () => {
+    await base.exec(`delete from collect_runs where source <> 'airtable'`);
+    for (const s of ['aircall', 'flunter']) await collecte(s, '2026-12-22T09:00:00Z');
+    expect(await rendre('devis-clients')).not.toContain('class="bandeau-retard"');
+  });
+
+  it('devis, une partie en panne : dite à sa place, le reste s’affiche', async () => {
+    pannes = ['signature_devis'];
+    const html = await rendre('devis-clients');
+    expect(texteVisible(html)).toContain('Chiffres non lus');
+    expect(texteVisible(html)).toContain('Aucun devis en attente.');
+  });
+
+  it('aucun devis en attente ni archivé : dit en toutes lettres, sans liste vide', async () => {
+    await base.exec('delete from airtable_devis');
+    const html = await rendre('devis-clients');
+    expect(texteVisible(html)).toContain('Aucun devis en attente.');
+    expect(texteVisible(html)).toContain('Aucun devis archivé.');
+    expect(html).not.toContain('<ul></ul>');
   });
 });

@@ -24,7 +24,7 @@ import { defauts, texteVisible } from '../aide/textes';
 figerDate();
 
 let base: PGlite;
-vi.mock('@/lib/acces/garde', () => ({ exigerAcces: async () => ({ email: 'personne' }) }));
+vi.mock('@/lib/acces/garde', () => ({ exigerAcces: async () => 'personne' }));
 vi.mock('@/lib/ca/transport-recette', () => ({ transportRecette: () => (f: string, a: Record<string, unknown>) => rpcPglite(base, f, a) }));
 
 const A = 'recCOMMERCIALA01';
@@ -281,5 +281,44 @@ describe('noms des onglets et titres de page : ceux du brief, mot pour mot (déc
     const jour = await rendre(() => import('@/app/page'), { jour: '2026-12-21' });
     expect(titre(jour)).toBe('KPI du jour');
     expect(jour).toMatch(/<h1>KPI du jour<\/h1><p>lundi 21\/12<\/p>/);
+  });
+});
+
+describe('lot 9.4c : un nom ouvre la fiche de la personne, partout', () => {
+  const ECRANS_AVEC_NOMS: [string, () => Promise<{ default: unknown }>, Record<string, string>][] = [
+    ['KPI du jour', () => import('@/app/page'), {}],
+    ['KPI d’un jour passé', () => import('@/app/page'), { jour: '2026-12-21' }],
+    ['Semaine en cours', () => import('@/app/semaine/page'), {}],
+    ['Mois en cours', () => import('@/app/mois/page'), {}],
+    ['Historique', () => import('@/app/historique/page'), {}],
+    ['Vue détaillée', () => import('@/app/kpi/page'), {}],
+    ['Alertes', () => import('@/app/alertes/page'), {}],
+    ['Devis', () => import('@/app/devis-clients/page'), {}],
+  ];
+  const LIEN = /<a [^>]*href="\/commerciaux\?commercial=([^"&]+)[^"]*"[^>]*>(.*?)<\/a>/gs;
+
+  it.each(ECRANS_AVEC_NOMS)('%s', async (_nom, charger, parametres) => {
+    const html = await rendre(charger, parametres);
+    const liens = [...html.matchAll(LIEN)].map((m) => ({ id: m[1]!, lettre: /Commercial ([A-Z])/.exec(m[2]!)?.[1] })).filter((l) => l.lettre !== undefined);
+    expect(liens.length).toBeGreaterThan(0);
+    for (const l of liens) expect(l.id).toBe(`recCOMMERCIAL${l.lettre}01`);
+    // Hors liens : restent le message Slack (copie du texte envoyé), les dessins et les précisions des lecteurs d'écran.
+    const reste = html.replace(/<(a|pre|svg)\b.*?<\/\1>/gs, '').replace(/<!-- -->| aria-label="[^"]*"/g, '').replace(/<span class="lecture">[^<]*<\/span>/g, '');
+    expect(texteVisible(reste).match(/Commercial [A-Z]\b.*/g)).toBeNull();
+  });
+});
+
+describe('lot 9.4c : états des écrans Devis, Réglages et Plus', () => {
+  it('Devis : heures de mise à jour en tête', async () => {
+    expect(texteVisible(await rendre(() => import('@/app/devis-clients/page')))).toMatch(/À jour|en retard/);
+  });
+
+  it('Plus : adresse connectée, liens dans l’ordre de la maquette, mise à jour, déconnexion', async () => {
+    const html = await rendre(() => import('@/app/plus/page'));
+    const contenu = html.slice(html.indexOf('<main'));
+    expect([...contenu.matchAll(/<li><a href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/alertes', '/commerciaux', '/historique', '/devis-clients', '/reglages']);
+    const texte = texteVisible(contenu).replaceAll('\u00a0', ' ');
+    expect(texte).toContain('Connexion : personne');
+    for (const t of ['Mise à jour des données', 'Appels', 'Ventes', 'Devis', 'Prochaine mise à jour', 'Se déconnecter']) expect(texte).toContain(t);
   });
 });

@@ -3,22 +3,25 @@ import type { ReactNode } from 'react';
 
 import { CarteErreur } from '@/app/_composants/carte-erreur';
 import { EcartPct } from '@/app/_composants/chiffres';
-import { Constat } from '@/app/_composants/constat';
+import { BandeauRetard, Constat } from '@/app/_composants/constat';
 import { Etiquette, Icone } from '@/app/_composants/icones';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
+import { TexteAvecNoms } from '@/app/_composants/nom';
 import { Pagination } from '@/app/_composants/pagination';
 import { TetePage } from '@/app/_composants/tete';
 import { exigerAcces } from '@/lib/acces/garde';
 import { listerJours, regrouperJournal, type AlerteMontree, type BriefMontre, type JourDeBrief } from '@/lib/alertes/journal';
+import type { LigneJournal } from '@/lib/alertes/lecteur-pilotage';
 import { creerLecteurPilotageSupabase } from '@/lib/alertes/lecteur-pilotage-supabase';
 import { formaterMessage } from '@/lib/alertes/message';
 import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
+import { phraseRetard } from '@/lib/constats/phrases';
 import { caDuBrief, detailBrief, majuscule, phraseAlerte, phraseConstatAlertes, texteEnvoi } from '@/lib/constats/phrases-alertes';
 import { lireConfigControleBrief, lireConfigSlack } from '@/lib/env/serveur';
 import { accorder } from '@/lib/format/accords';
 import { formaterHeure, formaterInstant, formaterJour } from '@/lib/format/affichage';
-import { nomsCourts } from '@/lib/format/noms';
+import { creerAnnuaire, nomsCourts, type Annuaire } from '@/lib/format/noms';
 import { lireNumeroPage, nbPages, TAILLE_PAGE } from '@/lib/kpi/pagination';
 import { creerLire } from '@/lib/lecture';
 import { valeurFormulaire } from '@/lib/reglages/validation';
@@ -70,7 +73,7 @@ function LienAlerte({ alerte: a, court, forme }: { alerte: AlerteMontree; court:
   );
 }
 
-function Aujourdhui({ alertes, vide, court }: { alertes: AlerteMontree[]; vide: string; court: Court }) {
+function Aujourdhui({ alertes, vide, court, annuaire }: { alertes: AlerteMontree[]; vide: string; court: Court; annuaire: Annuaire }) {
   return (
     <section className="carte a-traiter alertes-du-jour" aria-labelledby="t-du-jour">
       <div className="carte-tete">
@@ -92,9 +95,14 @@ function Aujourdhui({ alertes, vide, court }: { alertes: AlerteMontree[]; vide: 
                   {mot}
                 </Etiquette>
                 <div>
-                  <b>{p.titre}</b> <span className="note hors-telephone">{p.detail}</span>{' '}
+                  <b>
+                    <TexteAvecNoms texte={p.titre} annuaire={annuaire} />
+                  </b>{' '}
+                  <span className="note hors-telephone">
+                    <TexteAvecNoms texte={p.detail} annuaire={annuaire} />
+                  </span>{' '}
                   <span className="note hors-ordinateur">
-                    {envoi}. {p.detail}
+                    {envoi}. <TexteAvecNoms texte={p.detail} annuaire={annuaire} />
                   </span>
                 </div>
                 <span className="note heure-envoi hors-telephone">{envoi}</span>
@@ -177,7 +185,7 @@ const Ligne = ({ nom, children }: { nom: string; children: ReactNode }) => (
 );
 
 /** Un brief tel qu'il est inscrit au journal : rien n'est recalculé. */
-function Brief({ brief, court }: { brief: BriefMontre; court: Court }) {
+function Brief({ brief, court, annuaire }: { brief: BriefMontre; court: Court; annuaire: Annuaire }) {
   const envoi = texteEnvoi(brief.envoi);
   const d = lisible(`brief du ${brief.jour}`, () => detailBrief(brief.valeurs, court));
   const message = lisible(`message du ${brief.jour}`, () => formaterMessage({ id: 0, regle: 'brief_matin', cle: brief.jour, commercial_record_id: null, valeurs: brief.valeurs }));
@@ -234,7 +242,9 @@ function Brief({ brief, court }: { brief: BriefMontre; court: Court }) {
                 {d.activite.nonVerifiee !== null ? (
                   <p>Alertes d’appels non vérifiées : {d.activite.nonVerifiee}</p>
                 ) : (
-                  <p>{d.activite.sansAppel.length === 0 ? 'Personne sans appel' : `Sans appel : ${d.activite.sansAppel.join(', ')}`}</p>
+                  <p>
+                    <TexteAvecNoms texte={d.activite.sansAppel.length === 0 ? 'Personne sans appel' : `Sans appel : ${d.activite.sansAppel.join(', ')}`} annuaire={annuaire} />
+                  </p>
                 )}
               </div>
               <div className="brief-partie">
@@ -244,7 +254,9 @@ function Brief({ brief, court }: { brief: BriefMontre; court: Court }) {
                 ) : (
                   <ul>
                     {d.activite.absents.map((a) => (
-                      <li key={a}>{a}</li>
+                      <li key={a}>
+                        <TexteAvecNoms texte={a} annuaire={annuaire} />
+                      </li>
                     ))}
                   </ul>
                 )}
@@ -268,7 +280,10 @@ function Brief({ brief, court }: { brief: BriefMontre; court: Court }) {
                     <Icone nom={icone} taille={16} trait={2} />
                   </span>
                   <span>
-                    {p.titre} <span className="note">{p.detail}</span>
+                    <TexteAvecNoms texte={p.titre} annuaire={annuaire} />{' '}
+                    <span className="note">
+                      <TexteAvecNoms texte={p.detail} annuaire={annuaire} />
+                    </span>
                   </span>
                 </li>
               );
@@ -287,7 +302,7 @@ function Brief({ brief, court }: { brief: BriefMontre; court: Court }) {
   );
 }
 
-function AlertesPassees({ alertes, page, brief, court }: { alertes: AlerteMontree[]; page: number; brief: string | null; court: Court }) {
+function AlertesPassees({ alertes, page, brief, court, annuaire }: { alertes: AlerteMontree[]; page: number; brief: string | null; court: Court; annuaire: Annuaire }) {
   const courante = Math.min(page, Math.max(1, nbPages(alertes.length)));
   const lignes = alertes.slice((courante - 1) * TAILLE_PAGE, courante * TAILLE_PAGE).map((a) => ({
     a,
@@ -316,8 +331,12 @@ function AlertesPassees({ alertes, page, brief, court }: { alertes: AlerteMontre
                 {lignes.map((l) => (
                   <tr key={l.a.cle}>
                     <td>{l.quand}</td>
-                    <th scope="row">{l.titre}</th>
-                    <td>{l.detail}</td>
+                    <th scope="row">
+                      <TexteAvecNoms texte={l.titre} annuaire={annuaire} />
+                    </th>
+                    <td>
+                      <TexteAvecNoms texte={l.detail} annuaire={annuaire} />
+                    </td>
                     <td>
                       <LienAlerte alerte={l.a} court={court} forme="ouvrir" />
                     </td>
@@ -329,9 +348,11 @@ function AlertesPassees({ alertes, page, brief, court }: { alertes: AlerteMontre
           <ul className="hors-ordinateur">
             {lignes.map((l) => (
               <li key={l.a.cle}>
-                <b>{l.titre}</b>{' '}
+                <b>
+                  <TexteAvecNoms texte={l.titre} annuaire={annuaire} />
+                </b>{' '}
                 <span className="note">
-                  {l.quand}. {l.detail}
+                  {l.quand}. <TexteAvecNoms texte={l.detail} annuaire={annuaire} />
                 </span>
               </li>
             ))}
@@ -343,12 +364,13 @@ function AlertesPassees({ alertes, page, brief, court }: { alertes: AlerteMontre
   );
 }
 
-/** Tous les noms du journal : deux personnes au même prénom gardent leur nom entier, même si une seule a une alerte. */
-function nomsDuJournal(lignes: { valeurs: Record<string, unknown> }[]): string[] {
-  const nom = (x: unknown) => (typeof (x as { nom?: unknown } | null)?.nom === 'string' ? [(x as { nom: string }).nom] : []);
-  return lignes.flatMap(({ valeurs: v }) => {
+/** Toutes les personnes du journal : deux personnes au même prénom gardent leur nom entier, même si une seule a une alerte. */
+function personnesDuJournal(lignes: Pick<LigneJournal, 'commercialRecordId' | 'valeurs'>[]): { id: string | null; nom: string }[] {
+  const texte = (x: unknown) => (typeof x === 'string' ? x : null);
+  return lignes.flatMap(({ commercialRecordId, valeurs: v }) => {
     const a = (v.activite ?? {}) as Record<string, unknown>;
-    return [v, ...[a.en_conge, a.sans_appel].flatMap((l) => (Array.isArray(l) ? l : []))].flatMap(nom);
+    const inscrites = [a.en_conge, a.sans_appel].flatMap((l) => (Array.isArray(l) ? (l as Record<string, unknown>[]) : []));
+    return [{ id: commercialRecordId, nom: texte(v.nom) }, ...inscrites.map((p) => ({ id: texte(p.commercial_record_id), nom: texte(p.nom) }))].flatMap(({ id, nom }) => (nom === null ? [] : [{ id, nom }]));
   });
 }
 
@@ -390,7 +412,10 @@ export default async function Alertes({ searchParams }: { searchParams: Promise<
   const fin = heure('heure_fin_brief_matin');
   const fenetrePassee = fin !== null && heureParis(maintenant) >= fin;
   const journal = regrouperJournal(lignes, jour);
-  const court = nomsCourts(nomsDuJournal(lignes));
+  const personnes = personnesDuJournal(lignes);
+  const court = nomsCourts(personnes.map((p) => p.nom));
+  const annuaire = creerAnnuaire(personnes, court);
+  const retard = fraicheur === null ? null : phraseRetard(fraicheur, jour);
   const jours = listerJours(journal.briefs, ouvres, jour, fenetrePassee);
   const demande = journal.briefs.find((b) => b.jour === parametres.brief) ?? null;
   const brief = demande ?? journal.briefs[0] ?? null;
@@ -404,18 +429,19 @@ export default async function Alertes({ searchParams }: { searchParams: Promise<
       <EnTete actif="alertes" />
       <main id="contenu" className="aujourdhui">
         {tete}
-        <Constat phrase={constat} />
+        {retard !== null && <BandeauRetard phrase={retard} action="/alertes" champs={demande === null ? {} : { brief: demande.jour }} />}
+        <Constat phrase={constat} annuaire={annuaire} />
         {'absentes' in lireConfigSlack(process.env) && (
           <div className="alerte" role="status">
             <p>L’envoi sur Slack n’est pas branché. Les alertes restent visibles ici.</p>
           </div>
         )}
-        <Aujourdhui alertes={journal.aujourdhui} vide={constat.suite ?? constat.titre} court={court} />
+        <Aujourdhui alertes={journal.aujourdhui} vide={constat.suite ?? constat.titre} court={court} annuaire={annuaire} />
         <div className="briefs">
           <ListeBriefs jours={jours} choisi={brief?.jour ?? null} />
-          {brief !== null && <Brief brief={brief} court={court} />}
+          {brief !== null && <Brief brief={brief} court={court} annuaire={annuaire} />}
         </div>
-        <AlertesPassees alertes={journal.passees} page={lireNumeroPage(parametres.page)} brief={demande?.jour ?? null} court={court} />
+        <AlertesPassees alertes={journal.passees} page={lireNumeroPage(parametres.page)} brief={demande?.jour ?? null} court={court} annuaire={annuaire} />
         <Details
           journal={journal}
           executions={executions}
