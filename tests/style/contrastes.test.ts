@@ -25,7 +25,7 @@ describe('contrastes des jetons', () => {
   });
   it.each([
     ...['texte', 'texte-second', 'texte-discret', 'marque', 'marque-fonce', 'erreur', 'succes', 'alerte'].flatMap((t) => [[t, 'surface'], [t, 'fond'], [t, 'survol']]),
-    ['texte-second', 'trait-doux'], ['texte', 'trait-doux'], ['succes', 'succes-fond'], ['alerte', 'alerte-fond'], ['erreur', 'erreur-fond'], ['marque', 'marque-fond'], ['marque-fonce', 'marque-fond'], ['surface', 'texte'], ['surface', 'marque'],
+    ['texte-second', 'trait-doux'], ['texte', 'trait-doux'], ['succes', 'succes-fond'], ['alerte', 'alerte-fond'], ['erreur', 'erreur-fond'], ['erreur', 'baisse-fond'], ['texte', 'baisse-fond'], ['texte-discret', 'baisse-fond'], ['marque', 'marque-fond'], ['marque-fonce', 'marque-fond'], ['surface', 'texte'], ['surface', 'marque'],
   ])('texte %s sur %s : 4,5 au moins', (texte, fond) => {
     expect(contraste(jeton(texte!), jeton(fond!))).toBeGreaterThanOrEqual(4.5);
   });

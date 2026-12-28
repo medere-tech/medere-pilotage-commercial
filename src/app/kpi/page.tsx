@@ -1,14 +1,12 @@
-import Link from 'next/link';
 import { Suspense } from 'react';
 
 import { CarteErreur, type Champs } from '@/app/_composants/carte-erreur';
-import { ConstatEcran } from '@/app/_composants/constat';
-import { Icone } from '@/app/_composants/icones';
+import { ConstatAttente, ConstatEcran } from '@/app/_composants/constat';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import { TetePage } from '@/app/_composants/tete';
+import { PeriodeVide } from '@/app/_vue-detaillee/commun';
 import { Decroche, DecrocheAttente } from '@/app/_vue-detaillee/decroche';
-import { ClientsAReinscrire, ClientsAttente, Relances, RelancesAttente } from '@/app/_vue-detaillee/listes';
 import { ChoixPeriode } from '@/app/_vue-detaillee/periode';
 import { Appels, Clients, OrigineCa, QuestionAttente, Signature, TITRES } from '@/app/_vue-detaillee/questions';
 import { exigerAcces } from '@/lib/acces/garde';
@@ -42,37 +40,10 @@ async function ConstatVue({ lecture, retard, champs: c }: { lecture: Promise<Lig
   return <ConstatEcran code={constat?.code} phrase={constat === null ? null : phraseVueDetaillee(constat)} retard={retard} action="/kpi" champs={c} />;
 }
 
-function ConstatAttente() {
-  return (
-    <div>
-      <p className="lecture" role="status">
-        Lecture du constat en cours
-      </p>
-      <div className="squelette squelette-phrase" aria-hidden="true" />
-    </div>
-  );
-}
-
-/** État « vide » de la maquette : une période sans aucun jour ouvré, ni appel, ni vente, ni devis. */
-function PeriodeVide({ raison }: { raison: string }) {
-  return (
-    <section className="carte periode-vide" aria-labelledby="t-vide">
-      <span className="rond" aria-hidden="true">
-        <Icone nom="analyse" taille={26} />
-      </span>
-      <h2 id="t-vide">Aucune donnée sur cette période.</h2>
-      <p>{raison} : ni appel, ni vente, ni devis. Choisissez une période qui contient au moins un jour ouvré.</p>
-      <Link href="/kpi?periode=90_jours" className="bouton bouton-fort">
-        Revenir à 90 jours
-      </Link>
-    </section>
-  );
-}
-
 /**
- * Vue détaillée (lot 9.3.1b, maquette Analyse) : le constat, où ça décroche, quatre questions, puis les
- * devis à relancer et les clients à réinscrire. Aucun calcul : chaque chiffre vient de la base (C16, C17,
- * C22, C23, C26, C43 à C48). Chaque partie s'affiche dès qu'elle est lue, sans retenir les autres.
+ * Vue détaillée (lot 9.3.1b, maquette Analyse) : le constat, où ça décroche, puis quatre questions. Les
+ * devis à relancer et les clients à réinscrire sont dans la fiche de chaque commercial. Aucun calcul : chaque
+ * chiffre vient de la base (C16, C17, C22, C23, C26, C43 à C48). Chaque partie s'affiche dès qu'elle est lue, sans retenir les autres.
  */
 export default async function VueDetaillee({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   // Lot 7 : contrôle d'accès avant toute lecture de données (src/lib/acces/garde.ts).
@@ -139,7 +110,7 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
         <EnTete actif="kpi" />
         <main id="contenu" className="aujourdhui">
           {enTete}
-          <PeriodeVide raison={vide} />
+          <PeriodeVide raison={vide} retour="/kpi?periode=90_jours" />
         </main>
       </>
     );
@@ -167,12 +138,9 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
       return v === undefined ? null : formaterReglage(v);
     };
     const joursSansAppel = reglage('délai sans appel', 'seuil_clients_non_appeles_jours', () => kpi.reglages());
-    const delaiDevis = reglage('délai des devis', 'seuil_devis_jours', () => pilotage.reglages());
-    const aTraiter = lire('devis à relancer', () => ecran.aTraiter());
     const anciennete = lire('devis par ancienneté', () => kpi.devisParAnciennete());
     const signature = lire('signature', () => pilotage.signature(d.periode, d.jour, null, d.du));
     const attente = lire('devis en attente', () => pilotage.devisEnAttente());
-    const devis = lire('liste des devis', () => pilotage.listeDevisEnAttente());
     const types = lire('types de client', () => kpi.clientsParType(d));
     const taux = lire('désinscriptions', () => kpi.tauxDesinscription(d));
     const ca = bornes === null ? Promise.resolve(null) : lire('CA', () => kpi.caParLigne(bornes.debut, bornes.fin, aujourdhui));
@@ -184,7 +152,7 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
           <ConstatVue lecture={constat} retard={fraicheur === null ? null : phraseRetard(fraicheur, aujourdhui)} champs={champs(p)} />
         </Suspense>
         <Suspense fallback={<DecrocheAttente />}>
-          <Decroche lecture={decroche} mois={MOIS.format(new Date(`${d.jour}T12:00:00Z`))} annee={annee} joursSansAppel={joursSansAppel} />
+          <Decroche lecture={decroche} mois={MOIS.format(new Date(`${d.jour}T12:00:00Z`))} champs={champs(p)} annee={annee} joursSansAppel={joursSansAppel} />
         </Suspense>
         <div className="questions">
           <Suspense fallback={<QuestionAttente id="t-appels" titre={TITRES['t-appels']} />}>
@@ -200,14 +168,10 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
             <OrigineCa ca={ca} specialites={specialites} formats={formats} cle={p.cle} />
           </Suspense>
         </div>
-        <Suspense fallback={<RelancesAttente />}>
-          <Relances devis={devis} decroche={decroche} anciennete={anciennete} aTraiter={aTraiter} delai={delaiDevis} />
-        </Suspense>
       </>
     );
   }
   const contenu = choisie === null ? null : surPeriode(choisie);
-  const page = lourde('liste des clients à réinscrire', () => kpi.clientsAReinscrirePage(0));
 
   return (
     <>
@@ -215,9 +179,6 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
       <main id="contenu" className="aujourdhui">
         {enTete}
         {contenu}
-        <Suspense fallback={<ClientsAttente />}>
-          <ClientsAReinscrire page={page} clients={clients} />
-        </Suspense>
       </main>
     </>
   );

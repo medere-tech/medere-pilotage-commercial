@@ -1,6 +1,8 @@
 import { jourOuNull, montant, montantOuNull, uneDecimale, type AppelRpc } from '../ca/lecteur.ts';
 import type { LigneConstat } from '../constats/phrases.ts';
+import { jourParis } from '../temps/paris.ts';
 
+import { TAILLE_PAGE } from './pagination.ts';
 import type { DemandePeriode, Historique } from './periode.ts';
 
 /*
@@ -120,15 +122,34 @@ export type LigneAnciennete = Identite & { tranche: Tranche; nbDevis: number; mo
 export type LignePart = Identite & { type: 'valeur' | 'autres' | 'non_renseigne'; valeur: string | null; nbValeurs: number; ca: string; nbTransactions: number; partPct: string | null };
 
 export type ClientPage = {
+  /** Rang dans la liste entière de la personne, à partir de 1. */
+  rang: number;
   clientRecordId: string;
-  commercialRecordId: string | null;
-  nom: string | null;
-  bloc: string;
   specialite: string | null;
   montantReference: string;
-  dernierAppel: string | null;
+  /** Jours de Paris écoulés depuis le dernier appel connu ; null : aucun. */
+  joursDepuisAppel: number | null;
   etatAppel: 'appele' | 'jamais' | 'sans_numero';
 };
+
+export type DevisPage = { rang: number; devisRecordId: string; montant: string; creeLe: string; ancienneteJours: number; /** Plus de 30 jours (C44). */ tresAncien: boolean };
+
+export type PersonneSuivie = { commercialRecordId: string; nom: string; bloc: string; caSeulement: boolean };
+
+export type CleEtape = 'appels_par_jour' | 'taux_decroche' | 'conversion' | 'signature' | 'panier_moyen' | 'premier_appel';
+/** Une étape de l'appel à la vente (C52) ; l'écart, le motif et la plus forte baisse sont décidés par la base. */
+export type Etape = {
+  etape: CleEtape;
+  valeur: number | null;
+  avant: number | null;
+  equipe: number | null;
+  ecartPct: string | null;
+  base: number;
+  motif: 'non_suivi' | 'indisponible' | 'sans_donnee' | null;
+  detailMotif: string | null;
+  plusForteBaisse: boolean;
+};
+export type Fiche = { etapes: Etape[]; constat: LigneConstat; sujets: LigneConstat[] };
 
 export type LigneCa = Identite & { ca: string; nbTransactions: number };
 
@@ -369,22 +390,66 @@ export function creerLecteurKpi(rpc: AppelRpc) {
       }));
     },
 
-    /** C46 : une page de clients à réinscrire. Au-delà de la fin : aucune ligne, et un total inconnu (0). */
-    async clientsAReinscrirePage(decalage: number): Promise<{ total: number; lignes: ClientPage[] }> {
+    /** C46 : une page des clients à réinscrire d'une personne. Au-delà de la fin : aucune ligne, et un total inconnu (0). */
+    async clientsAReinscrirePage(commercial: string, decalage: number): Promise<{ total: number; lignes: ClientPage[] }> {
       const f = 'clients_a_reinscrire_page';
-      const lignes = await appeler(f, { p_decalage: decalage });
+      const lignes = await appeler(f, { p_commercial: commercial, p_limite: TAILLE_PAGE, p_decalage: decalage });
       return {
         total: entier(lignes[0]?.nb_total ?? 0),
         lignes: lignes.map((l) => ({
+          rang: entier(l.rang),
           clientRecordId: String(l.client_record_id),
-          commercialRecordId: texteOuNull(l.commercial_record_id),
-          nom: texteOuNull(l.nom),
-          bloc: String(l.bloc),
           specialite: texteOuNull(l.specialite),
           montantReference: montant(l.montant_reference ?? 0, f),
-          dernierAppel: texteOuNull(l.dernier_appel),
+          joursDepuisAppel: entierOuNull(l.jours_depuis_appel),
           etatAppel: l.etat_appel as ClientPage['etatAppel'],
         })),
+      };
+    },
+
+    /** C55 : une page des devis à relancer d'une personne, du plus ancien au plus récent. */
+    async devisARelancerPage(commercial: string, decalage: number): Promise<{ total: number; montantTotal: string; lignes: DevisPage[] }> {
+      const f = 'devis_a_relancer_page';
+      const lignes = await appeler(f, { p_commercial: commercial, p_limite: TAILLE_PAGE, p_decalage: decalage });
+      return {
+        total: entier(lignes[0]?.nb_total ?? 0),
+        montantTotal: montant(lignes[0]?.montant_total ?? 0, f),
+        lignes: lignes.map((l) => ({
+          rang: entier(l.rang),
+          devisRecordId: String(l.devis_record_id),
+          montant: montant(l.montant ?? 0, f),
+          creeLe: jourParis(new Date(String(l.cree_le))),
+          ancienneteJours: entier(l.anciennete_jours),
+          tresAncien: l.tres_ancien === true,
+        })),
+      };
+    },
+
+    /** Personnes suivies, dans l'ordre des écrans : équipe, CA seulement, puis freelances. */
+    async personnes(): Promise<PersonneSuivie[]> {
+      return (await appeler('ordre_personnes')).map((l) => ({ commercialRecordId: String(l.commercial_record_id), nom: texteOuNull(l.nom) ?? 'Sans nom', bloc: String(l.bloc), caSeulement: l.perimetre === 'equipe_ca_seulement' }));
+    },
+
+    /** C52 à C54 : étapes, constat et sujets d'une personne ; null si elle n'est pas suivie. */
+    async fiche(commercial: string, d: DemandePeriode): Promise<Fiche | null> {
+      const f = 'fiche_commercial';
+      const [l] = await appeler(f, { p_commercial: commercial, ...periodeArgs(d, null) });
+      if (!l) return null;
+      const nombre = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+      return {
+        etapes: (l.etapes as LigneSql[]).map((e) => ({
+          etape: e.etape as CleEtape,
+          valeur: nombre(e.valeur),
+          avant: nombre(e.avant),
+          equipe: nombre(e.equipe),
+          ecartPct: uneDecimale(e.ecart_pct, f),
+          base: entier(e.base),
+          motif: texteOuNull(e.motif) as Etape['motif'],
+          detailMotif: texteOuNull(e.detail_motif),
+          plusForteBaisse: e.plus_forte_baisse === true,
+        })),
+        constat: l.constat as LigneConstat,
+        sujets: l.sujets as LigneConstat[],
       };
     },
 

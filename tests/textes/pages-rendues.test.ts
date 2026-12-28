@@ -95,6 +95,11 @@ describe('aucun texte interdit dans ce que la directrice commerciale reçoit', (
     ['vue détaillée, 90 jours', () => import('@/app/kpi/page'), { periode: '90_jours' }],
     ['vue détaillée, printemps', () => import('@/app/kpi/page'), { periode: 'personnalisee', du: '2026-03-01', au: '2026-03-31' }],
     ['vue détaillée, période refusée', () => import('@/app/kpi/page'), { periode: 'personnalisee', du: '2025-01-01', au: '2026-03-31' }],
+    ['fiche, 90 jours', () => import('@/app/commerciaux/page'), {}],
+    ['fiche, mois précédent', () => import('@/app/commerciaux/page'), { periode: 'mois_precedent' }],
+    ['fiche, CA seulement', () => import('@/app/commerciaux/page'), { commercial: 'recCOMMERCIALC01', periode: 'mois' }],
+    ['fiche, freelance', () => import('@/app/commerciaux/page'), { commercial: 'recCOMMERCIALF01', periode: 'semaine' }],
+    ['fiche, personne inconnue', () => import('@/app/commerciaux/page'), { commercial: 'inconnue' }],
   ];
   it.each(PAGES)('page %s', async (_nom, charger, parametres) => {
     const texte = texteVisible(await rendre(charger, parametres));
@@ -136,7 +141,7 @@ describe('partie A : page Alertes', () => {
 describe('partie C : vue détaillée', () => {
   /** Parties qui dépendent de la période : du constat aux devis à relancer. */
   const sansInsecables = (texte: string) => texte.replaceAll('\u00a0', ' ');
-  const blocs = (html: string) => sansInsecables(texteVisible(html.slice(html.indexOf('id="t-decroche"'), html.indexOf('id="t-relances"'))));
+  const blocs = (html: string) => sansInsecables(texteVisible(html.slice(html.indexOf('id="t-decroche"'), html.indexOf('</main>'))));
   const carte = (html: string, id: string) => sansInsecables(texteVisible(new RegExp(`<section[^>]*aria-labelledby="${id}".*?</section>`, 's').exec(html)![0]));
 
   it('cinq périodes et un calendrier du/au, borné, dans l’adresse', async () => {
@@ -200,7 +205,6 @@ describe('partie C : vue détaillée', () => {
     const html = await kpi({ periode: 'personnalisee', ...dates });
     expect(html).toContain('role="alert"');
     for (const id of ['t-decroche', 't-appels', 't-signature', 't-clients', 't-ca']) expect(html).not.toContain(`id="${id}"`);
-    expect(html).toContain('id="t-reinscrire"');
   });
 });
 
@@ -244,11 +248,11 @@ describe('noms des onglets et titres de page : ceux du brief, mot pour mot (déc
     ['/plus', 'Plus', () => import('@/app/plus/page')],
   ];
 
-  it('menu : neuf entrées, noms complets, adresses inchangées', async () => {
+  it('menu : dix entrées, noms complets, adresses inchangées', async () => {
     const html = await rendre(() => import('@/app/plus/page'));
     const menu = /<nav aria-label="Navigation principale">.*?<\/nav>/s.exec(html)![0];
     const liens = [...menu.matchAll(/<a[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gs)].map((m) => [m[1], texteVisible(m[2]!).trim().replace(/\d+, \d+ alertes? aujourd’hui$/, '')]); // sans la pastille des alertes
-    expect(liens).toEqual(ONGLETS.map(([adresse, nom]) => [adresse, nom]));
+    expect(liens).toEqual([...ONGLETS.slice(0, 5), ['/commerciaux', 'Commerciaux'], ...ONGLETS.slice(5)].map(([adresse, nom]) => [adresse, nom]));
   });
 
   it.each(ONGLETS)('%s : titre « %s »', async (_adresse, nom, charger) => {

@@ -12,6 +12,7 @@ import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabas
 export const dynamic = 'force-dynamic';
 
 const DETAILS: Partial<Record<(typeof ECRANS)[number]['cle'], string>> = {
+  commerciaux: 'Une fiche par personne',
   historique: '12 mois face à l’an dernier',
   'devis-clients': 'Devis à relancer et clients à réinscrire',
   reglages: 'Objectif, seuils, absences et journées spéciales',

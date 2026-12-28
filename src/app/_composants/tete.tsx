@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { BandeauFraicheur, enRetard } from '@/app/_aujourdhui/fraicheur';
 import type { Fraicheur } from '@/lib/aujourdhui/lecteur';
@@ -20,10 +21,12 @@ type Props = {
   fraicheurTelephone?: boolean;
   /** Aucune donnée lue : « Hors ligne » (maquette E_Erreur). */
   horsLigne?: boolean;
+  /** Choix propres à l'écran, à la place des heures de mise à jour (maquette Fiche) : elles sont alors en bas de page. */
+  choix?: ReactNode;
 };
 
 /** En-tête d'un écran : titre, précision, alertes sur téléphone, heures de mise à jour. */
-export function TetePage({ titre, precision, precisionTelephone, fraicheur, retour = null, fraicheurTelephone = true, horsLigne = false }: Props) {
+export function TetePage({ titre, precision, precisionTelephone, fraicheur, retour = null, fraicheurTelephone = true, horsLigne = false, choix }: Props) {
   return (
     <header className={retour === null ? 'page-tete' : 'page-tete avec-retour'}>
       {retour !== null && (
@@ -41,7 +44,9 @@ export function TetePage({ titre, precision, precisionTelephone, fraicheur, reto
         <span className="lecture">{titreEcran('alertes')}</span>
         <AlertesDuJour />
       </Link>
-      {horsLigne || fraicheurTelephone || enRetard(fraicheur ?? []) !== null || fraicheur === null ? (
+      {choix !== undefined ? (
+        choix
+      ) : horsLigne || fraicheurTelephone || enRetard(fraicheur ?? []) !== null || fraicheur === null ? (
         <BandeauFraicheur fraicheur={fraicheur} horsLigne={horsLigne} />
       ) : (
         <div className="hors-telephone">

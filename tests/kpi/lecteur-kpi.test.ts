@@ -120,4 +120,22 @@ describe('lecteur de la vue détaillée (lot 6)', () => {
       ['taux_variable_pct', '5.50', '%'],
     ]);
   });
+
+  it('pages de la fiche : seules les bornes demandées partent, heure de Paris, page vide sans total', async () => {
+    const appels: Record<string, unknown>[] = [];
+    const faux = creerLecteurKpi(async (_f, a) => {
+      appels.push(a);
+      return a.p_decalage === 40 ? [] : [{ rang: 21, nb_total: 23, montant_total: 4600, devis_record_id: 'recDEVISFACTICE1', montant: 200, cree_le: '2026-11-30T23:30:00Z', anciennete_jours: 21, tres_ancien: false }];
+    });
+    expect(await faux.devisARelancerPage(A, 20)).toEqual({
+      total: 23, montantTotal: '4600.00', lignes: [{ rang: 21, devisRecordId: 'recDEVISFACTICE1', montant: '200.00', creeLe: '2026-12-01', ancienneteJours: 21, tresAncien: false }],
+    });
+    expect(await faux.devisARelancerPage(A, 40)).toEqual({ total: 0, montantTotal: '0.00', lignes: [] });
+    expect(await faux.clientsAReinscrirePage(A, 40)).toEqual({ total: 0, lignes: [] });
+    expect(appels[0]).toEqual({ p_commercial: A, p_limite: 20, p_decalage: 20 });
+  });
+
+  it('fiche d’une personne inconnue : null', async () => {
+    expect(await lecteur().fiche('recINCONNU000001', { periode: '90_jours', jour: '2026-12-22', du: null })).toBeNull();
+  });
 });

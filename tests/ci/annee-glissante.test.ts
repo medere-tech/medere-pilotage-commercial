@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
  * les cite par leur clé, jamais par une année.
  */
 
-const DOSSIERS = ['src/lib/collecte/airtable', 'src/lib/kpi', 'src/lib/alertes', 'src/app/kpi', 'src/app/devis-clients'];
+const DOSSIERS = ['src/lib/collecte/airtable', 'src/lib/kpi', 'src/lib/alertes', 'src/app/kpi', 'src/app/commerciaux', 'src/app/_fiche', 'src/app/devis-clients'];
 const MIGRATION = 'supabase/migrations/20261221120000_annee_glissante_conversion.sql';
 const ANNEE = /\b20[2-3]\d\b/;
 

@@ -25,7 +25,7 @@ function correspond(url: string): boolean {
 }
 
 describe('chemins pris par le proxy', () => {
-  it.each(['/', '/semaine', '/mois', '/historique', '/devis-clients', '/kpi', '/alertes', '/reglages', '/connexion', '/auth/confirm'])('%s', (url) => {
+  it.each(['/', '/semaine', '/mois', '/historique', '/devis-clients', '/kpi', '/commerciaux', '/alertes', '/reglages', '/connexion', '/auth/confirm'])('%s', (url) => {
     expect(correspond(url)).toBe(true);
   });
 
@@ -52,7 +52,7 @@ describe('proxy', () => {
   });
 
   it('sans session : chaque page redirige vers la connexion', async () => {
-    for (const page of ['/', '/semaine', '/mois', '/historique', '/devis-clients', '/kpi', '/alertes', '/reglages']) {
+    for (const page of ['/', '/semaine', '/mois', '/historique', '/devis-clients', '/kpi', '/commerciaux', '/alertes', '/reglages']) {
       const reponse = await proxy(new NextRequest(`https://exemple.test${page}?jour=2026-12-16`));
       expect(getRedirectUrl(reponse), page).toBe('https://exemple.test/connexion');
     }
