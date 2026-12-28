@@ -73,9 +73,10 @@ export function phraseRetard(fraicheur: readonly Fraicheur[], jour: string, anne
   if (retards.length === 0) return null;
   const appels = retards.find((f) => f.donnee === 'appels');
   const ventes = retards.find((f) => f.donnee !== 'appels');
-  const prochaine = depuisQuand(retards[0]!.prochaineMiseAJour, jour, annee);
+  const quand = depuisQuand(retards[0]!.prochaineMiseAJour, jour, annee);
+  const prochaine = quand.startsWith('le ') ? quand : `à ${quand}`;
   if (appels && ventes) {
-    const suite = `Ne tirez pas de conclusion avant la prochaine mise à jour, à ${prochaine}.`;
+    const suite = `Ne tirez pas de conclusion avant la prochaine mise à jour, ${prochaine}.`;
     const titre = 'Les ventes, les devis et les appels ne sont plus à jour.';
     return { titre, accent: null, suite, court: { titre, accent: null, suite } };
   }
@@ -87,11 +88,11 @@ export function phraseRetard(fraicheur: readonly Fraicheur[], jour: string, anne
   return {
     titre: depuis === null ? `${sujet} ne sont pas encore disponibles.` : `${sujet} ne sont plus à jour depuis ${depuis}.`,
     accent: null,
-    suite: `${justes} sont justes. ${attente} la prochaine mise à jour, à ${prochaine}.`,
+    suite: `${justes} sont justes. ${attente} la prochaine mise à jour, ${prochaine}.`,
     court: {
       titre: depuis === null ? `${sujet} ne sont pas encore disponibles.` : `${court} arrêtés ${depuis.startsWith('le ') ? '' : 'à '}${depuis}.`,
       accent: null,
-      suite: `${justes} sont justes. Prochaine mise à jour à ${prochaine}.`,
+      suite: `${justes} sont justes. Prochaine mise à jour ${prochaine}.`,
     },
   };
 }

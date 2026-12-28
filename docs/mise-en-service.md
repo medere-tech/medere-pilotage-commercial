@@ -539,8 +539,20 @@ dépôt : les adresses se tapent directement dans Supabase et dans Vercel.
 1. Tableau de bord Supabase › **Authentication** › **Sign In / Providers**.
 2. Désactiver **« Allow new users to sign up »** (doc « General configuration » : « If this config is
    disabled, only existing users can sign in »). Enregistrer.
-3. Dans la même page, vérifier que le fournisseur **Email** est actif. Laisser « Email OTP
-   expiration » à sa valeur par défaut (1 heure, doc « Passwordless email logins »).
+3. Dans la même page, vérifier que le fournisseur **Email** est actif. Y vérifier deux
+   valeurs, lues par Déthié le 29/12/2026 :
+
+   | Réglage Supabase (fournisseur Email) | Valeur | Dans `src/lib/acces/code.ts` |
+   |---|---|---|
+   | Email OTP Expiration | 3600 secondes | `VALIDITE_SECONDES` |
+   | Email OTP Length | 8 | `LONGUEUR_CODE` |
+
+   L'application ne lit pas ces réglages. **Si l'un change dans Supabase**, le changer aussi :
+   1. dans `src/lib/acces/code.ts`, seul endroit du code : textes et contrôle suivent ;
+   2. pour la durée, dans le texte du modèle d'email (§8.3), qui dit « une heure » ;
+   3. pour la longueur, relire l'écran du code sur ordinateur et sur téléphone (deux rangs de quatre) ;
+   4. dans les tests de `tests/acces`, puis déployer. Une longueur différente bloque la connexion par
+      code ; le lien de l'email, lui, continue de marcher.
 
 ### 8.2 Supabase : créer les deux comptes
 
@@ -610,13 +622,13 @@ Après le déploiement de la PR du lot 7 et les étapes 8.1 à 8.5 :
    Attendu : redirection vers `/connexion`, aucun chiffre affiché. Capture n° 1 (barre d'adresse
    visible).
 2. Saisir une adresse `@medere.fr` **absente** de `DASHBOARD_EMAILS` (par exemple une adresse de
-   test qui n'existe pas) et demander le lien. Attendu : le message « Si cette adresse est autorisée,
-   un lien et un code… », identique à celui d'une adresse autorisée. Capture n° 2.
+   test qui n'existe pas) et demander le lien. Attendu : l'écran du code, « Si cette
+   adresse est autorisée, un lien et un code… », identique à celui d'une adresse autorisée. Capture n° 2.
 3. Vérifier qu'**aucun** email n'est parti : Supabase › **Authentication** › **Users** (aucun
    compte créé) et **Logs** › Auth (aucun envoi pour cette adresse). Capture n° 3, sans adresse
    lisible (la masquer avant de partager).
-4. Saisir un code quelconque (`123456`) avec cette adresse dans le second formulaire. Attendu : « Code
-   invalide ou expiré ». Capture n° 4.
+4. Avec cette même adresse, saisir un code quelconque (`12345678`). Attendu : « Ce code
+   est faux ou a expiré ». Capture n° 4.
 5. Contrôle positif : se connecter avec une adresse autorisée (lien ou code). Attendu : page Jour.
    Puis **Se déconnecter** : retour à `/connexion`.
 6. En-têtes : dans PowerShell (remplacer `<projet>`) :

@@ -6,6 +6,7 @@ import { ConstatEcran } from '@/app/_composants/constat';
 import { Courbe, echelleCommune, PetiteCourbe, pointsDesSemaines, semaineDu } from '@/app/_composants/courbe';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
+import { NomPersonne } from '@/app/_composants/nom';
 import { TetePage } from '@/app/_composants/tete';
 import { exigerAcces } from '@/lib/acces/garde';
 import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
@@ -30,7 +31,9 @@ function CartePersonne({ s, semaines, echelle }: { s: Statistiques; semaines: Se
   return (
     <article className="carte carte-historique">
       <div className="carte-tete">
-        <h3>{nom}</h3>
+        <h3>
+          <NomPersonne id={s.commercialRecordId} nom={s.nom} />
+        </h3>
         {s.ecartPct !== null && <EcartPct pct={s.ecartPct} />}
       </div>
       <PetiteCourbe nom={nom} points={pointsDesSemaines(semaines)} serie={{ nom: '12 derniers mois', valeurs: semaines.map((x) => x.ca) }} reference={{ nom: 'Un an plus tôt', valeurs: semaines.map((x) => x.caN1) }} echelle={echelle} />

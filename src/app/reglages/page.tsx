@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { Icone } from '@/app/_composants/icones';
+import { CarteErreur } from '@/app/_composants/carte-erreur';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import { creerDepotAbsencesSupabase } from '@/lib/absences/depot-absences-supabase';
@@ -37,7 +38,7 @@ function Historique({ journal, noms }: { journal: LigneJournalReglage[] | null; 
     <section className="carte carte-modifications" aria-labelledby="t-historique">
       <h2 id="t-historique">Historique des modifications</h2>
       {lignes === undefined ? (
-        <p className="note">Historique illisible : la base n’a pas répondu.</p>
+        <p role="alert">Historique illisible : la base n’a pas répondu.</p>
       ) : lignes.length === 0 ? (
         <p className="note">Aucune modification enregistrée.</p>
       ) : (
@@ -128,12 +129,16 @@ export default async function Reglages({ searchParams }: { searchParams: Promise
             <p>modifiables par les personnes autorisées</p>
           </div>
         </header>
-        <EcranReglages
-          donnees={{ reglages, objectifs, absences, journees }}
-          moisDepart={mois}
-          aujourdhui={aujourdhui}
-          historique={<Historique journal={journal} noms={(objectifs?.[mois] ?? []).map((o) => o.nom)} />}
-        />
+        {[reglages, journal, absences, journees, objectifs].every((x) => x === null) ? (
+          <CarteErreur action="/reglages" jour={null} />
+        ) : (
+          <EcranReglages
+            donnees={{ reglages, objectifs, absences, journees }}
+            moisDepart={mois}
+            aujourdhui={aujourdhui}
+            historique={<Historique journal={journal} noms={(objectifs?.[mois] ?? []).map((o) => o.nom)} />}
+          />
+        )}
       </main>
     </>
   );

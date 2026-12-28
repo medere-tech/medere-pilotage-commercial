@@ -1,12 +1,12 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
 import { PasEncore, Selon } from '@/app/_composants/chiffres';
 import { Etiquette, Icone } from '@/app/_composants/icones';
+import { NomPersonne, TexteAvecNoms } from '@/app/_composants/nom';
 import { formaterDecimale, formaterEurosRonds, formaterNombre, formaterPct, formaterPctRond } from '@/lib/format/affichage';
 import { motifLisible } from '@/lib/format/motifs';
-import { enumerer, nomsCourts } from '@/lib/format/noms';
+import { creerAnnuaire, enumerer, nomsCourts } from '@/lib/format/noms';
 import type { IndicateurDecroche, LigneDecroche, MesureDecroche } from '@/lib/kpi/lecteur-kpi';
 
 import { ICONES, MOTS, NonLu } from './commun';
@@ -114,17 +114,6 @@ const COLONNES: Colonne[] = [
 ];
 
 const cle = (l: LigneDecroche) => l.commercialRecordId ?? l.bloc;
-const nom = (l: LigneDecroche) => (l.ligne === 'total' ? 'Équipe' : (l.nom ?? 'Sans nom'));
-
-/** Le nom mène à la fiche de la personne, sur la même période. */
-function NomPersonne({ l, champs }: { l: LigneDecroche; champs: Record<string, string> }) {
-  if (l.commercialRecordId === null) return nom(l);
-  return (
-    <Link href={{ pathname: '/commerciaux', query: { commercial: l.commercialRecordId, ...champs } }} className="lien-personne">
-      {nom(l)}
-    </Link>
-  );
-}
 
 /** Un groupe de lignes. Une colonne pas encore disponible pour tout le groupe n'est dite qu'une fois, sur toute sa hauteur. */
 function Rangees({ lignes, champs }: { lignes: LigneDecroche[]; champs: Record<string, string> }) {
@@ -132,7 +121,7 @@ function Rangees({ lignes, champs }: { lignes: LigneDecroche[]; champs: Record<s
   return lignes.map((l, i) => (
     <tr key={cle(l)} className={l.ligne === 'total' ? 'ligne-total' : undefined}>
       <th scope="row">
-        <NomPersonne l={l} champs={champs} />
+        {l.ligne === 'total' ? 'Équipe' : <NomPersonne id={l.commercialRecordId} nom={l.nom} champs={champs} />}
       </th>
       {COLONNES.map((c) =>
         !fusionnees.has(c.cle) ? (
@@ -162,7 +151,7 @@ function Telephone({ lignes, champs }: { lignes: LigneDecroche[]; champs: Record
           .map((l) => (
             <li key={cle(l)}>
               <h3>
-                <NomPersonne l={l} champs={champs} />
+                <NomPersonne id={l.commercialRecordId} nom={l.nom} champs={champs} />
               </h3>
               <ul>
                 {ecarts(l).map((c) => {
@@ -180,7 +169,7 @@ function Telephone({ lignes, champs }: { lignes: LigneDecroche[]; champs: Record
             </li>
           ))}
       </ul>
-      {sans.length > 0 && <p className="note">{enumerer(sans.map((l) => court(nom(l))))} : dans la moyenne de l’équipe</p>}
+      {sans.length > 0 && <p className="note"><TexteAvecNoms texte={enumerer(sans.map((l) => (l.nom === null ? 'Sans nom' : court(l.nom))))} annuaire={creerAnnuaire(personnes.map((l) => ({ id: l.commercialRecordId, nom: l.nom })), court)} /> : dans la moyenne de l’équipe</p>}
     </div>
   );
 }

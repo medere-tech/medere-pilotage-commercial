@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
 import { Selon } from '@/app/_composants/chiffres';
+import { NomPersonne } from '@/app/_composants/nom';
 import { formaterDecimale, formaterDureeHeures, formaterEuros, formaterEurosRonds, formaterHeure, formaterJour, formaterReglage } from '@/lib/format/affichage';
 import type { JourSemaine, LigneRythme } from '@/lib/periodes/lecteur';
 
@@ -73,7 +74,6 @@ function Mesure({ valeur, signalee }: { valeur: string | null; signalee: boolean
 /** Rythme d'appels (C38) : moyennes par jour, avec la moyenne de l'équipe et ce qui est à surveiller. */
 export function RythmeAppels({ lignes, seuils, arretes }: { lignes: LigneRythme[] | null; seuils: { ecart: string; limite: string } | null; arretes: string | null }) {
   const ordre = lignes === null ? [] : [...lignes.filter((l) => l.bloc === 'equipe' && l.ligne === 'commercial'), ...lignes.filter((l) => l.ligne === 'moyenne'), ...lignes.filter((l) => l.bloc === 'freelances')];
-  const nom = (l: LigneRythme) => (l.ligne === 'moyenne' ? 'Moyenne équipe' : (l.nom ?? 'Sans nom'));
   const horsMoyenne = (l: LigneRythme) => l.ligne === 'commercial' && l.joursRetenus === 0 && (l.joursAbsence ?? 0) > 0;
   const mesures = (l: LigneRythme) => [
     { titre: 'Appels par jour', court: 'Appels', valeur: l.appelsParJour === null ? null : formaterDecimale(l.appelsParJour), signalee: l.appelsASurveiller },
@@ -114,7 +114,7 @@ export function RythmeAppels({ lignes, seuils, arretes }: { lignes: LigneRythme[
                 {ordre.map((l) => (
                   <tr key={l.commercialRecordId ?? 'moyenne'} className={l.ligne === 'moyenne' ? 'ligne-total' : undefined}>
                     <th scope="row">
-                      {nom(l)}
+                      {l.ligne === 'moyenne' ? 'Moyenne équipe' : <NomPersonne id={l.commercialRecordId} nom={l.nom} />}
                       {l.bloc === 'freelances' && <small>Freelance, non comparé</small>}
                     </th>
                     {horsMoyenne(l) ? (
@@ -137,7 +137,7 @@ export function RythmeAppels({ lignes, seuils, arretes }: { lignes: LigneRythme[
           <ul className="cartes-telephone rythme-telephone">
             {ordre.map((l) => (
               <li key={l.commercialRecordId ?? 'moyenne'} className={l.ligne === 'moyenne' ? 'moyenne' : undefined}>
-                <b>{l.ligne === 'moyenne' ? 'Équipe' : nom(l)}</b>{' '}
+                <b>{l.ligne === 'moyenne' ? 'Équipe' : <NomPersonne id={l.commercialRecordId} nom={l.nom} />}</b>{' '}
                 {horsMoyenne(l) ? (
                   <span className="raison">En congé, hors moyenne</span>
                 ) : (

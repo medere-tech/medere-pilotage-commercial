@@ -1,14 +1,26 @@
-import { exigerAcces } from '@/lib/acces/garde';
+import type { ReactNode } from 'react';
+
+import { CarteErreur } from '@/app/_composants/carte-erreur';
+import { BandeauRetard } from '@/app/_composants/constat';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
+import { NomPersonne } from '@/app/_composants/nom';
+import { TetePage } from '@/app/_composants/tete';
+import { exigerAcces } from '@/lib/acces/garde';
 import type { ClientAReinscrire, DevisArchives, DevisEnAttente, LigneDevisEnAttente, LigneSignature, PeriodeSignature, SyntheseClients } from '@/lib/alertes/lecteur-pilotage';
 import { creerLecteurPilotageSupabase } from '@/lib/alertes/lecteur-pilotage-supabase';
 import { lienDevis } from '@/lib/alertes/message';
 import { lienClient } from '@/lib/airtable/liens';
+import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
+import { phraseRetard } from '@/lib/constats/phrases';
 import { accorder } from '@/lib/format/accords';
 import { formaterJour, formaterDecimale, formaterEuros } from '@/lib/format/affichage';
+import { creerLire } from '@/lib/lecture';
+import { jourParis } from '@/lib/temps/paris';
 
 export const dynamic = 'force-dynamic';
+
+const lire = creerLire('vue devis et clients');
 
 const BLOCS: Record<string, string> = { equipe: 'Équipe', freelances: 'Freelances', non_attribue: 'Non attribué', non_rattache: 'Non rattaché', total: 'Total' };
 
@@ -24,9 +36,11 @@ const MOTIFS_DEVIS: Record<string, string> = {
   signe_sans_date: 'signés sans date de signature (hors du délai moyen)',
 };
 
-function libelle(l: { ligne: string; bloc: string; nom: string | null }): string {
-  return l.ligne === 'commercial' ? (l.nom ?? 'Sans nom') : libelleTotal(l.bloc);
+function libelle(l: { ligne: string; bloc: string; commercialRecordId: string | null; nom: string | null }): ReactNode {
+  return l.ligne === 'commercial' ? <NomPersonne id={l.commercialRecordId} nom={l.nom} /> : libelleTotal(l.bloc);
 }
+/** À qui est un devis ou un client ; sans personne, le bloc où il est compté. */
+const aQui = (d: { bloc: string; commercialRecordId: string | null; nom: string | null }) => (d.nom === null ? (BLOCS[d.bloc] ?? d.bloc) : <NomPersonne id={d.commercialRecordId} nom={d.nom} />);
 
 function TableauDevis({ lignes }: { lignes: LigneDevisEnAttente[] }) {
   return (
@@ -60,6 +74,7 @@ function TableauDevis({ lignes }: { lignes: LigneDevisEnAttente[] }) {
 
 /** Devis archivés (C33), repliés : consultables, mais plus à relancer. */
 function Archives({ archives }: { archives: DevisArchives }) {
+  if (archives.nb === 0) return <p className="note">Aucun devis archivé.</p>;
   return (
     <details>
       <summary>
@@ -72,7 +87,7 @@ function Archives({ archives }: { archives: DevisArchives }) {
       <ul>
         {archives.liste.map((d) => (
           <li key={d.devisRecordId}>
-            {d.nom ?? BLOCS[d.bloc] ?? d.bloc} : {formaterEuros(d.montant)}, créé le {formaterJour(d.creeLe)}, il y a {accorder(d.ancienneteJours, 'jour', 'jours')},{' '}
+            {aQui(d)} : {formaterEuros(d.montant)}, créé le {formaterJour(d.creeLe)}, il y a {accorder(d.ancienneteJours, 'jour', 'jours')},{' '}
             <a href={lienDevis(d.devisRecordId)} target="_blank" rel="noreferrer">
               ouvrir dans Airtable
             </a>
@@ -155,7 +170,7 @@ function Clients({ synthese, liste }: { synthese: SyntheseClients; liste: Client
           </tbody>
         </table>
       </div>
-      <details>
+      {liste.length === 0 ? <p className="note">Aucun client à réinscrire.</p> : <details>
         <summary>Liste d’action ({accorder(liste.length, 'client', 'clients')}) : lien vers la fiche Airtable, sans donnée de santé</summary>
         <div className="defilement" role="region" aria-label="Liste des clients à réinscrire" tabIndex={0}>
           <table>
@@ -169,7 +184,7 @@ function Clients({ synthese, liste }: { synthese: SyntheseClients; liste: Client
             <tbody>
               {liste.map((c) => (
                 <tr key={c.clientRecordId}>
-                  <td>{c.nom ?? BLOCS[c.bloc] ?? c.bloc}</td>
+                  <td>{aQui(c)}</td>
                   <td>
                     <a href={lienClient(c.clientRecordId)} target="_blank" rel="noreferrer">
                       Ouvrir dans Airtable
@@ -181,7 +196,7 @@ function Clients({ synthese, liste }: { synthese: SyntheseClients; liste: Client
             </tbody>
           </table>
         </div>
-      </details>
+      </details>}
     </>
   );
 }
@@ -192,41 +207,40 @@ export default async function DevisClients() {
   await exigerAcces();
   const lecteur = creerLecteurPilotageSupabase();
 
-  let devis: LigneDevisEnAttente[] | null = null;
-  let listeDevis: DevisEnAttente[] = [];
-  let anomalies: { motif: string; nb: number }[] = [];
-  try {
-    [devis, listeDevis, anomalies] = await Promise.all([lecteur.devisEnAttente(), lecteur.listeDevisEnAttente(), lecteur.anomaliesDevis()]);
-  } catch (erreur) {
-    console.error(`vue devis et clients, devis : ${(erreur as Error).message}`);
+  const [enAttente, archives, signatures, reinscriptions, fraicheur] = await Promise.all([
+    lire('devis', () => Promise.all([lecteur.devisEnAttente(), lecteur.listeDevisEnAttente(), lecteur.anomaliesDevis()])),
+    lire('devis archivés', () => lecteur.devisArchives()),
+    lire('signature', () => Promise.all(PERIODES.map((p) => lecteur.signature(p.cle)))),
+    lire('clients', () => Promise.all([lecteur.clientsAReinscrire(), lecteur.listeClientsAReinscrire()])),
+    lire('mises à jour', () => creerLecteurAujourdhuiSupabase().fraicheur()),
+  ]);
+  const horsLigne = enAttente === null && archives === null && signatures === null && reinscriptions === null;
+  const tete = <TetePage titre={titreEcran('devis-clients')} precision={null} fraicheur={fraicheur} retour="/plus" fraicheurTelephone={false} horsLigne={horsLigne} />;
+  if (horsLigne) {
+    return (
+      <>
+        <EnTete actif="devis-clients" />
+        <main id="contenu" className="aujourdhui">
+          {tete}
+          <CarteErreur action="/devis-clients" jour={null} />
+        </main>
+      </>
+    );
   }
-  let archives: DevisArchives | null = null;
-  try {
-    archives = await lecteur.devisArchives();
-  } catch (erreur) {
-    console.error(`vue devis et clients, devis archivés : ${(erreur as Error).message}`);
-  }
-  let signatures: LigneSignature[][] | null = null;
-  try {
-    signatures = await Promise.all(PERIODES.map((p) => lecteur.signature(p.cle)));
-  } catch (erreur) {
-    console.error(`vue devis et clients, signature : ${(erreur as Error).message}`);
-  }
-  let clients: SyntheseClients | null = null;
-  let listeClients: ClientAReinscrire[] = [];
-  try {
-    [clients, listeClients] = await Promise.all([lecteur.clientsAReinscrire(), lecteur.listeClientsAReinscrire()]);
-    if (!clients.disponible) console.error(`vue devis et clients, règle non vérifiée : ${clients.motif}`);
-  } catch (erreur) {
-    console.error(`vue devis et clients, clients : ${(erreur as Error).message}`);
-  }
-  const indisponible = <p role="alert">Chiffres indisponibles : la base n’a pas répondu. Réessayer dans quelques minutes.</p>;
+
+  const [devis, listeDevis, anomalies]: [LigneDevisEnAttente[] | null, DevisEnAttente[], { motif: string; nb: number }[]] = enAttente ?? [null, [], []];
+  const [clients, listeClients]: [SyntheseClients | null, ClientAReinscrire[]] = reinscriptions ?? [null, []];
+  if (clients?.disponible === false) console.error(`vue devis et clients, règle non vérifiée : ${clients.motif}`);
+  // Aucun appel sur cet écran : un retard des seuls appels n'y change rien.
+  const retard = fraicheur?.some((f) => f.enRetard && f.donnee !== 'appels') ? phraseRetard(fraicheur, jourParis(new Date())) : null;
+  const indisponible = <p role="alert">Chiffres non lus : la base n’a pas répondu. Réessayez dans quelques minutes.</p>;
 
   return (
     <>
       <EnTete actif="devis-clients" />
       <main id="contenu">
-        <h1>{titreEcran('devis-clients')}</h1>
+        {tete}
+        {retard !== null && <BandeauRetard phrase={retard} action="/devis-clients" />}
         <p className="sous-titre">Données Airtable, heure de Paris. Équipe, freelances et non attribué sont séparés.</p>
 
         <h2>Devis en attente</h2>
@@ -234,7 +248,7 @@ export default async function DevisClients() {
           indisponible
         ) : (
           <>
-            <TableauDevis lignes={devis} />
+            {listeDevis.length === 0 ? <p className="note">Aucun devis en attente.</p> : <TableauDevis lignes={devis} />}
             {anomalies.some((a) => a.nb > 0) && (
               <div className="alerte" role="status">
                 <ul>
@@ -248,23 +262,23 @@ export default async function DevisClients() {
                 </ul>
               </div>
             )}
-            <details>
+            {listeDevis.length > 0 && <details>
               <summary>Devis en attente ({listeDevis.length}), du plus ancien au plus récent</summary>
               <ul>
                 {listeDevis.map((d) => (
                   <li key={d.devisRecordId}>
-                    {d.nom ?? BLOCS[d.bloc] ?? d.bloc} : {formaterEuros(d.montant)}, {accorder(d.ancienneteJours, 'jour', 'jours')},{' '}
+                    {aQui(d)} : {formaterEuros(d.montant)}, {accorder(d.ancienneteJours, 'jour', 'jours')},{' '}
                     <a href={lienDevis(d.devisRecordId)} target="_blank" rel="noreferrer">
                       ouvrir dans Airtable
                     </a>
                   </li>
                 ))}
               </ul>
-            </details>
+            </details>}
           </>
         )}
 
-        {archives === null ? <p role="alert">Devis archivés indisponibles : la base n’a pas répondu.</p> : <Archives archives={archives} />}
+        {archives === null ? <p role="alert">Devis archivés non lus : la base n’a pas répondu.</p> : <Archives archives={archives} />}
 
         <h2>Taux de signature et délai moyen</h2>
         <p className="note">Parmi les devis créés dans la période, signés ÷ créés. Délai en jours calendaires.</p>

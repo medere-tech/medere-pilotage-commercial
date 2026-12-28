@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Calcul } from '@/app/_aujourdhui/calcul';
 import { Ecart, EcartPct, Jauge, Selon } from '@/app/_composants/chiffres';
 import { Etiquette } from '@/app/_composants/icones';
+import { NomPersonne } from '@/app/_composants/nom';
 import type { Comparaison } from '@/lib/ca/lecteur';
 import { formaterEuros, formaterEurosRonds, formaterJour, formaterPct } from '@/lib/format/affichage';
 import type { LignePeriode, Periode } from '@/lib/periodes/lecteur';
@@ -96,7 +97,7 @@ export function Personnes({ lignes, periode, debut, finie, titre, explication, c
               const absente = absenteToutDuLong(l, joursEcoules);
               return (
                 <tr key={l.commercialRecordId ?? 'total'} className={l.ligne === 'total' ? 'ligne-total' : undefined}>
-                  <th scope="row">{l.ligne === 'total' ? 'Équipe' : (l.nom ?? 'Sans nom')}</th>
+                  <th scope="row">{l.ligne === 'total' ? 'Équipe' : <NomPersonne id={l.commercialRecordId} nom={l.nom} />}</th>
                   <td className="avancement">
                     <Conge l={l} />
                     {!absente && <Avancement l={l} finie={finie} />}
@@ -137,7 +138,9 @@ export function Personnes({ lignes, periode, debut, finie, titre, explication, c
           l.congeJusquau !== null && Number(l.ca) === 0 ? (
             <article key={l.commercialRecordId} className="carte carte-personne">
               <h3>
-                <span>{l.nom ?? 'Sans nom'}</span>{' '}
+                <span>
+                  <NomPersonne id={l.commercialRecordId} nom={l.nom} />
+                </span>{' '}
                 <Etiquette ton="neutre" icone="pause">
                   En congé
                 </Etiquette>
@@ -147,7 +150,9 @@ export function Personnes({ lignes, periode, debut, finie, titre, explication, c
           ) : (
             <article key={l.commercialRecordId} className="carte carte-personne">
               <h3>
-                <span>{l.nom ?? 'Sans nom'}</span>{' '}
+                <span>
+                  <NomPersonne id={l.commercialRecordId} nom={l.nom} />
+                </span>{' '}
                 <span>{formaterEuros(l.ca)}</span>
               </h3>
               <Conge l={l} />
@@ -214,7 +219,9 @@ export function Freelances({ lignes }: { lignes: LignePeriode[] }) {
       <dl className="lignes lignes-freelances">
         {personnes.map((l) => (
           <div key={l.commercialRecordId}>
-            <dt>{l.nom ?? 'Sans nom'}</dt>
+            <dt>
+              <NomPersonne id={l.commercialRecordId} nom={l.nom} />
+            </dt>
             <dd>
               {formaterEuros(l.ca)}{' '}
               {l.nbVentes > 0 && <small>{l.nbVentes > 1 ? `${l.nbVentes} ventes` : '1 vente'}</small>}

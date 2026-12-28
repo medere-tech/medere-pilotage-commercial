@@ -1,8 +1,10 @@
 import Link from 'next/link';
 
 import { Etiquette, Icone } from '@/app/_composants/icones';
+import { TexteAvecNoms } from '@/app/_composants/nom';
 import { phraseATraiter, phraseQuiVaBien, type LigneATraiter, type LigneQuiVaBien, type SemainePersonne } from '@/lib/constats/phrases';
 import { anneeCourante } from '@/lib/format/affichage';
+import type { Annuaire } from '@/lib/format/noms';
 
 import { Calcul } from './calcul';
 
@@ -11,7 +13,7 @@ const TONS = { urgent: ['erreur', 'attention'], a_relancer: ['alerte', 'horloge'
 /** Ce qui demande une action (C31). Les lignes et leur ordre viennent de la base. */
 type Ligne = LigneATraiter & { commercialRecordId: string | null };
 
-export function ATraiter({ lignes, court, semaines }: { lignes: Ligne[] | null; court: (nom: string) => string; semaines: ReadonlyMap<string, SemainePersonne> }) {
+export function ATraiter({ lignes, court, annuaire, semaines }: { lignes: Ligne[] | null; court: (nom: string) => string; annuaire: Annuaire; semaines: ReadonlyMap<string, SemainePersonne> }) {
   return (
     <section className="carte a-traiter" aria-labelledby="t-a-traiter">
       <h2 id="t-a-traiter">À traiter</h2>
@@ -24,15 +26,14 @@ export function ATraiter({ lignes, court, semaines }: { lignes: Ligne[] | null; 
           {lignes.map((l, i) => {
             const p = phraseATraiter({ ...l, nom: l.nom === null ? null : court(l.nom) }, anneeCourante(), semaines.get(l.commercialRecordId ?? '') ?? null);
             const [ton, icone] = TONS[l.categorie as keyof typeof TONS] ?? (['neutre', 'horloge'] as const);
-            // La fiche d'un commercial n'existe pas encore (9.3.2) : le lien mène au tableau de la journée.
             const lien =
               l.categorie === 'a_relancer' ? (
                 <Link href="/devis-clients">{p.action}</Link>
-              ) : l.categorie === 'urgent' ? (
-                <a href="#journee">
+              ) : l.categorie === 'urgent' && l.commercialRecordId !== null ? (
+                <Link href={{ pathname: '/commerciaux', query: { commercial: l.commercialRecordId } }}>
                   {p.action}
-                  <span className="lecture"> : voir sa journée</span>
-                </a>
+                  {l.nom !== null && <span className="lecture"> avec {court(l.nom)}</span>}
+                </Link>
               ) : null;
             return (
               <li key={i} className={lien ? 'avec-lien' : undefined}>
@@ -40,7 +41,9 @@ export function ATraiter({ lignes, court, semaines }: { lignes: Ligne[] | null; 
                   {p.etiquette}
                 </Etiquette>
                 <div>
-                  <b>{p.titre}</b>
+                  <b>
+                    <TexteAvecNoms texte={p.titre} annuaire={annuaire} />
+                  </b>
                   <span className="note hors-telephone">{p.details.join(' ').replace(/\.$/, '')}</span>
                   <span className="note hors-ordinateur">{p.court}</span>
                 </div>
@@ -60,7 +63,7 @@ export function ATraiter({ lignes, court, semaines }: { lignes: Ligne[] | null; 
   );
 }
 
-export function QuiVaBien({ lignes, court }: { lignes: LigneQuiVaBien[] | null; court: (nom: string) => string }) {
+export function QuiVaBien({ lignes, court, annuaire }: { lignes: LigneQuiVaBien[] | null; court: (nom: string) => string; annuaire: Annuaire }) {
   return (
     <section className="carte va-bien hors-telephone" aria-labelledby="t-va-bien">
       <h2 id="t-va-bien">Ce qui va bien</h2>
@@ -76,7 +79,9 @@ export function QuiVaBien({ lignes, court }: { lignes: LigneQuiVaBien[] | null; 
               <li key={i}>
                 <Icone nom="bien" trait={1.8} />
                 <span>
-                  <b>{p.fort}</b>
+                  <b>
+                    <TexteAvecNoms texte={p.fort} annuaire={annuaire} />
+                  </b>
                   {p.suite}
                 </span>
               </li>

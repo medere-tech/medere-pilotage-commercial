@@ -65,7 +65,7 @@ async function rendre(parametres: Record<string, string> = {}): Promise<string> 
 }
 /** Partie du tableau (ordinateur) d'une personne. */
 const rangee = (html: string, nom: string) => {
-  const m = new RegExp(`<tr><th scope="row">${nom}.*?</tr>`).exec(html);
+  const m = new RegExp(`<tr><th scope="row">(?:<a [^>]*>)?${nom}.*?</tr>`).exec(html);
   if (!m) throw new Error(`pas de ligne pour ${nom}`);
   return texteVisible(m[0]);
 };

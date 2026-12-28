@@ -20,7 +20,7 @@ import { defauts, texteVisible } from '../aide/textes';
 let base: PGlite;
 const pannes = new Set<string>();
 const appels: string[] = [];
-vi.mock('@/lib/acces/garde', () => ({ exigerAcces: async () => ({ email: 'personne' }) }));
+vi.mock('@/lib/acces/garde', () => ({ exigerAcces: async () => 'personne' }));
 vi.mock('@/lib/ca/transport-recette', () => ({
   transportRecette: () => (f: string, a: Record<string, unknown>) => {
     appels.push(f);
@@ -102,7 +102,8 @@ describe('aujourd’hui', () => {
     expect(net(jour)).toContain('9 h 10');
     expect(jour).toMatch(new RegExp(`href="/commerciaux\\?commercial=${A}"[^>]*>Préparer un point`));
     expect(jour).toMatch(/href="\/devis-clients"[^>]*>Voir les devis/);
-    expect(jour).toMatch(/href="\/reglages#alertes"[^>]*>Modifier les seuils/);
+    // Sur téléphone aussi (demande de Déthié, 28/12/2026) : ni le lien ni son en-tête ne sont masqués.
+    expect(jour).toMatch(/<div class="carte-tete"><h2 id="t-du-jour">[^<]*<\/h2><a href="\/reglages#alertes">Modifier les seuils<\/a>/);
   });
 
   it('avant le brief : ni « aucune alerte », ni alerte de la veille', async () => {
@@ -235,6 +236,16 @@ describe('états', () => {
     const html = await page('2026-12-22T10:00:00Z');
     expect(net(section(html, 'brief'))).toContain('Brief du mardi 22/12');
     expect(section(html, 't-du-jour')).toContain('<li');
+  });
+
+  it('données en retard : bandeau au-dessus du constat, avec un bouton ; les alertes restent lisibles', async () => {
+    await deuxBriefs();
+    const html = await page('2026-12-22T15:00:00Z');
+    expect(html).toContain('class="bandeau-retard"');
+    expect(html.indexOf('class="bandeau-retard"')).toBeLessThan(html.indexOf('class="constat'));
+    expect(html).toMatch(/<form(?=[^>]*action="\/alertes")/);
+    expect(section(html, 't-du-jour')).toContain('<li');
+    expect(await page('2026-12-22T08:30:00Z')).not.toContain('class="bandeau-retard"');
   });
 
   it('aucun journal encore : textes d’attente, sans bloc cassé', async () => {

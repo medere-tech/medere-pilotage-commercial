@@ -11,6 +11,7 @@ import { AnomaliesCommerciaux } from '@/app/_composants/etat';
 import { Icone } from '@/app/_composants/icones';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
+import { TexteAvecNoms } from '@/app/_composants/nom';
 import { TetePage } from '@/app/_composants/tete';
 import { creerDepotAbsencesSupabase } from '@/lib/absences/depot-absences-supabase';
 import { exigerAcces } from '@/lib/acces/garde';
@@ -21,7 +22,7 @@ import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
 import { phraseConstat, phraseMatin, phraseRetard, type SemainePersonne } from '@/lib/constats/phrases';
 import { formaterHeure, formaterJour } from '@/lib/format/affichage';
 import { creerDepotJourneesSupabase } from '@/lib/journees/depot-journees-supabase';
-import { nomsCourts } from '@/lib/format/noms';
+import { creerAnnuaire, nomsCourts } from '@/lib/format/noms';
 import { creerLire } from '@/lib/lecture';
 import { creerLecteurPeriodesSupabase } from '@/lib/periodes/lecteur-supabase';
 import { creerDepotReglagesSupabase } from '@/lib/reglages/depot-reglages-supabase';
@@ -116,6 +117,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
   const premierAppel = rythme?.find((l) => l.ligne === 'moyenne')?.premierAppel ?? null;
   const personnesSemaine = (parSemaine ?? []).filter((l) => l.bloc === 'equipe' && l.ligne === 'commercial' && l.nom !== null);
   const court = nomsCourts(equipe.personnes.map((p) => p.nom));
+  const annuaire = creerAnnuaire(equipe.personnes.map((p) => ({ id: p.cle, nom: p.nom })), court);
   const nommes = (statut: string) => personnesSemaine.filter((l) => l.statut === statut).map((l) => court(l.nom!));
   const semaines = new Map<string, SemainePersonne>(personnesSemaine.map((l) => [l.commercialRecordId!, { ca: l.ca, semainePct: l.atteintPct, moisPct: parMois?.find((m) => m.commercialRecordId === l.commercialRecordId)?.atteintPct ?? null }]));
   const retard = present && fraicheur !== null ? phraseRetard(fraicheur, jour) : null;
@@ -137,7 +139,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
             libelleChoix="Autre jour"
           />
         )}
-        {present && <ConstatEcran code={constat?.code} phrase={phrase} retard={retard} />}
+        {present && <ConstatEcran code={constat?.code} phrase={phrase} retard={retard} annuaire={annuaire} />}
         {anomalies !== null && <AnomaliesCommerciaux anomalies={anomalies} />}
         {speciale && (
           <p className="alerte" role="note">
@@ -155,8 +157,8 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
 
         {present && !pasCommencee && (
           <div className="cartes">
-            <ATraiter lignes={aTraiter} court={court} semaines={semaines} />
-            <QuiVaBien lignes={vaBien} court={court} />
+            <ATraiter lignes={aTraiter} court={court} annuaire={annuaire} semaines={semaines} />
+            <QuiVaBien lignes={vaBien} court={court} annuaire={annuaire} />
           </div>
         )}
 
@@ -169,7 +171,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
             <p>
               {premierAppel !== null && `Le premier appel de l’équipe est passé vers ${premierAppel} en moyenne. `}
               Le tableau se remplira à la mise à jour{prochaine !== null && ` de ${quand(prochaine)}`}.
-              {absents.length > 0 && ` En congé aujourd’hui : ${absents.map((p) => `${p.nom ?? 'sans nom'} (retour ${formaterJour(p.retour!)})`).join(', ')}.`}
+              {absents.length > 0 && <TexteAvecNoms texte={` En congé aujourd’hui : ${absents.map((p) => `${p.nom ?? 'sans nom'} (retour ${formaterJour(p.retour!)})`).join(', ')}.`} annuaire={annuaire} />}
             </p>
             <Link href="/alertes" className="bouton bouton-second">
               Lire le brief du matin
@@ -185,7 +187,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
                 {appelsEnRetard && <p className="retard">Appels arrêtés à {quand(appelsEnRetard.derniereMiseAJour)}</p>}
                 {!appelsEnRetard && <LegendeBarre />}
               </div>
-              <TableauJournee groupe={equipe} bornes={bornes} aujourdhui={present} nom="La journée de l’équipe" total="Équipe" trouEquipe={trouEquipe === null ? null : { ...trouEquipe, nom: trouEquipe.nom === null ? null : court(trouEquipe.nom) }} />
+              <TableauJournee groupe={equipe} bornes={bornes} aujourdhui={present} nom="La journée de l’équipe" total="Équipe" trouEquipe={trouEquipe === null ? null : { ...trouEquipe, nom: trouEquipe.nom === null ? null : court(trouEquipe.nom) }} annuaire={annuaire} />
               <CartesJournee groupe={equipe} bornes={bornes} aujourdhui={present} total="Équipe" />
               <Calcul>
                 <p>Appels : appels sortants Aircall et Flunter, comptés une seule fois quand les deux outils voient le même. Décrochés : plus de {activite?.seuilDecrocheSecondes ?? '-'} secondes de conversation. Contacts joints : numéros différents parmi les décrochés.</p>

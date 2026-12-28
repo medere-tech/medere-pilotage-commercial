@@ -96,8 +96,7 @@ main { min-width: 0; padding: 1.75rem 2rem 3rem; }
 .menu-pied p { margin: 0; }
 .deconnexion { font: inherit; border: 0; background: none; padding: 0; min-height: var(--cible); color: var(--marque); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; }
 .deconnexion:hover { color: var(--marque-fonce); }
-.entete { padding: 1.75rem 2rem 0; }
-.entete .marque { padding: 0; }
+.page-connexion .marque { padding: 0; justify-items: center; }
 
 /* Cartes et étiquettes */
 .carte { background: var(--surface); border: 1px solid var(--trait); border-radius: var(--rayon-carte); padding: 1.375rem 1.5rem; min-width: 0; }
@@ -144,6 +143,8 @@ summary::-webkit-details-marker { display: none; }
 /* Tableaux */
 .defilement { overflow-x: auto; margin: 0 0 1rem; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 22rem; font-size: 0.875rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
+main > .bandeau-retard { margin: 1rem 0; }
+main.aujourdhui > .bandeau-retard { margin: 0; }
 main > .defilement, main > section:not(.carte) > .defilement, main > details > .defilement { background: var(--surface); border: 1px solid var(--trait); border-radius: var(--rayon-carte); }
 caption { text-align: left; font-weight: 600; font-size: 0.9375rem; padding: 0.875rem 1rem 0.5rem; }
 caption.note { font-weight: 400; font-size: 0.8125rem; }
@@ -327,11 +328,13 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
 .rond { width: 56px; height: 56px; border-radius: 999px; display: grid; place-items: center; background: var(--fond); color: var(--marque); }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 0.5rem; }
 
-.carte.liste-ecrans { list-style: none; margin: 1rem 0; padding: 0.25rem 1rem; }
+.carte.liste-ecrans { list-style: none; margin: 0; padding: 0.25rem 1rem; }
 .liste-ecrans + .carte .lignes { margin-top: 0.75rem; }
 .liste-ecrans li + li { border-top: 1px solid var(--trait-doux); }
 .liste-ecrans a { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 0; color: var(--texte); text-decoration: none; }
 .liste-ecrans a > span { flex: 1; display: grid; }
+.liste-ecrans a > .icone:first-child { color: var(--marque); }
+.page-plus .deconnexion { width: 100%; min-height: 48px; border: 1px solid var(--champ); border-radius: 999px; background: var(--surface); color: var(--texte); font-weight: 600; text-decoration: none; }
 
 .squelette { background: var(--squelette); border-color: transparent; border-radius: var(--rayon); animation: attente 1.4s ease-in-out infinite alternate; }
 .squelette-phrase { height: 32px; width: min(640px, 90%); }
@@ -507,6 +510,31 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
 .tableau-liste td { padding-top: 0.25rem; padding-bottom: 0.25rem; }
 .lien-fiche { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: var(--cible); min-width: var(--cible); font-weight: 600; }
 .lien-personne { display: inline-flex; align-items: center; min-height: var(--cible); min-width: var(--cible); margin: -0.75rem 0; font-weight: 600; }
+/* Nom cité dans une phrase : la zone à toucher dépasse la ligne, sans l'écarter. */
+.lien-nom { position: relative; z-index: 1; font-weight: 600; padding: 1rem 0; }
+
+/* Connexion (maquettes Connexion, Connexion_code) : une carte, une étape à la fois. */
+.page-connexion { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: 2rem 1rem; }
+.page-connexion > main { width: 100%; max-width: 464px; padding: 2rem; }
+.page-connexion > .note { margin: 0; }
+.etape-connexion { display: grid; gap: 1.25rem; }
+.etape-connexion h1 { font-size: 1.375rem; line-height: 1.75rem; margin: 0 0 0.5rem; }
+.etape-connexion p { margin: 0; overflow-wrap: anywhere; }
+.etape-connexion > .bouton { width: 100%; min-height: 48px; font-size: 1rem; justify-content: center; }
+.champ-connexion { display: grid; gap: 0.5rem; }
+.champ-connexion label { font-weight: 600; }
+.champ-connexion input { width: 100%; min-height: 48px; font-size: 1rem; border-radius: 10px; }
+.cases-code { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(var(--cible), 1fr); gap: 0.375rem; }
+.cases-code input { min-width: 0; min-height: 56px; padding: 0; font-size: 1.5rem; font-weight: 600; text-align: center; }
+.champ-connexion .message-erreur { display: flex; gap: 0.5rem; font-size: 0.875rem; }
+.champ-connexion .message-erreur .icone { flex: 0 0 auto; }
+.autres-choix { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.autres-choix button { font: inherit; font-size: 0.875rem; font-weight: 600; border: 0; background: none; padding: 0; min-height: var(--cible); color: var(--marque); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; }
+
+/* Petit écran : 8 cases de 44 px ne tiennent pas sur une ligne, donc deux rangs de quatre. */
+@media (max-width: 30rem) {
+  .cases-code { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(var(--cible), 1fr)); gap: 0.5rem; }
+}
 
 /* Fiche d'un commercial */
 .choix-fiche { display: flex; gap: 0.625rem; }
@@ -693,7 +721,8 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
   .menu nav a > span { max-width: 4.25rem; text-wrap: balance; }
   .menu nav a[aria-current] { box-shadow: none; color: var(--texte); }
   .menu nav a[aria-current] .icone { stroke-width: 2.2; }
-  .entete { padding: 1.25rem 1rem 0; }
+  .page-connexion { justify-content: flex-start; padding-top: 72px; }
+  .page-connexion > main { padding: 1.5rem 1.25rem; }
 
   .page-tete { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .page-tete > div:first-child, .page-tete > .retour + div { display: block; }
