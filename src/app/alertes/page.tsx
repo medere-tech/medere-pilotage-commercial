@@ -56,9 +56,10 @@ const textesAlerte = (a: AlerteMontree, court: Court) => lisible(`alerte ${a.cle
 
 /** Où agir : la fiche de la personne, ou les devis. Une alerte d'équipe n'a pas de lien. */
 function LienAlerte({ alerte: a, court, forme }: { alerte: AlerteMontree; court: Court; forme: 'action' | 'ouvrir' }) {
+  const classe = forme === 'ouvrir' ? 'lien-ouvrir' : undefined;
   if (a.commercialRecordId !== null) {
     return (
-      <Link href={{ pathname: '/commerciaux', query: { commercial: a.commercialRecordId } }}>
+      <Link href={{ pathname: '/commerciaux', query: { commercial: a.commercialRecordId } }} className={classe}>
         {forme === 'action' ? 'Préparer un point' : 'Ouvrir'}
         {a.nom !== null && <span className="lecture">{forme === 'action' ? ` avec ${court(a.nom)}` : ` la fiche de ${court(a.nom)}`}</span>}
       </Link>
@@ -66,7 +67,7 @@ function LienAlerte({ alerte: a, court, forme }: { alerte: AlerteMontree; court:
   }
   if (a.regle !== 'devis_franchis') return null;
   return (
-    <Link href="/devis-clients">
+    <Link href="/devis-clients" className={classe}>
       {forme === 'action' ? 'Voir les devis' : 'Ouvrir'}
       {forme === 'ouvrir' && <span className="lecture"> les devis</span>}
     </Link>

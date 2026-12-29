@@ -88,7 +88,7 @@ function Archives({ archives }: { archives: DevisArchives }) {
         {archives.liste.map((d) => (
           <li key={d.devisRecordId}>
             {aQui(d)} : {formaterEuros(d.montant)}, créé le {formaterJour(d.creeLe)}, il y a {accorder(d.ancienneteJours, 'jour', 'jours')},{' '}
-            <a href={lienDevis(d.devisRecordId)} target="_blank" rel="noreferrer">
+            <a href={lienDevis(d.devisRecordId)} target="_blank" rel="noreferrer" className="lien-ouvrir">
               ouvrir dans Airtable
             </a>
           </li>
@@ -186,7 +186,7 @@ function Clients({ synthese, liste }: { synthese: SyntheseClients; liste: Client
                 <tr key={c.clientRecordId}>
                   <td>{aQui(c)}</td>
                   <td>
-                    <a href={lienClient(c.clientRecordId)} target="_blank" rel="noreferrer">
+                    <a href={lienClient(c.clientRecordId)} target="_blank" rel="noreferrer" className="lien-ouvrir">
                       Ouvrir dans Airtable
                     </a>
                   </td>
@@ -268,7 +268,7 @@ export default async function DevisClients() {
                 {listeDevis.map((d) => (
                   <li key={d.devisRecordId}>
                     {aQui(d)} : {formaterEuros(d.montant)}, {accorder(d.ancienneteJours, 'jour', 'jours')},{' '}
-                    <a href={lienDevis(d.devisRecordId)} target="_blank" rel="noreferrer">
+                    <a href={lienDevis(d.devisRecordId)} target="_blank" rel="noreferrer" className="lien-ouvrir">
                       ouvrir dans Airtable
                     </a>
                   </li>

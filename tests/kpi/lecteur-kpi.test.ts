@@ -132,7 +132,7 @@ describe('lecteur de la vue détaillée (lot 6)', () => {
     });
     expect(await faux.devisARelancerPage(A, 40)).toEqual({ total: 0, montantTotal: '0.00', lignes: [] });
     expect(await faux.clientsAReinscrirePage(A, 40)).toEqual({ total: 0, lignes: [] });
-    expect(appels[0]).toEqual({ p_commercial: A, p_limite: 20, p_decalage: 20 });
+    expect(appels[0]).toEqual({ p_commercial: A, p_limite: 10, p_decalage: 20 });
   });
 
   it('fiche d’une personne inconnue : null', async () => {

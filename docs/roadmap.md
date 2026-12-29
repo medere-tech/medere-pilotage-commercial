@@ -338,6 +338,7 @@ en deux PR : **a** (base et règles, sans effet visible), puis **b** (écrans).
 | 9.3.2 | **a** : Vue détaillée plus rapide, mêmes chiffres, aucun écran modifié. **b** : fiches des commerciaux (C52 à C55) ; devis à relancer et clients à réinscrire quittent la Vue détaillée, pages numérotées. **c** : fiche plus rapide, mêmes chiffres, aucun écran modifié. |
 | 9.4 | **a** : Réglages comme la maquette, un seul enregistrement pour tout l'écran (C57). **b** : Alertes et briefs. **c** : Connexion, Plus et états. **d**, après le 9.4c : seule la partie « Activité » du brief Slack est alignée sur la maquette (appels passés, temps au téléphone, décrochés avec leur part, devis en attente avec ceux de plus de 7 jours, absents avec leur date de retour), et le texte exact envoyé est enregistré pour être réaffiché. Chaque partie attend le feu vert de Déthié. |
 | 9.5 | Contrôle du brief à 10 h 30 : Déthié est prévenu sur Slack quand le brief du jour n'est pas parti (C56). Décision de Déthié du 28/12/2026, option A. |
+| 9.6 | Affichage allégé (C60) : traits soulignés retirés, 10 lignes par page, menu à la hauteur de l'écran sur ordinateur. Demande de Déthié du 29/12/2026. |
 
 **Reporté** : activation alerte par alerte ; comparaison d'activité à la même heure. **Attend la directrice commerciale** :
 CA par heure, Direct DPC, type de client 2027 (« pas encore disponible »).
@@ -378,6 +379,9 @@ nom de client, ni tiret long, ni code technique dans le message.
 
 **9.5 terminée quand** : brief parti, brief raté, jour férié, week-end et secret absent testés, chaque règle cassée une fois ; aucune
 fonction lue par le brief modifiée ; en production, une ligne par jour dans `controles_brief` et la réponse relevée dans `declenchements`.
+
+**9.6 terminée quand** : aucun calcul ni migration ; chaque règle cassée une fois ; recette limitée aux fiches, page par page, à 0 écart ;
+« Se déconnecter » visible sans défiler sur ordinateur ; rien ne change sur téléphone hors traits, pages et accordéons.
 
 **9.3.1b terminée quand** : la page s'affiche sans attendre « Où ça décroche » ; les lectures lourdes passent
 deux par deux (la base coupe une lecture à 8 secondes) ; chaque chiffre affiché est égal aux sources sur novembre

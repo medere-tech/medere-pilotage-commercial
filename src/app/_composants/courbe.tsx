@@ -266,7 +266,6 @@ export function PetiteCourbe({ nom, points, serie, reference: ref, echelle: [min
           ),
         )}
       </svg>
-      <Valeurs nom={nom} points={points} series={[serie, ...(reference ? [reference] : [])]} />
     </div>
   );
 }

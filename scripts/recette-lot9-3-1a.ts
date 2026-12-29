@@ -13,7 +13,7 @@
  * 3. Un mois réel et les 90 jours finissant --jour : chaque chiffre et chaque repère, par personne ;
  *    devis par ancienneté, parts, liste des clients à réinscrire, constat face aux 90 jours d'avant.
  * 4. Fiches des commerciaux (C52, C55), équipe et freelances : les cinq étapes et leur période
- *    précédente, puis les devis à relancer et les clients à réinscrire, page par page (20 lignes).
+ *    précédente, puis les devis à relancer et les clients à réinscrire, page par page, comme à l'écran.
  * L'historique Aircall repris de HubSpot n'est pas dans la base locale : « jamais appelés » y est
  * donc plus élevé qu'en production, des deux côtés de la comparaison.
  * N'affiche que des comptes, des montants et « commercial n°1 » : jamais un nom, un email ni un numéro.
@@ -25,6 +25,7 @@ import { lireAppelsAircall } from '../src/lib/collecte/appels/aircall.ts';
 import { executerCollecteAircall, executerCollecteFlunter } from '../src/lib/collecte/appels/collecte-appels.ts';
 import { lireAppelsFlunter } from '../src/lib/collecte/appels/flunter.ts';
 import { phraseVueDetaillee } from '../src/lib/constats/phrases-vue-detaillee.ts';
+import { TAILLE_PAGE } from '../src/lib/kpi/pagination.ts';
 import { creerBaseMigree } from '../tests/aide/base-test.ts';
 import { creerDepotAirtablePglite, creerDepotAppelsPglite, creerDepotCollectesPglite } from '../tests/aide/depots-pglite.ts';
 
@@ -387,8 +388,8 @@ for (const [periode, jour, du, au, duAvant, auAvant] of [['mois', finDeMois(MOIS
   }
 }
 
-console.log('\n=== fiches : devis à relancer et clients à réinscrire, page par page (20 lignes) ===');
-const TAILLE = 20;
+const TAILLE = TAILLE_PAGE;
+console.log(`\n=== fiches : devis à relancer et clients à réinscrire, page par page (${TAILLE} lignes) ===`);
 async function toutesLesPages<L extends { rang: number; nb_total: number }>(sql: string, id: string): Promise<{ lignes: L[]; pages: number; fautes: number }> {
   const lignes: L[] = [];
   let [pages, fautes] = [0, 0];
