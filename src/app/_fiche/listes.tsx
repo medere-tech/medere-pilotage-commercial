@@ -5,12 +5,11 @@ import { Etiquette, Icone } from '@/app/_composants/icones';
 import { Pagination } from '@/app/_composants/pagination';
 import { NonLu } from '@/app/_vue-detaillee/commun';
 import { lienClient } from '@/lib/airtable/liens';
-import type { SyntheseClients } from '@/lib/alertes/lecteur-pilotage';
 import { lienDevis } from '@/lib/alertes/message';
 import { accorder } from '@/lib/format/accords';
 import { formaterEuros, formaterJour } from '@/lib/format/affichage';
 import { dernierAppel } from '@/lib/kpi/clients-affiches';
-import type { ClientPage, DevisPage, PersonneSuivie } from '@/lib/kpi/lecteur-kpi';
+import type { ClientPage, DevisPage, PersonneSuivie, SuiviFiche } from '@/lib/kpi/lecteur-kpi';
 
 /* Listes de la fiche : seulement les devis et les clients de la personne, seulement la page affichée. Aucun nom, téléphone ni email de client (ADR-006). */
 
@@ -146,10 +145,10 @@ export async function DevisARelancer({ lecture, delai, page, adresse }: Page & {
 }
 
 /** Clients de l'année écoulée à réinscrire (C46), du plus gros montant au plus petit. */
-export async function ClientsAReinscrire({ lecture, synthese, personne, page, adresse }: Page & { lecture: Promise<{ total: number; lignes: ClientPage[] } | null>; synthese: Promise<SyntheseClients | null>; personne: PersonneSuivie }) {
+export async function ClientsAReinscrire({ lecture, synthese, personne, page, adresse }: Page & { lecture: Promise<{ total: number; lignes: ClientPage[] } | null>; synthese: Promise<SuiviFiche['clients']>; personne: PersonneSuivie }) {
   const [d, s] = await Promise.all([lecture, synthese]);
   const annee = s?.disponible ? s.anneeReference : null;
-  const siens = s?.disponible ? s.lignes.find((l) => l.commercialRecordId === personne.commercialRecordId) : undefined;
+  const total = s?.disponible ? s.montantReference : null;
   const carte = (note: string, contenu: ReactNode) => (
     <CarteListe id="t-reinscrire" ancre="clients" titre={titreClients(annee)} note={note}>
       {contenu}
@@ -167,7 +166,7 @@ export async function ClientsAReinscrire({ lecture, synthese, personne, page, ad
   if (d.lignes.length === 0) return carte('Situation d’aujourd’hui.', page > 1 ? <PageAbsente adresse={adresse} /> : <p className="notes">Aucun client à réinscrire.</p>);
   const suivi = !personne.caSeulement;
   return carte(
-    `${accorder(d.total, 'client', 'clients')}${siens && annee !== null ? `, ${formaterEuros(siens.montantReference)} en ${annee}` : ''}. Sans nom affiché.`,
+    `${accorder(d.total, 'client', 'clients')}${total !== null && annee !== null ? `, ${formaterEuros(total)} en ${annee}` : ''}. Sans nom affiché.`,
     <>
       <div className="defilement tableau-large" role="region" aria-labelledby="t-reinscrire" tabIndex={0}>
         <table className="tableau-liste tableau-fiche">

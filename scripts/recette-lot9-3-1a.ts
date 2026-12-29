@@ -385,7 +385,32 @@ for (const [periode, jour, du, au, duAvant, auAvant] of [['mois', finDeMois(MOIS
     ligne(`${p.nom} : cinq étapes (${Date.now() - t2} ms)`, etapes.map((e) => `${dire(e, ici[e])} / ${dire(e, avant[e])}`).join(' ; '), lignes.map((l) => `${dire(l.etape, l.valeur)} / ${dire(l.etape, l.avant)}`).join(' ; '));
     if (p === personnes.find((x) => !caSeulement.has(x.id))) ligne('équipe : appels par jour', moyenne ?? '-', dire('appels_par_jour', lignes[0]!.equipe));
     if (suivis.has(p.id)) ligne(`${p.nom} : aucun repère d’équipe`, 0, lignes.filter((l) => l.equipe !== null).length);
+    // Lot 9.7a : le détail, le suivi et les contacts, tels que la page les lit.
+    const args = [p.id, periode, jour, maintenant.toISOString()];
+    const [d] = await un<Record<string, string | number | boolean | null>>('select clients_non_appeles, devis_en_attente, devis_montant::text, delai_signature_jours::text, desinscriptions_montant_pct::text, desinscriptions_nombre_pct::text, ventes, ca_sans_client::text, part_sans_client_pct::text from fiche_detail($1, $2, $3::date, $4::timestamptz)', args);
+    const [f] = await un<{ sans_vente: number; base: number; nb: number | null; motif: string | null }>(`select (suivi->>'jours_sans_vente')::int as sans_vente, (e->>'base')::int as base, (e->>'nb')::int as nb, e->>'motif' as motif from fiche_commercial($1, $2, $3::date, $4::timestamptz), jsonb_array_elements(etapes) e where e->>'etape' = 'conversion'`, args);
+    const ids = new Set([p.id]);
+    const [att, sig, [dm, dn]] = [attente(ids), signature(ids, du, au)[1], desinscriptions(ids, du, au)];
+    // « trait » : même absence des deux côtés, jamais un zéro.
+    const mots = (...v: (string | number | null | undefined)[]) => v.map((x) => x ?? '-').join(' ; ');
+    ligne(`${p.nom} : détail (non appelés ; devis ; délai ; désinscriptions)`, mots(nonAppeles(ids).nb ?? 0, att.nb, att.montant, un1(sig.valeur), un1(dm.valeur), un1(dn.valeur)), mots(...(['clients_non_appeles', 'devis_en_attente', 'devis_montant', 'delai_signature_jours', 'desinscriptions_montant_pct', 'desinscriptions_nombre_pct'] as const).map((c) => d![c] as string | number | null)));
+    if (!caSeulement.has(p.id)) {
+      const c = conversion(ids, du, au);
+      ligne(`${p.nom} : contacts joints et convertis`, du >= COUVERTURE ? mots(c.base ?? 0, c.nb ?? 0) : 'indisponible', f!.motif === 'indisponible' ? 'indisponible' : mots(f!.base, f!.nb ?? 0));
+    }
+    ligne(`${p.nom} : jours sans vente`, joursSansVente(p.id), f!.sans_vente);
+    ligne(`${p.nom} : ventes de la période`, transactions.filter((t) => t.qui === p.id && t.jour >= du && t.jour <= au).length, d!.ventes as number);
+    const [t] = await un<{ ca: string | null; part: string | null }>(`select max(ca)::text as ca, max(part_pct)::text as part from parts_type_client($2, $3::date, $4::date, null) where commercial_record_id = $1 and not client_rattache`, [p.id, periode, jour, AUJ]);
+    ligne(`${p.nom} : ventes sans client connu (ancien calcul)`, mots(t!.ca, t!.part), mots(d!.ca_sans_client as string | null, d!.part_sans_client_pct as string | null));
   }
+}
+
+console.log('\n=== fiches : CA par semaine sur 12 mois ===');
+for (const p of personnes) {
+  const semaines = await un<{ lundi: string; ca: string | null }>('select lundi::text, ca::text from historique_hebdo($1::date, $2) order by lundi', [AUJ, p.id]);
+  const lues = semaines.filter((s) => s.ca !== null);
+  const fautes = lues.filter((s) => euros(transactions.filter((t) => t.qui === p.id && t.jour >= s.lundi && t.jour <= plusJours(s.lundi, 6)).reduce((x, t) => x + t.centimes, 0)) !== s.ca).length;
+  ligne(`${p.nom} : ${lues.length} semaines connues sur ${semaines.length}, en écart`, 0, lues.length === 0 ? 'aucune semaine' : fautes);
 }
 
 const TAILLE = TAILLE_PAGE;

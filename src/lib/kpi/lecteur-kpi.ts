@@ -1,5 +1,6 @@
 import { jourOuNull, montant, montantOuNull, uneDecimale, type AppelRpc } from '../ca/lecteur.ts';
 import type { LigneConstat } from '../constats/phrases.ts';
+import { STATUTS, type LignePeriode, type Statut } from '../periodes/lecteur.ts';
 import { jourParis } from '../temps/paris.ts';
 
 import { TAILLE_PAGE } from './pagination.ts';
@@ -145,11 +146,32 @@ export type Etape = {
   equipe: number | null;
   ecartPct: string | null;
   base: number;
+  /** Numérateur, quand l'étape en a un (contacts convertis, devis signés). */
+  nb: number | null;
   motif: 'non_suivi' | 'indisponible' | 'sans_donnee' | null;
   detailMotif: string | null;
   plusForteBaisse: boolean;
 };
-export type Fiche = { etapes: Etape[]; constat: LigneConstat; sujets: LigneConstat[] };
+/** Situation d'aujourd'hui, calculée avec la fiche : le mois en cours, les jours ouvrés sans vente, le total des clients à réinscrire. */
+export type MoisFiche = Pick<LignePeriode, 'ca' | 'objectif' | 'atteintPct' | 'reperePct' | 'statut'>;
+export type SuiviFiche = { mois: MoisFiche | null; joursSansVente: number | null; clients: { disponible: boolean; anneeReference: number | null; montantReference: string | null } | null };
+export type Fiche = { etapes: Etape[]; constat: LigneConstat; sujets: LigneConstat[]; suivi: SuiviFiche };
+
+/** Le détail de la fiche, pour une personne (fiche_detail, lot 9.7a). */
+export type DetailFiche = {
+  /** null : les appels enregistrés ne permettent pas de le dire. */
+  clientsNonAppeles: number | null;
+  devisEnAttente: number;
+  devisMontant: string;
+  delaiSignatureJours: string | null;
+  desinscriptionsMontantPct: string | null;
+  desinscriptionsNombrePct: string | null;
+  /** Jours de la période trop récents pour un taux définitif (C22). */
+  desinscriptionsJoursRecents: number;
+  desinscriptionsDelaiJours: number;
+  /** null : le lien entre les ventes et les clients n'est pas disponible sur cette période. */
+  ventes: { nb: number; sansClient: { nb: number; ca: string | null; partPct: string | null } } | null;
+};
 
 export type LigneCa = Identite & { ca: string; nbTransactions: number };
 
@@ -165,6 +187,17 @@ function identite(l: LigneSql): Identite {
     ligne: l.ligne as Identite['ligne'],
     commercialRecordId: texteOuNull(l.commercial_record_id),
     nom: texteOuNull(l.nom),
+  };
+}
+
+function lireSuivi(s: LigneSql, f: string): SuiviFiche {
+  const [mois, clients] = [s.mois as LigneSql | null, s.clients as LigneSql | null];
+  const statut = mois === null ? null : texteOuNull(mois.statut);
+  if (statut !== null && !STATUTS.includes(statut)) throw new Error(`${f} : statut « ${statut} » inconnu`);
+  return {
+    mois: mois === null ? null : { ca: montant(mois.ca, f), objectif: montantOuNull(mois.objectif, f), atteintPct: uneDecimale(mois.atteint_pct, f), reperePct: uneDecimale(mois.repere_pct, f), statut: statut as Statut | null },
+    joursSansVente: entierOuNull(s.jours_sans_vente),
+    clients: clients === null ? null : { disponible: clients.disponible === true, anneeReference: entierOuNull(clients.annee_reference), montantReference: montantOuNull(clients.montant_reference, f) },
   };
 }
 
@@ -444,12 +477,32 @@ export function creerLecteurKpi(rpc: AppelRpc) {
           equipe: nombre(e.equipe),
           ecartPct: uneDecimale(e.ecart_pct, f),
           base: entier(e.base),
+          nb: entierOuNull(e.nb),
           motif: texteOuNull(e.motif) as Etape['motif'],
           detailMotif: texteOuNull(e.detail_motif),
           plusForteBaisse: e.plus_forte_baisse === true,
         })),
         constat: l.constat as LigneConstat,
         sujets: l.sujets as LigneConstat[],
+        suivi: lireSuivi(l.suivi as LigneSql, f),
+      };
+    },
+
+    /** Une seule ligne, pour une seule personne : rien n'est lu pour le reste de l'équipe. */
+    async ficheDetail(commercial: string, d: DemandePeriode): Promise<DetailFiche> {
+      const f = 'fiche_detail';
+      const [l] = await appeler(f, { p_commercial: commercial, ...periodeArgs(d, null) });
+      if (!l) throw new Error(`${f}(${commercial}) : réponse vide`);
+      return {
+        clientsNonAppeles: l.clients_non_appeles_connus === true ? entier(l.clients_non_appeles) : null,
+        devisEnAttente: entier(l.devis_en_attente),
+        devisMontant: montant(l.devis_montant, f),
+        delaiSignatureJours: uneDecimale(l.delai_signature_jours, f),
+        desinscriptionsMontantPct: uneDecimale(l.desinscriptions_montant_pct, f),
+        desinscriptionsNombrePct: uneDecimale(l.desinscriptions_nombre_pct, f),
+        desinscriptionsJoursRecents: entier(l.desinscriptions_jours_recents),
+        desinscriptionsDelaiJours: entier(l.desinscriptions_delai_jours),
+        ventes: l.types_connus === true ? { nb: entier(l.ventes), sansClient: { nb: entier(l.ventes_sans_client), ca: montantOuNull(l.ca_sans_client, f), partPct: uneDecimale(l.part_sans_client_pct, f) } } : null,
       };
     },
 

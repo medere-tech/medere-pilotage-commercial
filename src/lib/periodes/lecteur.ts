@@ -72,7 +72,7 @@ export type Statistiques = {
   ecartPct: string | null;
 };
 
-const STATUTS: readonly string[] = ['atteint', 'non_atteint', 'dans_le_rythme', 'un_peu_en_retard', 'decroche'];
+export const STATUTS: readonly string[] = ['atteint', 'non_atteint', 'dans_le_rythme', 'un_peu_en_retard', 'decroche'];
 
 const texteOuNull = (v: unknown) => (v as string | null) ?? null;
 const entierOuNull = (v: unknown) => (v === null || v === undefined ? null : Number(v));
