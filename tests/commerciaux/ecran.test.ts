@@ -220,36 +220,37 @@ describe('chiffres de la fiche', () => {
 });
 
 describe('listes de la personne', () => {
-  it('devis : les siens seulement, du plus ancien au plus récent, 20 puis 3, total entier', async () => {
+  it('devis : les siens seulement, du plus ancien au plus récent, 10, 10 puis 3, total entier', async () => {
     const html = await rendre(NOVEMBRE);
     const p1 = rangees(html, 't-relances');
-    expect(p1).toHaveLength(20);
+    expect(p1).toHaveLength(10);
     expect(p1[0]).toMatch(/lundi 02\/11 Devis n° 1 100,00 € 50 jours/);
     expect(mot(section(html, 't-relances'))).toContain('23 devis, 2 553,00 €. Sans signature depuis plus de 7 jours.');
     const p2 = rangees(await rendre({ ...NOVEMBRE, page_devis: '2' }), 't-relances');
-    expect(p2).toHaveLength(3);
-    expect(p2[0]).toContain('Devis n° 21');
-    expect(new Set([...p1, ...p2]).size).toBe(23);
-    expect([...p1, ...p2].join(' ')).not.toMatch(/777,00|999,00|\b40,00|\b31,00/);
+    const p3 = rangees(await rendre({ ...NOVEMBRE, page_devis: '3' }), 't-relances');
+    expect([p2.length, p3.length]).toEqual([10, 3]);
+    expect(p3[0]).toContain('Devis n° 21');
+    expect(new Set([...p1, ...p2, ...p3]).size).toBe(23);
+    expect([...p1, ...p2, ...p3].join(' ')).not.toMatch(/777,00|999,00|\b40,00|\b31,00/);
     expect(rangees(await rendre({ commercial: B }), 't-relances')).toHaveLength(1);
   });
 
-  it('clients : les siens seulement, du plus gros au plus petit, trois pages sans doublon', async () => {
+  it('clients : les siens seulement, du plus gros au plus petit, cinq pages sans doublon', async () => {
     const pages = [];
-    for (const page of ['1', '2', '3']) pages.push(rangees(await rendre({ ...NOVEMBRE, page }), 't-reinscrire'));
-    expect(pages.map((p) => p.length)).toEqual([20, 20, 3]);
+    for (const page of ['1', '2', '3', '4', '5']) pages.push(rangees(await rendre({ ...NOVEMBRE, page }), 't-reinscrire'));
+    expect(pages.map((p) => p.length)).toEqual([10, 10, 10, 10, 3]);
     const montants = pages.flat().map((r) => Number(/ ([\d ]+),00 €/.exec(r.replace(/n° \d+/, ''))![1]!.replace(/ /g, '')));
     expect(montants).toEqual(Array.from({ length: 43 }, (_, i) => 1043 - i));
     expect(pages[0]![0]).toMatch(/Spécialité client Client n° 1 1 043,00 € Il y a 10 jours/);
     expect(pages[0]![1]).toContain('Sans numéro lisible');
-    expect(pages[1]![0]).toMatch(/Spécialité non renseignée Client n° 21 .*Jamais appelé/);
+    expect(pages[2]![0]).toMatch(/Spécialité non renseignée Client n° 21 .*Jamais appelé/);
   });
 
   it('seule la page affichée est demandée à la base', async () => {
     await rendre({ ...NOVEMBRE, page: '3', page_devis: '2' });
     const demandes = (f: string) => appels.filter((a) => a.f === f).map((a) => a.args);
-    expect(demandes('clients_a_reinscrire_page')).toEqual([{ p_commercial: A, p_limite: 20, p_decalage: 40 }]);
-    expect(demandes('devis_a_relancer_page')).toEqual([{ p_commercial: A, p_limite: 20, p_decalage: 20 }]);
+    expect(demandes('clients_a_reinscrire_page')).toEqual([{ p_commercial: A, p_limite: 10, p_decalage: 20 }]);
+    expect(demandes('devis_a_relancer_page')).toEqual([{ p_commercial: A, p_limite: 10, p_decalage: 10 }]);
     for (const f of ['clients_a_reinscrire_liste', 'devis_en_attente_liste']) expect(demandes(f)).toEqual([]);
   });
 
@@ -257,7 +258,7 @@ describe('listes de la personne', () => {
     const html = await rendre({ ...NOVEMBRE, page: '2', page_devis: '2' });
     const nav = /<nav class="pagination" aria-label="Pages : clients à réinscrire">.*?<\/nav>/s.exec(html)![0];
     const debut = `/commerciaux?commercial=${A}&amp;periode=mois_precedent&amp;page_devis=2`;
-    expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([`${debut}#clients`, `${debut}#clients`, `${debut}&amp;page=2#clients`, `${debut}&amp;page=3#clients`, `${debut}&amp;page=3#clients`]);
+    expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([`${debut}#clients`, `${debut}#clients`, `${debut}&amp;page=2#clients`, `${debut}&amp;page=3#clients`, `${debut}&amp;page=4#clients`, `${debut}&amp;page=5#clients`, `${debut}&amp;page=3#clients`]);
     expect(html).toContain('id="clients"');
     expect(html).toContain('id="devis"');
     expect(mot(html)).not.toMatch(/Tout afficher|Afficher plus|suivants/);
@@ -266,7 +267,7 @@ describe('listes de la personne', () => {
   it('page au-delà de la fin ou illisible : jamais une liste vide sans explication', async () => {
     const html = await rendre({ ...NOVEMBRE, page: '99' });
     expect(mot(section(html, 't-reinscrire'))).toContain('Cette page n’existe pas ou n’existe plus. Revenir à la première page');
-    expect(rangees(await rendre({ ...NOVEMBRE, page: '0' }), 't-reinscrire')).toHaveLength(20);
+    expect(rangees(await rendre({ ...NOVEMBRE, page: '0' }), 't-reinscrire')).toHaveLength(10);
   });
 
   it('« Ouvrir » mène à la fiche Airtable ; aucun nom, numéro ni identifiant à l’écran', async () => {
@@ -337,7 +338,7 @@ describe('états', () => {
     const html = await rendre({ commercial: A, periode: 'personnalisee', du: '2025-01-01', au: '2026-03-31' });
     expect(html).toContain('role="alert"');
     expect(html).not.toContain('id="t-etapes"');
-    expect(rangees(html, 't-reinscrire')).toHaveLength(20);
+    expect(rangees(html, 't-reinscrire')).toHaveLength(10);
     expect(appels.map((a) => a.f)).not.toContain('fiche_commercial');
   });
 });

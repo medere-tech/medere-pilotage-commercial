@@ -75,6 +75,9 @@ main { min-width: 0; padding: 1.75rem 2rem 3rem; }
 @media (min-width: 56.01rem) {
   body:has(> .menu) { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
   .hors-ordinateur { display: none !important; }
+  /* Le menu garde la hauteur de l'écran : « Se déconnecter » reste visible en bas. Écran bas : seuls les onglets défilent. */
+  .menu { position: sticky; top: 0; height: 100vh; }
+  .menu nav { min-height: 0; overflow-y: auto; scrollbar-width: thin; margin: -5px; padding: 5px; }
 }
 .menu { border-right: 1px solid var(--trait); padding: 1.75rem 1rem; display: flex; flex-direction: column; gap: 1.75rem; }
 .marque { margin: 0; padding: 0 0.75rem; display: grid; gap: 0.5rem; }
@@ -94,7 +97,7 @@ main { min-width: 0; padding: 1.75rem 2rem 3rem; }
 }
 .menu-pied { margin-top: auto; padding: 0 12px; font-size: 0.8125rem; line-height: 1.125rem; color: var(--texte-discret); }
 .menu-pied p { margin: 0; }
-.deconnexion { font: inherit; border: 0; background: none; padding: 0; min-height: var(--cible); color: var(--marque); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; }
+.deconnexion { font: inherit; border: 0; background: none; padding: 0; min-height: var(--cible); color: var(--marque); text-decoration: none; cursor: pointer; }
 .deconnexion:hover { color: var(--marque-fonce); }
 .page-connexion .marque { padding: 0; justify-items: center; }
 
@@ -508,10 +511,11 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
 .tableau-liste th:first-child { text-align: left; padding-left: 1.5rem; }
 .tableau-liste th:last-child, .tableau-liste td:last-child { padding-right: 1.5rem; }
 .tableau-liste td { padding-top: 0.25rem; padding-bottom: 0.25rem; }
-.lien-fiche { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: var(--cible); min-width: var(--cible); font-weight: 600; }
-.lien-personne { display: inline-flex; align-items: center; min-height: var(--cible); min-width: var(--cible); margin: -0.75rem 0; font-weight: 600; }
+.lien-fiche { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: var(--cible); min-width: var(--cible); font-weight: 600; text-decoration: none; }
+.lien-ouvrir { text-decoration: none; }
+.lien-personne { display: inline-flex; align-items: center; min-height: var(--cible); min-width: var(--cible); margin: -0.75rem 0; font-weight: 600; text-decoration: none; }
 /* Nom cité dans une phrase : la zone à toucher dépasse la ligne, sans l'écarter. */
-.lien-nom { position: relative; z-index: 1; font-weight: 600; padding: 1rem 0; }
+.lien-nom { position: relative; z-index: 1; font-weight: 600; padding: 1rem 0; text-decoration: none; }
 
 /* Connexion (maquettes Connexion, Connexion_code) : une carte, une étape à la fois. */
 .page-connexion { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: 2rem 1rem; }
@@ -702,7 +706,7 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
 .alertes-passees th:first-child, .alertes-passees td:first-child { padding-left: 1.5rem; }
 .alertes-passees td a { display: inline-flex; align-items: center; min-height: var(--cible); min-width: var(--cible); margin: -0.75rem 0; font-weight: 600; }
 .alertes-passees ul { list-style: none; margin: 0; padding: 0; }
-.alertes-passees li { padding: 12px 0; border-top: 1px solid var(--trait-doux); }
+.alertes-passees ul > li { padding: 12px 0; border-top: 1px solid var(--trait-doux); }
 .alertes-passees li .note { display: block; }
 
 /* Téléphone et petite tablette */
@@ -889,6 +893,7 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
   /* Les numéros sur leur ligne, « Précédent » et « Suivant » dessous. */
   .pagination { padding: 0.75rem 0 0.5rem; justify-content: center; }
   .pagination > div { width: 100%; justify-content: space-between; }
+  .pagination li > span { min-width: 1.5rem; }
   .pagination ol { order: -1; flex: 1 0 100%; justify-content: center; }
   .alertes-du-jour { padding: 1.125rem 1rem 0.25rem; }
   .alertes-du-jour .carte-tete { min-height: 0; }

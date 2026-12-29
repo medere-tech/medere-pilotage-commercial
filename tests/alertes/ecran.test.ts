@@ -202,10 +202,13 @@ describe('alertes passées', () => {
     expect(net(tableau).split('Commercial A : premier appel à 11 h 30')).toHaveLength(2);
     expect(net(tableau)).toContain('Mardi 22/12 à 9 h 10');
     expect(net(tableau)).toContain('Commercial A, 300,00 €');
+    const ouvrir = [...tableau.matchAll(/<a ([^>]*)>Ouvrir/g)].map((m) => m[1]!);
+    expect(ouvrir.length).toBeGreaterThan(0);
+    for (const a of ouvrir) expect(a).toContain('class="lien-ouvrir"'); // C60 : sans trait
     expect(net(section(await page('2026-12-22T10:00:00Z'), 't-passees'))).not.toContain('Mardi 22/12');
   });
 
-  it('au-delà de 20 alertes : pages numérotées, brief choisi gardé dans l’adresse', async () => {
+  it('au-delà de 10 alertes : pages numérotées, brief choisi gardé dans l’adresse', async () => {
     for (let i = 0; i < 25; i++) {
       await base.query(
         `insert into alertes (regle, cle, commercial_record_id, declenchee, valeurs, evaluee_le, envoye_le, statut_envoi)
@@ -214,7 +217,7 @@ describe('alertes passées', () => {
       );
     }
     const page2 = section(await page('2026-12-22T10:00:00Z', { page: '2' }), 't-passees');
-    expect(page2.match(/<tr/g)).toHaveLength(6); // en-tête et 5 lignes
+    expect(page2.match(/<tr/g)).toHaveLength(11); // en-tête et 10 lignes
     expect(page2).toContain('href="/alertes?page=1#t-passees"');
     expect(section(await page('2026-12-22T10:00:00Z', { page: '99' }), 't-passees').match(/<tr/g)).toHaveLength(6);
   });

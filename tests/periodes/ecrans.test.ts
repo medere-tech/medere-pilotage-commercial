@@ -298,6 +298,9 @@ describe('Historique', () => {
     expect(mot(personnes)).toMatch(/3 201 € depuis le lundi 02\/02/); // moins de 52 semaines couvertes : jamais « sur 12 mois »
     expect(new Set([...personnes.matchAll(/data-max="([^"]+)"/g)].map((m) => m[1])).size).toBe(1);
     expect(mot(section(html, 't-freelances'))).toMatch(/77 €/);
+    // Lot 9.6 : « Voir les valeurs » reste sous la courbe d'équipe, plus sous les cartes par personne.
+    for (const id of ['t-personnes', 't-freelances']) expect(section(html, id)).not.toContain('<details');
+    expect(section(html, 't-equipe')).toContain('Voir les valeurs');
     expect(equipe).toMatch(/Même semaine l’an dernier Face à l’an dernier Disponible à partir de février 2027/);
     expect(html).toMatch(/<text[^>]*>juil\.</);
     expect(html).toMatch(/<a class="retour hors-ordinateur" href="\/plus"/);
