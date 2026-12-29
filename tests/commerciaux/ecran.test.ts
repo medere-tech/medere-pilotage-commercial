@@ -24,12 +24,25 @@ const F = 'recCOMMERCIALF01';
 let base: PGlite;
 let pannes: string[] = [];
 let appels: { f: string; args: Record<string, unknown> }[] = [];
+/** Lectures qui dépassent un vingtième de seconde en production (mesuré le 29/12/2026) : une seule à la fois. */
+const LOURDES = ['fiche_commercial', 'fiche_detail', 'historique_hebdo', 'clients_a_reinscrire_page', 'clients_a_reinscrire'];
+const estLourde = (f: string, args: Record<string, unknown>) => LOURDES.includes(f) || (f === 'avancement_par_personne' && args.p_periode === 'mois');
+let enCours: string[] = [];
+let ensemble: string[][] = [];
 vi.mock('@/lib/acces/garde', () => ({ exigerAcces: async () => 'personne' }));
 vi.mock('@/lib/ca/transport-recette', () => ({
   transportRecette: () => async (f: string, args: Record<string, unknown>) => {
     appels.push({ f, args });
     if (pannes.includes(f) || pannes.includes('*')) throw new Error('panne simulée');
-    return rpcPglite(base, f, args);
+    if (!estLourde(f, args)) return rpcPglite(base, f, args);
+    enCours.push(f);
+    ensemble.push([...enCours]);
+    try {
+      await new Promise((r) => setTimeout(r, 5)); // le temps que les autres lectures soient lancées
+      return await rpcPglite(base, f, args);
+    } finally {
+      enCours.splice(enCours.indexOf(f), 1);
+    }
   },
 }));
 
@@ -85,6 +98,8 @@ afterAll(async () => {
 beforeEach(async () => {
   pannes = [];
   appels = [];
+  enCours = [];
+  ensemble = [];
   vi.spyOn(console, 'error').mockImplementation(() => {});
   await collectes('2026-12-22T14:30:00Z');
 });
@@ -187,7 +202,7 @@ describe('chiffres de la fiche', () => {
     const detail = mot(section(await rendre(NOVEMBRE), 't-detail'));
     expect(detail).toContain('CA du mois précédent 400,00 €');
     expect(detail).toContain('Contacts joints 40');
-    expect(detail).toContain('Convertis en vente 4');
+    expect(detail).toMatch(/Convertis en vente 4 /);
     expect(detail).toContain('Ventes sans client connu Aucune');
     expect(detail).toContain('CA par heure au téléphone Pas encore disponible');
     expect(detail).toContain('Part du Direct DPC Pas encore disponible');
@@ -283,6 +298,42 @@ describe('listes de la personne', () => {
   });
 });
 
+describe('lectures lancées (lot 9.7a)', () => {
+  const noms = () => appels.map((a) => a.f);
+
+  it.each([
+    ['90 jours', { commercial: A }],
+    ['mois passé', NOVEMBRE],
+    ['mois en cours, freelance', { commercial: F, periode: 'mois' }],
+    ['période refusée', { commercial: A, periode: 'personnalisee', du: '2025-01-01', au: '2026-03-31' }],
+  ])('%s : jamais deux lectures lourdes à la fois', async (_cas, parametres) => {
+    await rendre(parametres);
+    expect(ensemble.length).toBeGreaterThan(1);
+    expect(ensemble.filter((e) => e.length > 1)).toEqual([]);
+  });
+
+  it('plus aucun calcul pour toute l’équipe, et chaque fonction lue une seule fois', async () => {
+    await rendre({ commercial: A });
+    for (const f of ['ou_ca_decroche', 'parts_type_client', 'taux_desinscription', 'clients_a_reinscrire', 'clients_non_appeles', 'jours_sans_vente']) expect(noms(), f).not.toContain(f);
+    // La pastille du menu n'est lue qu'une fois par page grâce à `cache` de React, sans effet dans ce rendu de test.
+    const lus = appels.filter((a) => a.f !== 'nb_alertes_du_jour').map((a) => `${a.f} ${JSON.stringify(a.args)}`);
+    expect(lus.filter((l, i) => lus.indexOf(l) !== i)).toEqual([]);
+    expect(appels.filter((a) => a.f === 'historique_hebdo').map((a) => a.args)).toEqual([{ p_commercial: A }]);
+    // Le mois en cours vient de la fiche, qui le calcule déjà ; seule la semaine est lue à part.
+    expect(appels.filter((a) => a.f === 'avancement_par_personne').map((a) => a.args.p_periode)).toEqual(['semaine']);
+  });
+
+  it('mois passé : lu à part, pour le bon mois, sans la semaine en cours qui n’est pas montrée', async () => {
+    await rendre(NOVEMBRE);
+    expect(appels.filter((a) => a.f === 'avancement_par_personne').map((a) => a.args)).toEqual([{ p_periode: 'mois', p_jour: '2026-11-30' }]);
+  });
+
+  it('période refusée : ni la fiche ni son détail', async () => {
+    await rendre({ commercial: A, periode: 'personnalisee', du: '2025-01-01', au: '2026-03-31' });
+    for (const f of ['fiche_commercial', 'fiche_detail', 'historique_hebdo']) expect(noms(), f).not.toContain(f);
+  });
+});
+
 describe('états', () => {
   it('base en panne : une seule carte, et réessayer garde la personne', async () => {
     pannes = ['*'];
@@ -294,8 +345,8 @@ describe('états', () => {
   });
 
   it.each([
-    ['fiche_commercial', ['t-etapes', 't-entretien']], ['historique_hebdo', ['t-semaines']], ['avancement_par_personne', ['t-du-mois']], ['ca_par_ligne', ['t-detail']],
-    ['ou_ca_decroche', ['t-detail']], ['devis_a_relancer_page', ['t-relances']], ['clients_a_reinscrire_page', ['t-reinscrire']],
+    ['fiche_commercial', ['t-etapes', 't-entretien', 't-detail']], ['historique_hebdo', ['t-semaines']], ['avancement_par_personne', ['t-du-mois']], ['ca_par_ligne', ['t-detail']],
+    ['fiche_detail', ['t-detail']], ['devis_a_relancer_page', ['t-relances']], ['clients_a_reinscrire_page', ['t-reinscrire']],
   ])('%s en panne : dit dans sa carte, les autres restent', async (fonction, touchees) => {
     pannes = [fonction];
     const html = await rendre(NOVEMBRE);

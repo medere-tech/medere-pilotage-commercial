@@ -94,6 +94,8 @@ export const FONCTIONS_ECRANS = [
   'clients_a_reinscrire_page',
   // Lot 9.3.2b (src/lib/kpi/lecteur-kpi.ts)
   'fiche_commercial',
+  // Lot 9.7a (src/lib/kpi/lecteur-kpi.ts)
+  'fiche_detail',
   'devis_a_relancer_page',
   // Conformité à la maquette (src/lib/kpi/lecteur-kpi.ts)
   'parts_type_client',

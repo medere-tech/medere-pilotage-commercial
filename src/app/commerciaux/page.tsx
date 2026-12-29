@@ -23,7 +23,7 @@ import { phraseFiche } from '@/lib/constats/phrases-fiche';
 import { formaterJour, formaterReglage } from '@/lib/format/affichage';
 import { nomsCourts } from '@/lib/format/noms';
 import { creerFileLectures } from '@/lib/kpi/file-lectures';
-import type { Fiche, PersonneSuivie } from '@/lib/kpi/lecteur-kpi';
+import type { Fiche, PersonneSuivie, SuiviFiche } from '@/lib/kpi/lecteur-kpi';
 import { creerLecteurKpiSupabase } from '@/lib/kpi/lecteur-kpi-supabase';
 import { lireNumeroPage, TAILLE_PAGE } from '@/lib/kpi/pagination';
 import { lirePeriode, PERIODES, type ClePeriode, type PeriodeChoisie } from '@/lib/kpi/periode';
@@ -35,8 +35,8 @@ export const dynamic = 'force-dynamic';
 
 const lire = creerLire('fiche commercial');
 
-/** Lectures lourdes en même temps (src/lib/kpi/file-lectures.ts). */
-const LOURDES_ENSEMBLE = 2;
+/** Une seule lecture lourde à la fois (src/lib/kpi/file-lectures.ts) : deux fiches ouvertes ensemble restent loin des 8 secondes de la base. */
+const LOURDES_ENSEMBLE = 1;
 
 const texteSaisi = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '');
 const adresse = (champs: Champs, ancre = '') => `/commerciaux?${new URLSearchParams(champs)}${ancre}`;
@@ -202,11 +202,16 @@ export default async function Commerciaux({ searchParams }: { searchParams: Prom
         return <PeriodeVide raison="Aucun jour ouvré sur cette période" retour={{ pathname: '/commerciaux', query: { commercial: id, periode: '90_jours' } }} />;
       }
     }
-    const decroche = lourde('chiffres par personne', () => kpi.ouCaDecroche(d));
-    const mois = lire('mois', () => periodes.parPersonne('mois', d.jour));
-    const semaine = lire('semaine', () => periodes.parPersonne('semaine', aujourdhui));
+    const detail = lourde('détail', () => kpi.ficheDetail(id, d));
+    // Le mois en cours est déjà calculé par la fiche ; un mois passé se lit à part.
+    const enCours = d.jour.slice(0, 7) === aujourdhui.slice(0, 7);
+    const mois = enCours
+      ? fiche.then((f) => f?.suivi.mois ?? null)
+      : lourde('mois', () => periodes.parPersonne('mois', d.jour)).then((l) => l?.find((x) => x.commercialRecordId === id) ?? null);
+    // « Semaine en cours » n'est montrée qu'avec le mois en cours.
+    const semaine = enCours ? lire('semaine', () => periodes.parPersonne('semaine', aujourdhui)) : Promise.resolve(null);
     const variable = lire('variable', () => kpi.variableEstime(d.jour));
-    const semaines = lire('CA par semaine', () => caLecteur.historique()).then((l) => l?.filter((s) => s.ligne === 'commercial' && s.commercialRecordId === id) ?? null);
+    const semaines = lourde('CA par semaine', () => caLecteur.historique(null, id));
     return (
       <>
         <Suspense fallback={<ConstatAttente />}>
@@ -220,7 +225,7 @@ export default async function Commerciaux({ searchParams }: { searchParams: Prom
             <Entretien fiche={fiche} />
           </Suspense>
           <Suspense fallback={<MoisAttente />}>
-            <CarteDuMois personne={personne} jour={d.jour} aujourdhui={aujourdhui} mois={mois} semaine={semaine} decroche={decroche} variable={variable} />
+            <CarteDuMois personne={personne} jour={d.jour} aujourdhui={aujourdhui} mois={mois} semaine={semaine} fiche={fiche} variable={variable} />
           </Suspense>
         </div>
         <Suspense fallback={<SemainesAttente />}>
@@ -233,24 +238,23 @@ export default async function Commerciaux({ searchParams }: { searchParams: Prom
               aujourdhui={aujourdhui}
               cle={p.cle}
               ca={ca}
-              decroche={decroche}
-              types={lire('types de client', () => kpi.clientsParType(d))}
-              taux={lire('désinscriptions', () => kpi.tauxDesinscription(d))}
+              fiche={fiche}
+              detail={detail}
               joursSansAppel={reglage('délai sans appel', 'seuil_clients_non_appeles_jours', () => kpi.reglages())}
             />
           </Suspense>
-          {listeClients()}
+          {listeClients(fiche.then((f) => f?.suivi.clients ?? null))}
         </div>
         {listeDevis()}
       </>
     );
   }
 
-  const listeClients = () => (
+  const listeClients = (synthese: Promise<SuiviFiche['clients']>) => (
     <Suspense fallback={<ClientsAttente />}>
       <ClientsAReinscrire
         lecture={lourde('clients à réinscrire', () => kpi.clientsAReinscrirePage(id, (pageClients - 1) * TAILLE_PAGE))}
-        synthese={lire('total des clients à réinscrire', () => pilotage.clientsAReinscrire())}
+        synthese={synthese}
         personne={personne}
         page={pageClients}
         adresse={(n) => versPage(pageDevis, n, '#clients')}
@@ -268,12 +272,19 @@ export default async function Commerciaux({ searchParams }: { searchParams: Prom
     </Suspense>
   );
 
+  /** Sans fiche (période refusée), le total des clients à réinscrire se lit à part. */
+  const clientsSeuls = async (): Promise<SuiviFiche['clients']> => {
+    const s = await lourde('total des clients à réinscrire', () => pilotage.clientsAReinscrire());
+    if (s === null) return null;
+    if (!s.disponible) return { disponible: false, anneeReference: null, montantReference: null };
+    return { disponible: true, anneeReference: s.anneeReference, montantReference: s.lignes.find((l) => l.commercialRecordId === id)?.montantReference ?? null };
+  };
   // Période refusée : le message, et les deux listes, qui décrivent aujourd'hui.
   const contenu = choisie !== null ? (
       await surPeriode(choisie)
     ) : (
       <>
-        {listeClients()}
+        {listeClients(clientsSeuls())}
         {listeDevis()}
       </>
     );

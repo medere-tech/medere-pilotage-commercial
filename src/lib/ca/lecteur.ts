@@ -382,9 +382,9 @@ export function creerLecteurTableauDeBord(rpc: AppelRpc) {
       };
     },
 
-    /** Historique hebdomadaire sur 52 semaines, superposé à N-1 (historique_hebdo). */
-    async historique(aujourdhui: string | null = null): Promise<SemaineHistorique[]> {
-      const lignes = await appeler('historique_hebdo', aujourdhui === null ? {} : { p_aujourdhui: aujourdhui });
+    /** Historique hebdomadaire sur 52 semaines, superposé à N-1 (historique_hebdo) ; `commercial` : ses lignes seulement. */
+    async historique(aujourdhui: string | null = null, commercial: string | null = null): Promise<SemaineHistorique[]> {
+      const lignes = await appeler('historique_hebdo', { ...(aujourdhui === null ? {} : { p_aujourdhui: aujourdhui }), ...(commercial === null ? {} : { p_commercial: commercial }) });
       const f = 'historique_hebdo';
       return lignes.map((l) => ({
         lundi: jour(l.lundi, f),
