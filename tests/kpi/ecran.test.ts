@@ -249,9 +249,9 @@ describe('les quatre questions', () => {
     expect(html.slice(html.indexOf('Par format'))).not.toContain('teinte-');
   });
 
-  it('téléphone : quatre cartes repliables, la troisième fermée, le chiffre dans le titre', async () => {
+  it('téléphone : quatre cartes repliables et celle du CA total, la troisième fermée, le chiffre dans le titre', async () => {
     const v = volets(await rendre());
-    expect(v.map((x) => x.ouvert)).toEqual([true, true, false, true]);
+    expect(v.map((x) => x.ouvert)).toEqual([true, true, false, true, true]);
     expect(v[0]!.texte).toMatch(/^ Les appels deviennent-ils des ventes ? \?/);
     expect(v[0]!.texte).toContain('12,5 % Appels décrochés 80 Contacts joints 80 Convertis 10');
     expect(v[1]!.texte).toContain('50 % Délai moyen 2,0 jours En attente 12, pour 1 070 €');

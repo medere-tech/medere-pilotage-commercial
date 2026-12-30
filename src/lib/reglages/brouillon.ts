@@ -1,7 +1,7 @@
 import type { Journee } from '../journees/validation';
 import type { Objectif } from '../objectifs/validation';
 
-import { afficherValeurReglage, formaterObjectif, libelleObjectif, periodeAbsence, texteJournee } from './affichage';
+import { afficherValeurReglage, formaterObjectif, libelleObjectif, libelleObjectifTotal, periodeAbsence, texteJournee } from './affichage';
 import { LIBELLES } from './libelles';
 import type { Operation } from './modifications';
 import { convertir, lireNombre, valeurFormulaire, type Reglage } from './validation';
@@ -42,15 +42,26 @@ export function entreeReglage(r: Reglage, saisie: string): Entree {
 
 export const cleObjectif = (mois: string, commercial: string) => `objectif:${mois}:${commercial}`;
 export function entreeObjectif(mois: string, o: Objectif, saisie: string, nom: string): Entree {
+  return { operation: { type: 'objectif', mois, commercial: o.commercialRecordId, montant: saisie }, libelle: libelleObjectif(mois, nom), ...avantApres(o.montant, saisie) };
+}
+function avantApres(montant: string | null, saisie: string): Pick<Entree, 'avant' | 'apres' | 'change'> {
   const vide = saisie.trim() === '';
   const valeur = lireNombre(saisie);
   return {
-    operation: { type: 'objectif', mois, commercial: o.commercialRecordId, montant: saisie },
-    libelle: libelleObjectif(mois, nom),
-    avant: o.montant === null ? 'aucun' : formaterObjectif(o.montant),
+    avant: montant === null ? 'aucun' : formaterObjectif(montant),
     apres: vide ? 'aucun' : valeur !== null ? formaterObjectif(deuxDecimales(valeur)) : brut(saisie),
-    change: vide ? o.montant !== null : o.montant === null || valeur !== Number(o.montant),
+    change: vide ? montant !== null : montant === null || valeur !== Number(montant),
   };
+}
+
+/** Objectif mensuel total (C62) : un montant par mois. */
+export const cleObjectifTotal = (mois: string) => `objectif_total:${mois}`;
+export function entreeObjectifTotal(mois: string, montant: string | null, saisie: string): Entree {
+  return { operation: { type: 'objectif_total', mois, montant: saisie }, libelle: libelleObjectifTotal(mois), ...avantApres(montant, saisie) };
+}
+export function montantTotalAffiche(b: Brouillon, mois: string, totaux: Record<string, string>): string {
+  const op = b[cleObjectifTotal(mois)]?.operation;
+  return op?.type === 'objectif_total' ? op.montant : saisieMontant(totaux[mois] ?? null);
 }
 
 /** Texte du champ d'un objectif : la saisie en cours, sinon le montant enregistré. */
@@ -60,8 +71,10 @@ export function montantAffiche(b: Brouillon, mois: string, o: Objectif): string 
 }
 
 /** « Reprendre ces objectifs » : les montants affichés d'un mois vont dans le brouillon d'un autre. Rien n'est écrit ; un champ vide ou illisible n'efface rien. */
-export function reprendre(b: Brouillon, source: string, objectifsSource: readonly Objectif[], cible: string, objectifsCible: readonly Objectif[], nomCourt: (nom: string) => string): Brouillon {
+export function reprendre(b: Brouillon, source: string, objectifsSource: readonly Objectif[], cible: string, objectifsCible: readonly Objectif[], nomCourt: (nom: string) => string, totaux: Record<string, string> | null = null): Brouillon {
   const apres = { ...b };
+  const total = totaux === null ? '' : montantTotalAffiche(b, source, totaux);
+  if (lireNombre(total) !== null) apres[cleObjectifTotal(cible)] = entreeObjectifTotal(cible, totaux?.[cible] ?? null, total);
   for (const o of objectifsSource) {
     const montant = montantAffiche(b, source, o);
     const destination = objectifsCible.find((c) => c.commercialRecordId === o.commercialRecordId);

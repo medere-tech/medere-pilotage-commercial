@@ -1,8 +1,8 @@
 import Link from 'next/link';
 
-import { Jauge, PasEncore } from '@/app/_composants/chiffres';
+import { Jauge, lienObjectifs, PasEncore } from '@/app/_composants/chiffres';
 import { Etiquette } from '@/app/_composants/icones';
-import { EtiquetteStatut, lienObjectifs } from '@/app/_periodes/equipe';
+import { EtiquetteStatut } from '@/app/_periodes/equipe';
 import { jours, Ligne, NonLu } from '@/app/_vue-detaillee/commun';
 import { accorder } from '@/lib/format/accords';
 import { formaterEuros, formaterEurosRonds, formaterJour, formaterNombre, formaterPct, formaterReglage } from '@/lib/format/affichage';

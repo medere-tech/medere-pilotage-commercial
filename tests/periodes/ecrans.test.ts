@@ -49,7 +49,7 @@ const appels = async (utilisateur: string, debut: string, nb: number) => {
 beforeEach(async () => {
   pannes = [];
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  await base.exec('delete from alertes; delete from collect_runs; delete from absences; delete from journees_speciales; delete from airtable_transactions; delete from objectifs_mensuels;');
+  await base.exec('delete from alertes; delete from collect_runs; delete from absences; delete from journees_speciales; delete from airtable_transactions; delete from objectifs_mensuels; delete from objectifs_totaux;');
   await base.exec(`update reglages set valeur = case cle when 'objectif_equipe_hebdo' then 1000 when 'debut_couverture_n1' then 20260201 else valeur end`);
   await viderAppels(base);
   await insererCommerciauxAppels(base);
@@ -263,8 +263,8 @@ describe('Mois en cours', () => {
     await vente('2026-12-15', '100.00'); // sous 70 % de 200 € par jour
     const courbe = section(await rendre('mois'), 't-courbe');
     expect(mot(courbe)).toMatch(/Jour qui décroche/);
-    expect(courbe).toMatch(/<title>mardi 15\/12 : 100,00\s€, jour qui décroche<\/title>/);
-    expect(courbe).toMatch(/<title>lundi 14\/12 : 200,00\s€<\/title>/);
+    expect(courbe).toMatch(/<title>mardi 15\/12 : équipe 100,00\s€, CA total 100,00\s€, jour qui décroche<\/title>/);
+    expect(courbe).toMatch(/<title>lundi 14\/12 : équipe 200,00\s€, CA total 200,00\s€<\/title>/);
     expect(courbe).not.toMatch(/<title>mercredi 23\/12/);
     expect(mot(courbe)).toMatch(/mercredi 23\/12 à venir/);
     expect(courbe).toMatch(/<text[^>]*>\d[\d\u00a0]*<\/text>/); // axe sans €, comme la maquette
@@ -338,7 +338,7 @@ describe('états communs aux trois pages', () => {
 
   it.each([
     ['semaine', ['rythme_appels_semaine', 'ca_semaine_par_jour', 'comparaison_ca_avec_total', 'constat_periode'], /non lu/g, 5],
-    ['mois', ['courbe_mois', 'comparaison_ca_avec_total', 'constat_periode'], /non lu/g, 4],
+    ['mois', ['courbe_mois_avec_total', 'comparaison_ca_avec_total', 'constat_periode'], /non lu/g, 4],
     ['historique', ['historique_hebdo', 'constat_historique'], /non lu/g, 2],
   ] as const)('%s, une partie en panne : dite à sa place, le reste s’affiche', async (page, fonctions, motif, minimum) => {
     await vente('2026-12-14', '300.00');
@@ -384,6 +384,10 @@ describe('Réglages (lot 9.4a), comme la maquette', () => {
     await objectif(B, 700.5);
     await objectif(C, 300);
     html = await rendre('reglages');
+    expect(champ(html, 'objectif_total')).toContain('value=""');
+    expect(mot(html)).toContain('Objectif mensuel total');
+    await base.exec(`insert into objectifs_totaux (mois, montant) values ('2026-12-01', 90000)`);
+    expect(champ(await rendre('reglages'), 'objectif_total')).toMatch(/value="90\s000"/);
     expect(mot(html)).toMatch(/Total : 9\s000,50 €/);
   });
 
@@ -437,6 +441,7 @@ describe('Réglages (lot 9.4a), comme la maquette', () => {
 
   it.each([
     ['liste_objectifs', 'Objectifs personnels illisibles', 'reglage:objectif_equipe_hebdo'],
+    ['liste_objectifs_totaux', 'Objectif mensuel total illisible', `objectif:${A}`],
     ['liste_absences', 'Absences illisibles', 'reglage:objectif_equipe_hebdo'],
     ['liste_journees_speciales', 'Journées spéciales illisibles', 'reglage:objectif_equipe_hebdo'],
     ['liste_reglages', 'Réglages illisibles', `objectif:${A}`],

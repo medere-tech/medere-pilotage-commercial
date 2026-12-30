@@ -1,5 +1,7 @@
 /*
- * Recette du lot 9.8 : chaque CA total (toutes les ventes) et chaque pourcentage ajouté, face à Airtable.
+ * Recette des lots 9.8 et 9.9 : chaque CA total (toutes les ventes) et chaque pourcentage ajouté, face à Airtable ;
+ * puis l'avancement, les courbes et les parts du total face à la règle réécrite ici, avec des objectifs INVENTÉS,
+ * saisis dans la base locale seulement.
  *
  *   npm run recette:ca-total
  *
@@ -28,7 +30,7 @@ const T = AIRTABLE.tables.transactions;
 const C = AIRTABLE.tables.commerciaux;
 // Décision de Déthié du 11/12/2026 (Q21), recopiée ici pour un calcul indépendant du réglage en base.
 const COUVERTURE = '2026-02-01';
-const FERIES = new Set(['2026-01-01', '2026-04-06', '2026-05-01', '2026-05-08', '2026-05-14', '2026-05-25', '2026-07-14', '2026-08-15', '2026-11-01', '2026-11-11', '2026-12-25']);
+const FERIES = new Set(['2026-01-01', '2026-04-06', '2026-05-01', '2026-05-08', '2026-05-14', '2026-05-25', '2026-07-14', '2026-08-15', '2026-11-01', '2026-11-11', '2026-12-25', '2027-01-01']);
 
 const base = await creerBaseMigree();
 const horloge = () => new Date();
@@ -64,9 +66,19 @@ for (const r of await lireBrut(C.id, [C.champs.hubspotName.id, C.champs.statut.i
   const bloc = p === P.equipe.nom || p === P.equipeCaSeulement.nom ? 'équipe' : p === P.freelance.nom ? 'freelances' : null;
   if (bloc) suivis.set(normaliser(r.fields[C.champs.hubspotName.id]), bloc);
 }
-const ventes = (await lireBrut(T.id, [T.champs.dateCa.id, T.champs.montantFinal.id, T.champs.dealCloser.id]))
+const ventes = (await lireBrut(T.id, [T.champs.dateCa.id, T.champs.montantFinal.id, T.champs.dealCloser.id, T.champs.type.id, T.champs.format.id, T.champs.specialite.id]))
   .filter((r) => typeof r.fields[T.champs.dateCa.id] === 'string')
-  .map((r) => ({ jour: r.fields[T.champs.dateCa.id] as string, c: Math.round(Number(r.fields[T.champs.montantFinal.id] ?? 0) * 100), bloc: suivis.get(normaliser(r.fields[T.champs.dealCloser.id])) ?? 'autres' }));
+  .map((r) => {
+    const [c, type, specialite] = [Math.round(Number(r.fields[T.champs.montantFinal.id] ?? 0) * 100), r.fields[T.champs.type.id], r.fields[T.champs.specialite.id]];
+    return {
+      jour: r.fields[T.champs.dateCa.id] as string,
+      c,
+      bloc: suivis.get(normaliser(r.fields[T.champs.dealCloser.id])) ?? 'autres',
+      vente: c > 0 && (type === T.champs.type.options.inscription.nom || type === T.champs.type.options.devis.nom),
+      format: (r.fields[T.champs.format.id] as string | undefined) ?? null,
+      specialite: typeof specialite === 'string' && specialite.trim() !== '' ? specialite.trim() : null,
+    };
+  });
 
 // ---------- Calculs attendus, indépendants du SQL ----------
 const auj = jourParis(new Date());
@@ -150,6 +162,82 @@ console.log(`\nHistorique, ${semaines.length} semaines terminées`);
 comparer('dernière semaine, CA total', euros(parSemaine.at(-1)!), h.derniereCa);
 comparer('meilleure semaine, CA total', euros(Math.max(...parSemaine)), h.meilleureCa);
 comparer('dernière semaine, pourcentage face à l’an dernier', 'aucun', h.derniereEcartPct);
+
+// ---------- Lot 9.9 : objectif mensuel total inventé, dans la base locale seulement ----------
+const montants = new Map<string, number>(); // premier du mois : centimes
+for (let m = 2; m <= 12; m++) montants.set(`2026-${String(m).padStart(2, '0')}-01`, 8_000_037 + 731_111 * m);
+for (const [mois, c] of montants) await base.query('select enregistrer_objectif_total($1, $2::date, $3::numeric)', ['recette', mois, euros(c)]);
+
+const finSemaine = (l: string) => decalerJour(l, 6);
+/** Quotient entier arrondi au plus proche, demi vers le haut. */
+const arrondi = (n: bigint, d: bigint) => {
+  const x = 2n * n + d;
+  const q = x / (2n * d);
+  return Number(x % (2n * d) !== 0n && x < 0n ? q - 1n : q);
+};
+const part = (n: number, d: number) => (arrondi(BigInt(n) * 1000n, BigInt(d)) / 10).toFixed(1);
+/** Objectif du total : le mois saisi, ou son quart pour la semaine, au prorata des jours ouvrés de chaque mois. */
+function objectifTotal(periode: 'semaine' | 'mois', d: string, f: string): number | null {
+  const utiles = jours(d, f).filter(ouvre).map((j) => montants.get(premier(j)));
+  if (utiles.length === 0 || utiles.includes(undefined)) return null;
+  return arrondi(utiles.reduce<bigint>((s, c) => s + BigInt(c!), 0n), BigInt(utiles.length * (periode === 'semaine' ? 4 : 1)));
+}
+const oui = (c: number | null) => (c === null ? null : euros(c));
+const texte = (v: string | number | null) => (v === null ? 'aucun' : String(v));
+
+console.log('\n=== avancement du total, objectifs inventés ===');
+for (const [nom, periode, j] of PERIODES) {
+  const [d, f] = periode === 'semaine' ? [lundi(j), finSemaine(lundi(j))] : [premier(j), finMois(j)];
+  const tous = jours(d, f);
+  const ouvres = tous.filter(ouvre);
+  const termines = ouvres.filter((x) => x < auj);
+  const ecoules = ouvres.filter((x) => x <= auj);
+  const reel = somme(tous);
+  const but = objectifTotal(periode, d, f)!;
+  const reste = ouvres.length - termines.length;
+  const projection = termines.length === 0 ? null : somme(tous.filter((x) => x < auj)) + arrondi(BigInt(somme(termines)) * BigInt(reste), BigInt(termines.length));
+  const attendu = reel * ouvres.length;
+  const statut = reel >= but ? 'atteint' : f < auj ? 'non_atteint' : termines.length === 0 ? null : attendu >= but * ecoules.length ? 'dans_le_rythme' : attendu * 100 >= but * ecoules.length * 75 ? 'un_peu_en_retard' : 'decroche';
+  const a = await ecran.avancementTotal(periode, j);
+  comparer(`${nom}, CA total`, euros(reel), a.ca);
+  comparer(`${nom}, objectif`, euros(but), a.objectif);
+  comparer(`${nom}, pourcentage atteint`, part(reel, but), a.atteintPct);
+  comparer(`${nom}, trait de ce soir`, part(ecoules.length, ouvres.length), a.reperePct);
+  comparer(`${nom}, reste à faire`, euros(Math.max(but - reel, 0)), a.resteAFaire);
+  comparer(`${nom}, projection`, texte(oui(projection)), a.projection);
+  comparer(`${nom}, statut`, texte(statut), a.statut);
+  const ventesTotal = ventes.filter((v) => v.vente && v.jour >= d && v.jour <= f);
+  const ligne = (await periodes.parPersonne(periode, j)).find((l) => l.bloc === 'total')!;
+  // C13 : le CA net, désinscriptions déduites, divisé par le nombre de ventes.
+  const panier = ventesTotal.length === 0 ? null : arrondi(BigInt(reel), BigInt(ventesTotal.length));
+  comparer(`${nom}, nombre de ventes et panier moyen`, `${ventesTotal.length} ${texte(oui(panier))}`, `${ligne.nbVentes} ${ligne.panierMoyen}`);
+  comparer(`${nom}, CA du week-end`, euros(somme(tous.filter((x) => [0, 6].includes(new Date(`${x}T12:00:00Z`).getUTCDay())))), ligne.caWeekEnd);
+  if (periode === 'semaine') continue;
+  for (const dimension of ['specialite', 'format'] as const) {
+    const groupes = new Map<string | null, number>();
+    for (const v of ventes.filter((x) => x.jour >= d && x.jour <= f)) groupes.set(v[dimension], (groupes.get(v[dimension]) ?? 0) + v.c);
+    const tri = [...groupes].filter(([v]) => v !== null).map(([, c]) => c).sort((x, y) => y - x);
+    const autres = tri.length > 5 ? [tri.slice(5).reduce((s, c) => s + c, 0)] : [];
+    const attendues = [...tri.slice(0, 5), ...autres, ...(groupes.has(null) ? [groupes.get(null)!] : [])];
+    const lues = (await kpi.parts(dimension, { periode, jour: j, du: null })).filter((l) => l.bloc === 'total' && l.ligne === 'total');
+    comparer(`${nom}, parts par ${dimension}`, attendues.map((c) => `${euros(c)} ${part(c, reel)}`).join(' / '), lues.map((l) => `${l.ca} ${l.partPct}`).join(' / '));
+  }
+  // Courbe du mois : un point par jour, comparé d'un seul coup.
+  const courbe = await periodes.joursMois(j);
+  const aVenir = (x: string) => x > auj && somme([x]) === 0;
+  comparer(`${nom}, courbe, ${tous.length} jours, somme des écarts`, '0.00', euros(courbe.reduce((s, x) => s + Math.abs((aVenir(x.jour) ? 0 : somme([x.jour])) - Math.round(Number(x.caTotal ?? 0) * 100)), 0)));
+  comparer(`${nom}, courbe, jours sans point`, String(tous.filter(aVenir).length), String(courbe.filter((x) => x.caTotal === null).length));
+  const rythme = (x: string) => arrondi(BigInt(objectifTotal('semaine', lundi(x), finSemaine(lundi(x)))!), BigInt(jours(lundi(x), finSemaine(lundi(x))).filter(ouvre).length));
+  comparer(`${nom}, rythme de l’objectif, jours différents`, '0', String(courbe.filter((x) => x.ouvre && Math.round(Number(x.rythmeTotal ?? 0) * 100) !== rythme(x.jour)).length));
+}
+const lues = await periodes.semainesTotal();
+const parLundi = new Map(lues.map((s) => [s.lundi, s]));
+comparer('Historique, semaines terminées dont le CA total diffère', '0', String(semaines.filter((l, i) => parLundi.get(l)?.ca !== euros(parSemaine[i]!)).length));
+comparer('Historique, semaines dont l’objectif diffère', '0', String(semaines.filter((l) => parLundi.get(l)?.objectif !== oui(objectifTotal('semaine', l, finSemaine(l)))).length));
+comparer('Historique, semaine en cours', euros(somme(jours(lundi(auj), finSemaine(lundi(auj))))), parLundi.get(lundi(auj))?.ca);
+await base.query('select supprimer_objectif_total($1, $2::date)', ['recette', premier(auj)]);
+const sans = await ecran.avancementTotal('mois', auj);
+comparer('sans objectif saisi : mois à saisir, aucun pourcentage', `${premier(auj)} aucun aucun`, `${sans.moisSansObjectif} ${texte(sans.atteintPct)} ${texte(sans.statut)}`);
 
 console.log(`\n${controles} contrôles, ${ecarts} écart(s)`);
 await base.close();

@@ -341,6 +341,7 @@ en deux PR : **a** (base et règles, sans effet visible), puis **b** (écrans).
 | 9.6 | Affichage allégé (C60) : traits soulignés retirés, 10 lignes par page, menu à la hauteur de l'écran sur ordinateur. Demande de Déthié du 29/12/2026. |
 | 9.7 | Performance, mêmes chiffres, aucun écran modifié. **a** : la fiche d'un commercial ne lit que ce qu'elle affiche, une seule lecture lourde à la fois. **b**, après le feu vert de Déthié : toutes les vues (lectures ciblées, squelette puis cartes, résultats gardés côté serveur jusqu'à la collecte suivante, préchargement depuis le menu). |
 | 9.8 | CA total (toutes les ventes) à côté du CA de l'équipe, avec ses pourcentages (C61). Aucun calcul existant modifié. Demande de la directrice commerciale, décision de Déthié du 30/12/2026. |
+| 9.9 | Objectif mensuel total dans Réglages et son avancement (C62) ; une carte pour chaque CA ; CA total sur les courbes. Brief, alertes et calculs de l'équipe inchangés. Décisions de Déthié du 30/12/2026. |
 
 **Reporté** : activation alerte par alerte ; comparaison d'activité à la même heure. **Attend la directrice commerciale** :
 CA par heure, Direct DPC, type de client 2027 (« pas encore disponible »).
@@ -398,6 +399,10 @@ dépasse ce second objectif tant que « Où ça décroche » n'est pas préparé
 **9.8 terminée quand** : chaque CA de l'équipe affiché a le CA total à côté, et chaque pourcentage qui l'accompagne aussi ; chaque total
 et chaque pourcentage ajouté est égal à Airtable sur une semaine passée, un mois passé et le mois en cours ; les chiffres déjà affichés
 sont identiques ; aucune fonction lue par le brief ou les alertes ne change.
+
+**9.9 terminée quand** : l'objectif mensuel total se saisit comme les autres objectifs ; l'avancement du total suit les mêmes
+règles que l'équipe, 0 écart face à Airtable et à la règle réécrite (`npm run recette:ca-total`) ; les chiffres déjà affichés sont
+identiques ; les fonctions du brief et des alertes n'ont pas changé.
 
 **9.3.1b terminée quand** : la page s'affiche sans attendre « Où ça décroche » ; les lectures lourdes passent
 deux par deux (la base coupe une lecture à 8 secondes) ; chaque chiffre affiché est égal aux sources sur novembre

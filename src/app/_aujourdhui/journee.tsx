@@ -247,14 +247,11 @@ const Chiffres = ({ p }: { p: LignePersonne }) => (
 );
 
 /** L'équipe : six chiffres, tous visibles. */
-function CarteTotal({ p, nom, toutesVentes }: { p: LignePersonne; nom: string; toutesVentes: string | null }) {
+function CarteTotal({ p, nom }: { p: LignePersonne; nom: string }) {
   return (
     <article className="carte carte-personne carte-total">
       <h3>
         <span>{nom}</span> <span>{p.ca === null ? NON_LU : formaterEuros(p.ca.ca)}</span>
-      </h3>
-      <h3>
-        <span>{CA_TOTAL}</span> <span>{toutesVentes === null ? NON_LU : formaterEuros(toutesVentes)}</span>
       </h3>
       {p.activite === null && <p className="raison">Appels non lus</p>}
       <dl className="chiffres trois">
@@ -321,7 +318,14 @@ function Carte({ p, bornes, aujourdhui }: { p: LignePersonne; bornes: Bornes | n
 export function CartesJournee({ groupe, bornes, aujourdhui, total, toutesVentes = null }: Props & { total: string | null; toutesVentes?: string | null }) {
   return (
     <div className="cartes-telephone">
-      {total !== null && <CarteTotal p={groupe.total} nom={total} toutesVentes={toutesVentes} />}
+      {total !== null && <CarteTotal p={groupe.total} nom={total} />}
+      {total !== null && (
+        <article className="carte carte-personne carte-total">
+          <h3>
+            <span>{CA_TOTAL}</span> <span>{toutesVentes === null ? NON_LU : formaterEuros(toutesVentes)}</span>
+          </h3>
+        </article>
+      )}
       {groupe.personnes.map((p) => (
         <Carte key={p.cle} p={p} bornes={bornes} aujourdhui={aujourdhui} />
       ))}

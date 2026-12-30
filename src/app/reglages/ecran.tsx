@@ -12,7 +12,8 @@ import { validerJournee, type Journee } from '@/lib/journees/validation';
 import { moisDecale, type Objectif } from '@/lib/objectifs/validation';
 import { formaterObjectif, nomMois, periodeAbsence } from '@/lib/reglages/affichage';
 import {
-  absencesAffichees, cleObjectif, cleReglage, entreeAbsence, entreeJournee, entreeObjectif, entreeReglage, journeesAffichees, modifications, montantAffiche, phrase, reprendre,
+  absencesAffichees, cleObjectif, cleObjectifTotal, cleReglage, entreeAbsence, entreeJournee, entreeObjectif, entreeObjectifTotal, entreeReglage, journeesAffichees, modifications, montantAffiche,
+  montantTotalAffiche, phrase, reprendre,
   saisieReglage, totalObjectifs, type Brouillon, type Entree,
 } from '@/lib/reglages/brouillon';
 import { LIBELLES } from '@/lib/reglages/libelles';
@@ -25,6 +26,8 @@ export type Donnees = {
   /** null : la base n'a pas répondu pour cette partie. */
   reglages: Reglage[] | null;
   objectifs: Record<string, Objectif[]> | null;
+  /** Mois → montant, seulement les mois saisis. */
+  objectifsTotaux: Record<string, string> | null;
   absences: { commerciaux: CommercialAbsence[]; liste: Absence[] } | null;
   journees: Journee[] | null;
 };
@@ -104,17 +107,50 @@ function ChampReglage({ reglage, saisie, suite, cache = false, aide }: { reglage
   );
 }
 
-function ObjectifsPersonnels({ objectifs, mois, changerMois, saisie, tout }: { objectifs: Record<string, Objectif[]>; mois: string; changerMois: (mois: string) => void; saisie: Saisie; tout: (b: Brouillon) => void }) {
+/** Un montant pour le CA total du mois choisi (C62). */
+function ObjectifTotal({ totaux, mois, saisie }: { totaux: Record<string, string>; mois: string; saisie: Saisie }) {
+  const id = useId();
+  const cle = cleObjectifTotal(mois);
+  const erreur = saisie.erreurs[cle];
+  return (
+    <div className="champ-reglage">
+      <label htmlFor={id}>Objectif mensuel total</label>
+      <span className="saisie">
+        <input
+          id={id}
+          name="objectif_total"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          className="champ-large"
+          value={montantTotalAffiche(saisie.brouillon, mois, totaux)}
+          disabled={saisie.bloque}
+          onChange={(e) => saisie.modifier(cle, entreeObjectifTotal(mois, totaux[mois] ?? null, e.target.value))}
+          aria-invalid={erreur ? true : undefined}
+          aria-describedby={`${id}-aide${erreur ? ` ${id}-erreur` : ''}`}
+        />
+        <span className="unite">€</span>
+      </span>
+      <Erreur id={`${id}-erreur`} message={erreur} />
+      <span className="note" id={`${id}-aide`}>
+        Pour le CA total, toutes les ventes comprises. Divisé par 4 pour la semaine.
+      </span>
+    </div>
+  );
+}
+
+function ObjectifsDuMois({ objectifs, totaux, mois, changerMois, saisie, tout }: { objectifs: Record<string, Objectif[]>; totaux: Record<string, string> | null; mois: string; changerMois: (mois: string) => void; saisie: Saisie; tout: (b: Brouillon) => void }) {
   const id = useId();
   const liste = objectifs[mois] ?? [];
   const court = nomsCourts(liste.map((o) => o.nom));
   const suivant = moisDecale(mois, 1);
   const cible = objectifs[suivant];
+  const totalDuMois = totaux === null ? '' : montantTotalAffiche(saisie.brouillon, mois, totaux);
   const total = totalObjectifs(liste.map((o) => montantAffiche(saisie.brouillon, mois, o)));
   return (
     <>
       <div className="tete-objectifs">
-        <b>Objectifs personnels du mois</b>
+        <b>Objectifs du mois</b>
         <span>
           <label htmlFor={`${id}-mois`} className="libelle">
             Mois
@@ -130,10 +166,18 @@ function ObjectifsPersonnels({ objectifs, mois, changerMois, saisie, tout }: { o
           </select>
         </span>
       </div>
+      {totaux === null ? (
+        <div className="alerte" role="alert">
+          <p>Objectif mensuel total illisible : la base n’a pas répondu. Il ne peut pas être modifié pour l’instant.</p>
+        </div>
+      ) : (
+        <ObjectifTotal totaux={totaux} mois={mois} saisie={saisie} />
+      )}
       {liste.length === 0 ? (
         <p className="note">Personne dans l’équipe pour l’instant : la liste vient d’Airtable.</p>
       ) : (
         <>
+          <b className="libelle">Objectifs personnels</b>
           <div className="grille-objectifs">
             {liste.map((o) => {
               const cle = cleObjectif(mois, o.commercialRecordId);
@@ -170,9 +214,9 @@ function ObjectifsPersonnels({ objectifs, mois, changerMois, saisie, tout }: { o
               <button
                 type="button"
                 className="bouton bouton-pilule hors-telephone"
-                disabled={saisie.bloque || total.nbSaisis === 0}
+                disabled={saisie.bloque || (total.nbSaisis === 0 && totalDuMois.trim() === '')}
                 onClick={() => {
-                  tout(reprendre(saisie.brouillon, mois, liste, suivant, cible, court));
+                  tout(reprendre(saisie.brouillon, mois, liste, suivant, cible, court, totaux));
                   changerMois(suivant);
                 }}
               >
@@ -489,7 +533,7 @@ export function EcranReglages({ donnees, moisDepart, aujourdhui, historique }: {
   const [etat, setEtat] = useState<EtatEnregistrement | null>(null);
   const [mois, setMois] = useState(moisDepart);
   const [enCours, demarrer] = useTransition();
-  const { reglages, objectifs, absences, journees } = donnees;
+  const { reglages, objectifs, objectifsTotaux, absences, journees } = donnees;
   const attente = modifications(brouillon);
   const erreurs = etat?.erreurs ?? {};
 
@@ -525,7 +569,7 @@ export function EcranReglages({ donnees, moisDepart, aujourdhui, historique }: {
         setEtat(resultat);
         if (resultat.statut === 'enregistre') return setBrouillon({});
         // Erreur sur un objectif d'un autre mois : l'écran montre ce mois.
-        const enErreur = attente.filter(([cle]) => cle in resultat.erreurs).flatMap(([, { operation: o }]) => (o.type === 'objectif' ? [o.mois] : []));
+        const enErreur = attente.filter(([cle]) => cle in resultat.erreurs).flatMap(([, { operation: o }]) => (o.type === 'objectif' || o.type === 'objectif_total' ? [o.mois] : []));
         if (enErreur.length > 0 && !enErreur.includes(mois)) setMois(enErreur[0]!);
       });
     });
@@ -536,7 +580,7 @@ export function EcranReglages({ donnees, moisDepart, aujourdhui, historique }: {
     <>
       <Carte id="objectifs" titre="Objectifs" explication="La somme des objectifs personnels n’a pas à égaler l’objectif d’équipe.">
         {reglages === null ? <Illisible quoi="Réglages" /> : <ChampReglage reglage={de('objectif_equipe_hebdo')} saisie={saisie} />}
-        {objectifs === null ? <Illisible quoi="Objectifs personnels" /> : <ObjectifsPersonnels objectifs={objectifs} mois={mois} changerMois={setMois} saisie={saisie} tout={(b) => { setBrouillon(b); setEtat(null); }} />}
+        {objectifs === null ? <Illisible quoi="Objectifs personnels" /> : <ObjectifsDuMois objectifs={objectifs} totaux={objectifsTotaux} mois={mois} changerMois={setMois} saisie={saisie} tout={(b) => { setBrouillon(b); setEtat(null); }} />}
       </Carte>
 
       <Carte id="alertes" titre="Alertes" explication="Envoyées sur Slack, une seule fois chacune. Le brief du matin part les jours ouvrés.">

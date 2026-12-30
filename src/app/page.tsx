@@ -14,7 +14,7 @@ import { Icone } from '@/app/_composants/icones';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
 import { TexteAvecNoms } from '@/app/_composants/nom';
-import { caToutesVentes } from '@/app/_composants/chiffres';
+import { CarteNonLue, caToutesVentes } from '@/app/_composants/chiffres';
 import { TetePage } from '@/app/_composants/tete';
 import { MisesAJour } from '@/app/_replis/mises-a-jour';
 import { creerDepotAbsencesSupabase } from '@/lib/absences/depot-absences-supabase';
@@ -112,9 +112,11 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
   const cartes = present && !pasCommencee;
   const siCartes = <T,>(quoi: string, lecture: () => Promise<T>) => (cartes ? lire(quoi, lecture) : Promise.resolve(null));
   const semaine = siCartes('semaine', () => ecran.avancement('semaine'));
+  const semaineTotale = siCartes('semaine, CA total', () => ecran.avancementTotal('semaine'));
   const precedente = siCartes('semaine précédente', () => ca.comparaison('semaine_precedente', null));
   const anDernier = siCartes('an dernier', () => ca.comparaison('semaine_n1', null));
   const mois = siCartes('mois', () => ecran.avancement('mois'));
+  const moisTotal = siCartes('mois, CA total', () => ecran.avancementTotal('mois'));
   const aTraiter = siCartes('à traiter', () => ecran.aTraiter());
   const vaBien = siCartes('ce qui va bien', () => ecran.quiVaBien());
   const parMois = siCartes('personnes, mois', () => periodes.parPersonne('mois', jour));
@@ -128,13 +130,23 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
   }
 
   async function laSemaine() {
-    const [a, avant, n1, lignes] = await Promise.all([semaine, precedente, anDernier, parSemaine]);
-    return a === null ? <CarteNonLue titre="CA de la semaine" /> : <CarteSemaine a={a} total={caToutesVentes(lignes)} precedente={avant} anDernier={n1} />;
+    const [a, avant, n1] = await Promise.all([semaine, precedente, anDernier]);
+    return a === null ? <CarteNonLue titre="CA de la semaine" /> : <CarteSemaine a={a} precedente={avant} anDernier={n1} />;
+  }
+
+  async function laSemaineTotale() {
+    const [t, avant, n1] = await Promise.all([semaineTotale, precedente, anDernier]);
+    return t === null ? <CarteNonLue titre="CA total de la semaine (toutes les ventes)" /> : <CarteSemaine a={t} pour="total" moisSansObjectif={t.moisSansObjectif} precedente={avant} anDernier={n1} />;
   }
 
   async function leMois() {
-    const [a, lignes] = await Promise.all([mois, parMois]);
-    return a === null ? <CarteNonLue titre="CA du mois" /> : <CarteMois a={a} total={caToutesVentes(lignes)} />;
+    const a = await mois;
+    return a === null ? <CarteNonLue titre="CA du mois" /> : <CarteMois a={a} />;
+  }
+
+  async function leMoisTotal() {
+    const t = await moisTotal;
+    return t === null ? <CarteNonLue titre="CA total du mois" /> : <CarteMois a={t} pour="total" moisSansObjectif={t.moisSansObjectif} />;
   }
 
   async function carteActions() {
@@ -251,10 +263,21 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
                 {laSemaine()}
               </Suspense>
             )}
-            <CarteJour jour={jour} total={equipe.total} toutesVentes={totalJour} precedent={precedent} titre={present ? 'CA du jour' : 'CA de la journée'} seule={!present} />
+            {present && (
+              <Suspense fallback={<CarteAttente classe="carte-semaine" />}>
+                {laSemaineTotale()}
+              </Suspense>
+            )}
+            <CarteJour jour={jour} ca={equipe.total.ca?.ca ?? null} devis={equipe.total.devis} precedent={precedent} titre={present ? 'CA du jour' : 'CA de la journée'} seule={!present} />
+            <CarteJour jour={jour} pour="total" ca={totalJour} precedent={precedent} titre={present ? 'CA total du jour' : 'CA total de la journée'} seule={!present} />
             {present && (
               <Suspense fallback={<CarteAttente classe="carte-mois" />}>
                 {leMois()}
+              </Suspense>
+            )}
+            {present && (
+              <Suspense fallback={<CarteAttente classe="carte-mois" />}>
+                {leMoisTotal()}
               </Suspense>
             )}
           </div>
@@ -286,14 +309,5 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
         )}
       </main>
     </>
-  );
-}
-
-function CarteNonLue({ titre }: { titre: string }) {
-  return (
-    <section className="carte">
-      <h2>{titre}</h2>
-      <p role="alert">Chiffre non lu : la base n’a pas répondu.</p>
-    </section>
   );
 }

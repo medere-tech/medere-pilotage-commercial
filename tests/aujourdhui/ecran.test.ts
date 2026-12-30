@@ -127,7 +127,7 @@ describe('journée en cours', () => {
     expect(freelances).toMatch(/99,00\s€/);
     expect(section(html, 't-journee')).not.toContain('Freelance F');
     // Téléphone : les mêmes personnes, en cartes.
-    expect(html.match(/carte-personne/g)).toHaveLength(5);
+    expect(html.match(/carte-personne/g)).toHaveLength(6); // les personnes, l'équipe et le CA total
   });
 
   it('journée spéciale : dite à l’écran, et plus de « tardif »', async () => {

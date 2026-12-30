@@ -32,6 +32,7 @@ const lisible = async (n: number) => (await journal()).slice(0, n).map((l) => [l
 
 const reglage = (cle: string, valeur: string): Operation => ({ type: 'reglage', cle, valeur });
 const objectif = (commercial: string, montant: string, mois = '2027-01-01'): Operation => ({ type: 'objectif', mois, commercial, montant });
+const total = (montant: string, mois = '2027-01-01'): Operation => ({ type: 'objectif_total', mois, montant });
 const absence = (du: string, au: string, id: number | null = null, supprimer = false, commercial = A): Operation => ({ type: 'absence', id, commercial, du, au, supprimer });
 const journee = (jour: string, libelle: string, id: number | null = null, supprimer = false): Operation => ({ type: 'journee', id, jour, libelle, supprimer });
 
@@ -43,7 +44,7 @@ afterAll(async () => {
   await base.close();
 });
 beforeEach(async () => {
-  await base.exec('delete from objectifs_mensuels; delete from absences; delete from journees_speciales');
+  await base.exec('delete from objectifs_mensuels; delete from objectifs_totaux; delete from absences; delete from journees_speciales');
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 /** Refus : le message de chaque champ, et pas une ligne de plus au journal. */
@@ -104,6 +105,24 @@ describe('objectifs mensuels', () => {
 
   it('personne hors de l’équipe : refusée', async () => {
     await refuse({ a: objectif('recCOMMERCIALF01', '900') }, { a: 'Personne introuvable dans l’équipe : rechargez la page.' });
+  });
+});
+
+describe('objectif mensuel total (lot 9.9)', () => {
+  const totaux = () => depots().objectifs.totaux('2026-12-01');
+
+  it('un montant par mois, avec les objectifs personnels, en un seul envoi ; une ligne d’historique chacun', async () => {
+    expect(await enregistrer({ a: total('90 000'), b: total('80000,50', '2026-12-01'), c: objectif(A, '900') })).toMatchObject({ message: '3 modifications enregistrées. Elles apparaissent dans l’historique.' });
+    expect(await totaux()).toEqual({ '2026-12-01': '80000.50', '2027-01-01': '90000.00' });
+    expect(await enregistrer({ a: total('') })).toMatchObject({ message: '1 modification enregistrée. Elle apparaît dans l’historique.' });
+    expect(await totaux()).toEqual({ '2026-12-01': '80000.50' });
+    expect(await enregistrer({ a: total('80 000,5', '2026-12-01') })).toMatchObject({ message: 'Aucun changement à enregistrer.' });
+    expect(await lisible(1)).toEqual([['Objectif mensuel total de janvier 2027', `90${S}000${S}€`, 'aucun', AUTEUR]]);
+  });
+
+  it.each([['zéro', '0'], ['négatif', '-5'], ['texte', 'abc'], ['trop grand', '1000001'], ['trois décimales', '1,234']])('%s : refusé, et rien d’autre n’est écrit', async (_cas, montant) => {
+    await refuse({ a: objectif(A, '900'), b: total(montant) }, { b: expect.stringMatching(/^Saisissez un nombre entre 1 et 1\s000\s000/) });
+    expect(await totaux()).toEqual({});
   });
 });
 
@@ -174,6 +193,7 @@ describe('ce que le navigateur envoie n’est jamais cru sur parole', () => {
     ['un type inconnu', { a: { type: 'sql' } }],
     ['une valeur qui n’est pas un texte', { a: { type: 'reglage', cle: 'seuil_devis_jours', valeur: 9 } }],
     ['un mois illisible', { a: { type: 'objectif', mois: '2027-13-01', commercial: A, montant: '1' } }],
+    ['un mois total illisible', { a: { type: 'objectif_total', mois: '2027-01-15', montant: '1' } }],
     ['un identifiant qui n’est pas un nombre', { a: { ...absence('2026-12-21', '2026-12-21'), id: '1' } }],
     ['trop de modifications', Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`k${i}`, reglage('seuil_devis_jours', '9')]))],
   ])('%s : refusé sans lire ni écrire', async (_cas, operations) => {

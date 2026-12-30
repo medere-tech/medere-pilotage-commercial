@@ -14,8 +14,12 @@ export function nomMois(mois: string, annee: string = anneeCourante()): string {
   const nom = MOIS.format(new Date(`${mois}T12:00:00Z`));
   return mois.slice(0, 4) === annee ? nom : `${nom} ${mois.slice(0, 4)}`;
 }
+const deMois = (mois: string): string => `${/^[aeiou]/.test(nomMois(mois)) ? 'd’' : 'de '}${nomMois(mois)}`;
 /** « Objectif de décembre, Karim », « Objectif d’avril, Karim ». */
-export const libelleObjectif = (mois: string, nom: string): string => `Objectif ${/^[aeiou]/.test(nomMois(mois)) ? 'd’' : 'de '}${nomMois(mois)}, ${nom}`;
+export const libelleObjectif = (mois: string, nom: string): string => `Objectif ${deMois(mois)}, ${nom}`;
+
+/** « Objectif mensuel total de décembre ». */
+export const libelleObjectifTotal = (mois: string): string => `Objectif mensuel total ${deMois(mois)}`;
 
 /** Montant d'un objectif : sans centimes quand il est rond, comme dans la maquette. */
 export const formaterObjectif = (valeur: string): string => (/\.00$/.test(valeur) ? formaterEurosRonds(valeur) : formaterEuros(valeur));
@@ -39,7 +43,7 @@ export function afficherJournal(l: LigneJournalReglage, annee: string = anneeCou
   const absence = (x: AbsenceJournal | null) => (x ? periodeAbsence(x, annee) : 'aucune');
   const journee = (x: JourneeJournal | null) => (x ? texteJournee(x, annee) : 'aucune');
   const objectif = (x: ObjectifJournal | null) => (x ? formaterObjectif(montant(x.montant, 'objectif mensuel')) : 'aucun');
-  if (l.objet === 'objectif') return { avant: objectif(l.objectifAvant), apres: objectif(l.objectifApres) };
+  if (l.objet === 'objectif' || l.objet === 'objectif_total') return { avant: objectif(l.objectifAvant), apres: objectif(l.objectifApres) };
   if (l.objet === 'absence') return { avant: absence(l.absenceAvant), apres: absence(l.absenceApres) };
   if (l.objet === 'journee') return { avant: journee(l.journeeAvant), apres: journee(l.journeeApres) };
   return { avant: afficherValeurReglage(l.ancienneValeur ?? '', l.unite), apres: afficherValeurReglage(l.nouvelleValeur ?? '', l.unite) };
@@ -47,6 +51,7 @@ export function afficherJournal(l: LigneJournalReglage, annee: string = anneeCou
 
 /** Ce qui a été modifié, en mots courts : « Objectif de décembre, Léa », « Absence, Sophie ». `noms` : l'équipe, pour n'écrire que le prénom. */
 export function libelleJournal(l: LigneJournalReglage, noms: readonly (string | null)[]): string {
+  if (l.objet === 'objectif_total') return libelleObjectifTotal((l.objectifApres ?? l.objectifAvant)!.mois);
   // La base écrit « Absence : <nom> » et « Objectif du mois : <nom> ».
   const nom = nomsCourts(noms)(l.libelle.slice(l.libelle.indexOf(' : ') + 3));
   if (l.objet === 'absence') return `Absence, ${nom}`;

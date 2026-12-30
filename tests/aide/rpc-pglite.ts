@@ -100,6 +100,11 @@ export const FONCTIONS_ECRANS = [
   // Conformité à la maquette (src/lib/kpi/lecteur-kpi.ts)
   'parts_type_client',
   'appels_periode',
+  // Lot 9.9 : objectif mensuel total
+  'liste_objectifs_totaux',
+  'avancement_total',
+  'courbe_mois_avec_total',
+  'historique_hebdo_total',
   // Lot 9.8 : CA total à côté du CA de l'équipe
   'comparaison_ca_avec_total',
   'ca_jour_precedent_avec_total',

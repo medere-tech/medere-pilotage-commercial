@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { Calcul } from '@/app/_aujourdhui/calcul';
 import { TableauAttente } from '@/app/_composants/attentes';
 import { CarteErreur } from '@/app/_composants/carte-erreur';
-import { CalculTotal, Chiffre, EcartPct, PasEncore, Selon } from '@/app/_composants/chiffres';
+import { CalculTotal, CarteNonLue, Chiffre, EcartPct, PasEncore, Selon } from '@/app/_composants/chiffres';
 import { ConstatAttente, ConstatEcran } from '@/app/_composants/constat';
 import { Courbe, echelleCommune, PetiteCourbe, pointsDesSemaines, semaineDu } from '@/app/_composants/courbe';
 import { titreEcran } from '@/app/_composants/menu';
@@ -16,10 +16,10 @@ import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabas
 import type { SemaineHistorique } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
 import { CA_TOTAL, phraseRetard } from '@/lib/constats/phrases';
-import { noteSaisonnalite, phraseHistorique, raisonN1 } from '@/lib/constats/phrases-periodes';
+import { noteSaisonnalite, phraseHistorique, raisonN1, type DisponibiliteN1 } from '@/lib/constats/phrases-periodes';
 import { formaterEuros, formaterEurosRonds, formaterJour } from '@/lib/format/affichage';
 import { creerLire } from '@/lib/lecture';
-import type { Statistiques } from '@/lib/periodes/lecteur';
+import type { HistoriqueTotal, Statistiques } from '@/lib/periodes/lecteur';
 import { creerLecteurPeriodesSupabase } from '@/lib/periodes/lecteur-supabase';
 import { jourParis } from '@/lib/temps/paris';
 
@@ -42,6 +42,32 @@ function CartePersonne({ s, semaines, echelle }: { s: Statistiques; semaines: Se
       <PetiteCourbe nom={nom} points={pointsDesSemaines(semaines)} serie={{ nom: '12 derniers mois', valeurs: semaines.map((x) => x.ca) }} reference={{ nom: 'Un an plus tôt', valeurs: semaines.map((x) => x.caN1) }} echelle={echelle} />
       <p className="note hors-telephone">{s.total === null || s.depuis === null ? 'Pas encore disponible' : `${formaterEurosRonds(s.total)} ${s.periodeComplete ? 'sur 12 mois' : `depuis le ${formaterJour(s.depuis)}`}`}</p>
     </article>
+  );
+}
+
+const premiereComparaison = (d: DisponibiliteN1 | null) => (d?.semaines_a_partir_du ? `Disponible à partir de ${MOIS_ANNEE.format(new Date(`${d.semaines_a_partir_du}T12:00:00Z`))}` : 'Pas encore disponible');
+
+/** Dernière semaine complète, l'an dernier, l'écart et la meilleure semaine : équipe ou toutes les ventes. */
+function ChiffresCles({ lundi, c, plusTard }: { lundi: string; c: HistoriqueTotal; plusTard: string }) {
+  return (
+    <dl className="chiffres quatre">
+      <Chiffre nom={`Dernière semaine complète, ${semaineDu(lundi)}`} court={`Semaine ${semaineDu(lundi)}`}>
+        <Selon ordinateur={formaterEuros(c.derniereCa!)} telephone={formaterEurosRonds(c.derniereCa!)} />
+      </Chiffre>
+      <Chiffre nom="Même semaine l’an dernier" classe={c.derniereEcartPct === null ? undefined : 'hors-telephone'} court="Face à l’an dernier">
+        {c.derniereCaN1 === null ? <PasEncore>{plusTard}</PasEncore> : formaterEuros(c.derniereCaN1)}
+      </Chiffre>
+      {c.derniereEcartPct !== null && (
+        <Chiffre nom="Écart" court="Face à l’an dernier">
+          <EcartPct pct={c.derniereEcartPct} />
+        </Chiffre>
+      )}
+      {c.meilleureCa !== null && (
+        <Chiffre nom="Meilleure semaine" classe="hors-telephone">
+          {formaterEuros(c.meilleureCa)}
+        </Chiffre>
+      )}
+    </dl>
   );
 }
 
@@ -76,6 +102,7 @@ export default async function Historique() {
   // Ordre des lectures : le haut de la page d'abord (src/lib/lectures-gardees.ts).
   const constat = lire('constat', () => periodes.constatHistorique());
   const semainesLues = lire('semaines', () => ca.historique());
+  const semainesTotalLues = lire('semaines, CA total', () => periodes.semainesTotal());
   const totalLu = lire('CA total', () => periodes.historiqueTotal());
   const disponibiliteLue = lire('disponibilité de l’an dernier', () => periodes.disponibiliteN1());
   // Regroupement pour l'affichage seulement : chaque valeur vient telle quelle de la base.
@@ -87,10 +114,11 @@ export default async function Historique() {
   }
 
   async function carteEquipe() {
-    const [semaines, disponibilite, toutes] = await Promise.all([semainesLues, disponibiliteLue, totalLu]);
+    const [semaines, disponibilite, toutes] = await Promise.all([semainesLues, disponibiliteLue, semainesTotalLues]);
+    // Chaque semaine du total, à la place de la même semaine de l'équipe.
+    const parLundi = new Map((toutes ?? []).map((s) => [s.lundi, s]));
     const total = de(semaines, { bloc: 'equipe', ligne: 'total', commercialRecordId: null });
     const saison = noteSaisonnalite(null, n1);
-    const plusTard = disponibilite?.semaines_a_partir_du ? `Disponible à partir de ${MOIS_ANNEE.format(new Date(`${disponibilite.semaines_a_partir_du}T12:00:00Z`))}` : 'Pas encore disponible';
     return (
       <section className="carte" aria-labelledby="t-equipe">
         {semaines === null ? (
@@ -100,61 +128,49 @@ export default async function Historique() {
           </>
         ) : (
           <Courbe
-            titre={{ id: 't-equipe', texte: 'Équipe' }}
+            titre={{ id: 't-equipe', texte: 'Équipe et CA total' }}
             echelle="semaines"
-            nom="CA de l’équipe par semaine"
+            nom="CA de l’équipe et CA total par semaine"
             points={pointsDesSemaines(total)}
-            serie={{ nom: '12 derniers mois', valeurs: total.map((s) => s.ca) }}
-            reference={{ nom: 'Un an plus tôt', valeurs: total.map((s) => s.caN1) }}
+            serie={{ nom: 'Équipe, 12 derniers mois', valeurs: total.map((s) => s.ca) }}
+            reference={{ nom: 'Équipe, un an plus tôt', valeurs: total.map((s) => s.caN1) }}
             repere={equipe?.derniereObjectif ? { nom: `Objectif de ${formaterEurosRonds(equipe.derniereObjectif)}`, valeurs: total.map(() => equipe.derniereObjectif) } : null}
+            total={
+              toutes === null
+                ? null
+                : {
+                    serie: { nom: 'CA total, 12 derniers mois', valeurs: total.map((s) => parLundi.get(s.lundi)?.ca ?? null) },
+                    reference: { nom: 'CA total, un an plus tôt', valeurs: total.map((s) => parLundi.get(s.lundi)?.caN1 ?? null) },
+                    repere: { nom: 'Objectif du CA total, par semaine', valeurs: total.map((s) => parLundi.get(s.lundi)?.objectif ?? null) },
+                  }
+            }
           />
         )}
-        {equipe !== null && equipe.derniereLundi !== null && (
-          <dl className="chiffres quatre">
-            <Chiffre nom={`Dernière semaine complète, ${semaineDu(equipe.derniereLundi)}`} court={`Semaine ${semaineDu(equipe.derniereLundi)}`}>
-              <Selon ordinateur={formaterEuros(equipe.derniereCa!)} telephone={formaterEurosRonds(equipe.derniereCa!)} />
-            </Chiffre>
-            <Chiffre nom={`Dernière semaine complète, ${CA_TOTAL}`} court={CA_TOTAL}>
-              {toutes === null || toutes.derniereCa === null ? 'non lu' : <Selon ordinateur={formaterEuros(toutes.derniereCa)} telephone={formaterEurosRonds(toutes.derniereCa)} />}
-            </Chiffre>
-            <Chiffre nom="Même semaine l’an dernier" classe={equipe.derniereEcartPct === null ? undefined : 'hors-telephone'} court="Face à l’an dernier">
-              {equipe.derniereCaN1 === null ? <PasEncore>{plusTard}</PasEncore> : formaterEuros(equipe.derniereCaN1)}
-            </Chiffre>
-            {toutes !== null && toutes.derniereCaN1 !== null && (
-              <Chiffre nom="Même semaine l’an dernier, CA total" classe="hors-telephone">
-                {formaterEuros(toutes.derniereCaN1)}
-              </Chiffre>
-            )}
-            {equipe.derniereEcartPct !== null && (
-              <Chiffre nom="Écart" court="Face à l’an dernier">
-                <EcartPct pct={equipe.derniereEcartPct} />
-              </Chiffre>
-            )}
-            {toutes !== null && toutes.derniereEcartPct !== null && (
-              <Chiffre nom="Écart, CA total" court="Face à l’an dernier, CA total">
-                <EcartPct pct={toutes.derniereEcartPct} />
-              </Chiffre>
-            )}
-            {equipe.meilleureLundi !== null && (
-              <Chiffre nom="Meilleure semaine" classe="hors-telephone">
-                {formaterEuros(equipe.meilleureCa!)}
-              </Chiffre>
-            )}
-            {toutes !== null && toutes.meilleureCa !== null && (
-              <Chiffre nom="Meilleure semaine, CA total" classe="hors-telephone">
-                {formaterEuros(toutes.meilleureCa)}
-              </Chiffre>
-            )}
-          </dl>
-        )}
+        {semaines !== null && toutes === null && <p role="alert">Courbe du CA total non lue : la base n’a pas répondu.</p>}
+        {equipe !== null && equipe.derniereLundi !== null && <ChiffresCles lundi={equipe.derniereLundi} c={equipe} plusTard={premiereComparaison(disponibilite)} />}
         <div className="sous-courbe">
           {saison !== null && <p className="saison">{saison}</p>}
         </div>
         <Calcul>
-          <CalculTotal />
           {!n1 && disponibilite !== null && <p>{raisonN1(disponibilite, 'semaine')}</p>}
           <p>CA net de l’équipe du lundi au dimanche, freelances non compris. La dernière semaine de la courbe est en cours. Une semaine sans ventes complètes n’a pas de point.</p>
           <p>L’objectif tracé est celui d’aujourd’hui, sur toute la période : les anciens objectifs ne sont pas connus de l’outil.</p>
+          <p>L’objectif du CA total suit l’objectif mensuel total de chaque mois saisi, divisé par 4. Une semaine sans objectif saisi n’a pas de ligne.</p>
+        </Calcul>
+      </section>
+    );
+  }
+
+  /** Les chiffres clés de toutes les ventes : la même carte que ceux de l'équipe. */
+  async function carteTotal() {
+    const [c, disponibilite] = await Promise.all([totalLu, disponibiliteLue]);
+    if (c === null) return <CarteNonLue id="t-total" titre={CA_TOTAL} />;
+    return (
+      <section className="carte" aria-labelledby="t-total">
+        <h2 id="t-total">{CA_TOTAL}</h2>
+        {equipe?.derniereLundi && c.derniereCa !== null ? <ChiffresCles lundi={equipe.derniereLundi} c={c} plusTard={premiereComparaison(disponibilite)} /> : <p className="vide">Aucune semaine complète pour l’instant.</p>}
+        <Calcul>
+          <CalculTotal />
         </Calcul>
       </section>
     );
@@ -205,6 +221,9 @@ export default async function Historique() {
         </Suspense>
         <Suspense fallback={<TableauAttente titre="Équipe" />}>
           {carteEquipe()}
+        </Suspense>
+        <Suspense fallback={<TableauAttente titre={CA_TOTAL} />}>
+          {carteTotal()}
         </Suspense>
         <Suspense fallback={<TableauAttente titre="Par commercial" classe="groupe-historique" />}>
           {cartesPersonnes(statistiques)}

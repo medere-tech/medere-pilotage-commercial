@@ -8,11 +8,12 @@ import type { Reglage } from './validation';
  */
 export type AbsenceJournal = { commercial_record_id: string; du: string; au: string };
 export type JourneeJournal = { jour: string; libelle: string };
-export type ObjectifJournal = { commercial_record_id: string; mois: string; montant: number };
+export type ObjectifJournal = { /** Absent pour l'objectif mensuel total. */
+  commercial_record_id?: string; mois: string; montant: number };
 export type LigneJournalReglage = {
   id: number;
-  /** Le journal porte aussi les absences (C27), les journées spéciales (C34) et les objectifs mensuels (C35). */
-  objet: 'reglage' | 'absence' | 'journee' | 'objectif';
+  /** Le journal porte aussi les absences (C27), les journées spéciales (C34) les objectifs mensuels (C35) et l'objectif mensuel total (C62). */
+  objet: 'reglage' | 'absence' | 'journee' | 'objectif' | 'objectif_total';
   action: 'ajout' | 'modification' | 'suppression' | null;
   cle: string;
   libelle: string;
@@ -34,6 +35,7 @@ export type Modifications = {
   reglages: Record<string, number>;
   /** montant null : objectif retiré. */
   objectifs: { commercial: string; mois: string; montant: number | null }[];
+  objectifs_totaux: { mois: string; montant: number | null }[];
   /** id null : ajout. */
   absences: { id: number | null; commercial: string; du: string; au: string; supprimer: boolean }[];
   journees: { id: number | null; jour: string; libelle: string; supprimer: boolean }[];
@@ -70,7 +72,7 @@ export function creerDepotReglages(appeler: AppelRpc): DepotReglages {
         const contexte = `journal_reglages (${String(l.id)})`;
         const absence = l.objet === 'absence';
         const journee = l.objet === 'journee';
-        const objectif = l.objet === 'objectif';
+        const objectif = l.objet === 'objectif' || l.objet === 'objectif_total';
         const reglage = l.objet === 'reglage';
         if (!absence && !journee && !objectif && !reglage) throw new Error(`${contexte} : objet « ${String(l.objet)} » inconnu`);
         return {

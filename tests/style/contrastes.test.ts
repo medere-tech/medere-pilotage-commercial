@@ -29,9 +29,19 @@ describe('contrastes des jetons', () => {
   ])('texte %s sur %s : 4,5 au moins', (texte, fond) => {
     expect(contraste(jeton(texte!), jeton(fond!))).toBeGreaterThanOrEqual(4.5);
   });
-  it.each([['champ', 'surface'], ['champ', 'fond'], ['marque', 'fond'], ['marque', 'trait-doux'], ['serie-1', 'surface'], ['serie-2', 'surface'], ['texte-second', 'surface'], ['erreur', 'surface'],
+  it.each([['champ', 'surface'], ['champ', 'fond'], ['marque', 'fond'], ['marque', 'trait-doux'], ['serie-1', 'surface'], ['serie-2', 'surface'], ['serie-total', 'surface'], ['texte-second', 'surface'], ['erreur', 'surface'],
     ...['succes', 'barre-alerte', 'erreur'].map((t) => [t, 'trait-doux'])] as [string, string][])('élément %s sur %s : 3 au moins', (a, b) => {
     expect(contraste(jeton(a), jeton(b))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('ligne du CA total', () => {
+  const ecart = (a: string, b: string) => Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
+  it('sa couleur est une teinte du système, loin de l’équipe, de l’an dernier et des couleurs d’état', () => {
+    const couleur = jeton('serie-total');
+    expect(['teinte-2', 'teinte-3', 'teinte-4', 'teinte-5', 'teinte-7'].map(jeton)).toContain(couleur);
+    for (const autre of ['serie-1', 'serie-2', 'marque', 'succes', 'alerte', 'barre-alerte', 'erreur']) expect(ecart(couleur, jeton(autre)), autre).toBeGreaterThan(50);
+    expect(css).toMatch(/\.trait-total \{[^}]*stroke: var\(--serie-total\)/);
   });
 });
 

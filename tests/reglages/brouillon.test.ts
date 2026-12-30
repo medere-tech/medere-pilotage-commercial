@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { absencesAffichees, entreeAbsence, entreeObjectif, entreeReglage, modifications, phrase, reprendre, saisieMontant, totalObjectifs, type Brouillon } from '@/lib/reglages/brouillon';
+import { absencesAffichees, entreeAbsence, entreeObjectif, entreeObjectifTotal, entreeReglage, modifications, montantTotalAffiche, phrase, reprendre, saisieMontant, totalObjectifs, type Brouillon } from '@/lib/reglages/brouillon';
 import type { Reglage } from '@/lib/reglages/validation';
 
 import { figerDate } from '../aide/horloge';
@@ -47,6 +47,24 @@ describe('« Reprendre ces objectifs »', () => {
       `Objectif de janvier 2027, Léa : 4${S}000${S}€ devient 5${S}000${S}€.`,
     ]);
     expect(Object.keys(b)).toHaveLength(1); // le brouillon de départ n'est pas modifié
+  });
+});
+
+describe('objectif mensuel total (lot 9.9)', () => {
+  it('annoncé comme les autres', () => {
+    expect(phrase(entreeObjectifTotal(DECEMBRE, null, '90 000'))).toBe(`Objectif mensuel total de décembre : aucun devient 90${S}000${S}€.`);
+    expect(entreeObjectifTotal(DECEMBRE, '90000.00', '90 000,0').change).toBe(false);
+    expect(entreeObjectifTotal(DECEMBRE, '90000.00', '').change).toBe(true);
+  });
+
+  it('« Reprendre ces objectifs » reprend aussi le total affiché, saisie en cours comprise ; vide : rien n’est effacé', () => {
+    const totaux = { [DECEMBRE]: '80000.00', [JANVIER]: '70000.00' };
+    const suite = (b: Brouillon, t: Record<string, string>) => modifications(reprendre(b, DECEMBRE, [], JANVIER, [], (n) => n, t)).map(([, e]) => phrase(e));
+    expect(suite({}, totaux)).toEqual([`Objectif mensuel total de janvier 2027 : 70${S}000${S}€ devient 80${S}000${S}€.`]);
+    const b: Brouillon = { [`objectif_total:${DECEMBRE}`]: entreeObjectifTotal(DECEMBRE, '80000.00', '85 000') };
+    expect(montantTotalAffiche(b, DECEMBRE, totaux)).toBe('85 000');
+    expect(suite(b, totaux).at(-1)).toBe(`Objectif mensuel total de janvier 2027 : 70${S}000${S}€ devient 85${S}000${S}€.`);
+    expect(suite({}, { [JANVIER]: '70000.00' })).toEqual([]);
   });
 });
 

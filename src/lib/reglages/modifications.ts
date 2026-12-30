@@ -12,6 +12,7 @@ import { validerReglages } from './validation';
 export type Operation =
   | { type: 'reglage'; cle: string; valeur: string }
   | { type: 'objectif'; mois: string; commercial: string; montant: string }
+  | { type: 'objectif_total'; mois: string; montant: string }
   | { type: 'absence'; id: number | null; commercial: string; du: string; au: string; supprimer: boolean }
   | { type: 'journee'; id: number | null; jour: string; libelle: string; supprimer: boolean };
 
@@ -29,6 +30,7 @@ const MAX_OPERATIONS = 500;
 const FORMES: Record<Operation['type'], Record<string, 'string' | 'boolean' | 'id' | 'mois'>> = {
   reglage: { cle: 'string', valeur: 'string' },
   objectif: { mois: 'mois', commercial: 'string', montant: 'string' },
+  objectif_total: { mois: 'mois', montant: 'string' },
   absence: { id: 'id', commercial: 'string', du: 'string', au: 'string', supprimer: 'boolean' },
   journee: { id: 'id', jour: 'string', libelle: 'string', supprimer: 'boolean' },
 };
@@ -70,6 +72,7 @@ export async function enregistrerModifications(p: { auteur: string; operations: 
     const m: Modifications = {
       reglages: await reglages(de('reglage'), p.depots.reglages, erreurs),
       objectifs: await objectifs(de('objectif'), p.depots.objectifs, erreurs),
+      objectifs_totaux: await objectifsTotaux(de('objectif_total'), p.depots.objectifs, erreurs),
       absences: await absences(de('absence'), p.depots.absences, erreurs),
       journees: await journees(de('journee'), p.depots.journees, erreurs),
     };
@@ -77,7 +80,7 @@ export async function enregistrerModifications(p: { auteur: string; operations: 
     if (refusees > 0) {
       return { statut: 'refuse', message: refusees === 1 ? 'Rien n’a été enregistré : corrigez la valeur signalée.' : `Rien n’a été enregistré : corrigez les ${refusees} valeurs signalées.`, erreurs };
     }
-    const n = Object.keys(m.reglages).length + m.objectifs.length + m.absences.length + m.journees.length;
+    const n = Object.keys(m.reglages).length + m.objectifs.length + m.objectifs_totaux.length + m.absences.length + m.journees.length;
     if (n === 0) return { statut: 'enregistre', message: 'Aucun changement à enregistrer.', erreurs: {} };
     await p.depots.reglages.enregistrer(p.auteur, m);
     return { statut: 'enregistre', message: n === 1 ? '1 modification enregistrée. Elle apparaît dans l’historique.' : `${n} modifications enregistrées. Elles apparaissent dans l’historique.`, erreurs: {} };
@@ -108,6 +111,22 @@ async function objectifs(ops: [string, De<'objectif'>][], depot: DepotObjectifs,
     else {
       const avant = equipe.get(o.commercial) ?? null;
       if (lu.montant !== (avant === null ? null : Number(avant))) changes.push({ commercial: o.commercial, mois: o.mois, montant: lu.montant });
+    }
+  }
+  return changes;
+}
+
+/** Objectif mensuel total (C62) : mêmes bornes et mêmes messages qu'un objectif personnel. */
+async function objectifsTotaux(ops: [string, De<'objectif_total'>][], depot: DepotObjectifs, erreurs: Record<string, string>): Promise<Modifications['objectifs_totaux']> {
+  if (ops.length === 0) return [];
+  const enBase = await depot.totaux(ops.map(([, o]) => o.mois).sort()[0]!);
+  const changes: Modifications['objectifs_totaux'] = [];
+  for (const [cle, o] of ops) {
+    const lu = lireObjectif(o.montant);
+    if ('erreur' in lu) erreurs[cle] = lu.erreur;
+    else {
+      const avant = enBase[o.mois] ?? null;
+      if (lu.montant !== (avant === null ? null : Number(avant))) changes.push({ mois: o.mois, montant: lu.montant });
     }
   }
   return changes;
