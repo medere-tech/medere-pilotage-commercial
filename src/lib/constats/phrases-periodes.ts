@@ -1,10 +1,10 @@
 import { montant } from '../ca/lecteur.ts';
 import { accorder } from '../format/accords.ts';
-import { anneeCourante, formaterEuros, formaterEurosRonds, formaterHeure, formaterInstant, formaterJour, formaterPct } from '../format/affichage.ts';
+import { anneeCourante, formaterEcartPct, formaterEuros, formaterEurosRonds, formaterHeure, formaterInstant, formaterJour, formaterPct } from '../format/affichage.ts';
 import { enumerer } from '../format/noms.ts';
 import { heureParis } from '../temps/paris.ts';
 
-import { eurosTitre, type LigneConstat, type Phrase } from './phrases.ts';
+import { CA_TOTAL, eurosTitre, joindre, phraseTotal, type LigneConstat, type Phrase } from './phrases.ts';
 
 /*
  * Phrases de Semaine en cours, Mois en cours et Historique (C39 à C41), écrites pour la directrice
@@ -24,8 +24,8 @@ const SEMAINE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'lo
 const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const jourSeul = (jour: string) => SEMAINE.format(midi(jour));
 
-/** Ce que l'écran affiche déjà et que la phrase peut citer : jours ouvrés qui restent, fériés, écart avec le mois précédent. */
-export type Contexte = { joursRestants?: string[]; feries?: string[]; precedent?: { debut: string; ecartPct: string } | null };
+/** Ce que l'écran affiche déjà et que la phrase peut citer : jours ouvrés qui restent, fériés, écart avec le mois précédent, CA de toutes les ventes. */
+export type Contexte = { joursRestants?: string[]; feries?: string[]; precedent?: { debut: string; ecartPct: string; ecartTotalPct?: string | null } | null; total?: string | null };
 
 /** « lundi et mardi » : trois jours au plus, au-delà la liste ne se lit plus. */
 export const nommerJours = (jours: readonly string[]): string => enumerer(jours.map(jourSeul));
@@ -58,6 +58,7 @@ export function phrasePeriode({ code, valeurs: v }: LigneConstat, annee: string 
   const nomMois = MOIS.format(midi(texte(a, 'debut')));
   const sujet = mois ? nomMois : 'la semaine';
   const duree = mois ? 'du mois' : 'de la semaine';
+  const total = phraseTotal(contexte.total ?? null);
   switch (code) {
     case 'donnees_en_retard':
       return enRetard(v, annee);
@@ -66,20 +67,20 @@ export function phrasePeriode({ code, valeurs: v }: LigneConstat, annee: string 
       return {
         titre: plus ? `L’objectif ${duree} est atteint, avec ${euros(a, 'depassement')} de plus.` : `L’objectif ${duree} est atteint.`,
         accent: plus ? `${euros(a, 'depassement')} de plus` : 'atteint',
-        suite: `CA : ${euros(a, 'ca_equipe')}, pour un objectif de ${euros(a, 'objectif')}.`,
+        suite: joindre(`CA : ${euros(a, 'ca_equipe')}, pour un objectif de ${euros(a, 'objectif')}.`, total),
       };
     }
     case 'objectif_manque':
       return {
         titre: `L’objectif ${duree} n’a pas été atteint : il a manqué ${euros(a, 'reste_a_faire')}.`,
         accent: euros(a, 'reste_a_faire'),
-        suite: `CA : ${euros(a, 'ca_equipe')}, pour un objectif de ${euros(a, 'objectif')}.`,
+        suite: joindre(`CA : ${euros(a, 'ca_equipe')}, pour un objectif de ${euros(a, 'objectif')}.`, total),
       };
     case 'sans_projection':
       return {
         titre: `CA ${duree} : ${euros(a, 'ca_equipe')}.`,
         accent: euros(a, 'ca_equipe'),
-        suite: 'La projection sera disponible après un premier jour ouvré terminé.',
+        suite: joindre(total, 'La projection sera disponible après un premier jour ouvré terminé.'),
       };
     case 'sans_objectif': {
       const nb = entier(v, 'nb_objectifs_saisis');
@@ -87,7 +88,7 @@ export function phrasePeriode({ code, valeurs: v }: LigneConstat, annee: string 
       return {
         titre: finie ? `CA ${duree} : ${euros(a, 'ca_equipe')}.` : `Au rythme actuel, ${sujet} finirait à ${euros(a, 'projection')}.`,
         accent: finie ? euros(a, 'ca_equipe') : euros(a, 'projection'),
-        suite: `L’objectif ${duree} n’est pas encore disponible${mois ? ` : ${accorder(nb, 'objectif saisi', 'objectifs saisis')} sur ${entier(v, 'nb_personnes')}` : ''}.`,
+        suite: joindre(finie ? total : null, `L’objectif ${duree} n’est pas encore disponible${mois ? ` : ${accorder(nb, 'objectif saisi', 'objectifs saisis')} sur ${entier(v, 'nb_personnes')}` : ''}.`),
       };
     }
     case 'projection_suffisante':
@@ -114,7 +115,8 @@ function face({ precedent }: Contexte): string | null {
   if (!precedent) return null;
   const pct = Number(precedent.ecartPct);
   const mois = MOIS.format(midi(precedent.debut));
-  return pct === 0 ? `Le mois est au niveau de ${mois}, à date équivalente.` : `Le mois ${pct > 0 ? 'progresse' : 'recule'} de ${formaterPct(precedent.ecartPct.replace(/^-/, ''))} face à ${mois}, à date équivalente.`;
+  const equipe = pct === 0 ? `Le mois est au niveau de ${mois}, à date équivalente.` : `Le mois ${pct > 0 ? 'progresse' : 'recule'} de ${formaterPct(precedent.ecartPct.replace(/^-/, ''))} face à ${mois}, à date équivalente.`;
+  return joindre(equipe, precedent.ecartTotalPct ? `${CA_TOTAL} : ${formaterEcartPct(precedent.ecartTotalPct)}.` : null);
 }
 
 /** Ce qu'il manque par jour (C28), avec les jours nommés s'ils sont trois au plus, et le férié de la semaine. */
@@ -130,15 +132,15 @@ function ilManque(a: Valeurs, suite: string, { joursRestants = [], feries = [] }
 }
 
 /** Constat de l'Historique : la dernière semaine terminée face à l'objectif. */
-export function phraseHistorique({ code, valeurs: v }: LigneConstat, annee: string = anneeCourante()): Phrase {
+export function phraseHistorique({ code, valeurs: v }: LigneConstat, annee: string = anneeCourante(), total: string | null = null): Phrase {
   if (code === 'donnees_en_retard') return enRetard(v, annee);
   if (code === 'sans_donnee') return { titre: 'Aucune semaine complète à montrer pour l’instant.', accent: null, suite: null };
   const semaine = `La semaine du ${formaterJour(texte(v, 'lundi'), annee)} au ${formaterJour(texte(v, 'dimanche'), annee)}`;
   switch (code) {
     case 'objectif_atteint':
-      return { titre: `${semaine} a atteint l’objectif : ${euros(v, 'ca')}.`, accent: euros(v, 'ca'), suite: `Objectif de la semaine : ${euros(v, 'objectif')}.` };
+      return { titre: `${semaine} a atteint l’objectif : ${euros(v, 'ca')}.`, accent: euros(v, 'ca'), suite: joindre(`Objectif de la semaine : ${euros(v, 'objectif')}.`, phraseTotal(total)) };
     case 'objectif_manque':
-      return { titre: `${semaine} a fini ${euros(v, 'manque')} sous l’objectif.`, accent: `${euros(v, 'manque')} sous l’objectif`, suite: `CA : ${euros(v, 'ca')}, pour un objectif de ${euros(v, 'objectif')}.` };
+      return { titre: `${semaine} a fini ${euros(v, 'manque')} sous l’objectif.`, accent: `${euros(v, 'manque')} sous l’objectif`, suite: joindre(`CA : ${euros(v, 'ca')}, pour un objectif de ${euros(v, 'objectif')}.`, phraseTotal(total)) };
     default:
       throw new Error(`phrase : constat « ${code} » inconnu`);
   }

@@ -14,6 +14,7 @@ import { Icone } from '@/app/_composants/icones';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
 import { TexteAvecNoms } from '@/app/_composants/nom';
+import { caToutesVentes } from '@/app/_composants/chiffres';
 import { TetePage } from '@/app/_composants/tete';
 import { MisesAJour } from '@/app/_replis/mises-a-jour';
 import { creerDepotAbsencesSupabase } from '@/lib/absences/depot-absences-supabase';
@@ -94,6 +95,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
 
   const donnees = { jour, ordre, ca: caJour.lignes, activite: activite?.lignes ?? null, devis: devis?.lignes ?? null, soir: null, absences: null, premiersAppels: null };
   const equipe = composerGroupe('equipe', donnees);
+  const totalJour = caToutesVentes(caJour.lignes);
   const speciale = journees?.find((j) => j.jour === jour) ?? null;
   // Rien encore aujourd'hui : ni appel, ni vente, ni devis. Un tableau de zéros n'apprendrait rien.
   const commencee = [...caJour.lignes.filter((l) => l.ligne === 'total').map((l) => l.nbTransactions), ...(activite?.lignes ?? []).map((l) => l.nbAppels), ...(devis?.lignes ?? []).flatMap((l) => [l.devisEnvoyes, l.devisSignes])].some((n) => n > 0);
@@ -121,18 +123,18 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
   async function leConstat() {
     const [c, personnes] = await Promise.all([constat, personnesSemaine]);
     const nommes = (statut: string) => personnes.filter((l) => l.statut === statut).map((l) => court(l.nom!));
-    const phrase = c === null ? null : ((pasCommencee ? phraseMatin(c, precedent) : null) ?? phraseConstat(c, undefined, { decrochent: nommes('decroche'), atteints: nommes('atteint') }));
+    const phrase = c === null ? null : ((pasCommencee ? phraseMatin(c, precedent) : null) ?? phraseConstat(c, undefined, { decrochent: nommes('decroche'), atteints: nommes('atteint') }, { jour: totalJour, semaine: caToutesVentes(await parSemaine) }));
     return <ConstatEcran code={c?.code} phrase={phrase} retard={retard} annuaire={annuaire} />;
   }
 
   async function laSemaine() {
-    const [a, avant, n1] = await Promise.all([semaine, precedente, anDernier]);
-    return a === null ? <CarteNonLue titre="CA de la semaine" /> : <CarteSemaine a={a} precedente={avant} anDernier={n1} />;
+    const [a, avant, n1, lignes] = await Promise.all([semaine, precedente, anDernier, parSemaine]);
+    return a === null ? <CarteNonLue titre="CA de la semaine" /> : <CarteSemaine a={a} total={caToutesVentes(lignes)} precedente={avant} anDernier={n1} />;
   }
 
   async function leMois() {
-    const a = await mois;
-    return a === null ? <CarteNonLue titre="CA du mois" /> : <CarteMois a={a} />;
+    const [a, lignes] = await Promise.all([mois, parMois]);
+    return a === null ? <CarteNonLue titre="CA du mois" /> : <CarteMois a={a} total={caToutesVentes(lignes)} />;
   }
 
   async function carteActions() {
@@ -187,8 +189,8 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
             {appelsEnRetard && <p className="retard">Appels arrêtés à {quand(appelsEnRetard.derniereMiseAJour)}</p>}
             {!appelsEnRetard && <LegendeBarre />}
           </div>
-          <TableauJournee groupe={deLEquipe} bornes={bornes} aujourdhui={present} nom="La journée de l’équipe" total="Équipe" trouEquipe={trouEquipe === null ? null : { ...trouEquipe, nom: trouEquipe.nom === null ? null : court(trouEquipe.nom) }} annuaire={annuaire} />
-          <CartesJournee groupe={deLEquipe} bornes={bornes} aujourdhui={present} total="Équipe" />
+          <TableauJournee groupe={deLEquipe} bornes={bornes} aujourdhui={present} nom="La journée de l’équipe" total="Équipe" toutesVentes={totalJour} trouEquipe={trouEquipe === null ? null : { ...trouEquipe, nom: trouEquipe.nom === null ? null : court(trouEquipe.nom) }} annuaire={annuaire} />
+          <CartesJournee groupe={deLEquipe} bornes={bornes} aujourdhui={present} total="Équipe" toutesVentes={totalJour} />
           <Calcul>
             <p>Appels : appels sortants Aircall et Flunter, comptés une seule fois quand les deux outils voient le même. Décrochés : plus de {activite?.seuilDecrocheSecondes ?? '-'} secondes de conversation. Contacts joints : numéros différents parmi les décrochés.</p>
             <p>
@@ -249,7 +251,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
                 {laSemaine()}
               </Suspense>
             )}
-            <CarteJour jour={jour} total={equipe.total} precedent={precedent} titre={present ? 'CA du jour' : 'CA de la journée'} seule={!present} />
+            <CarteJour jour={jour} total={equipe.total} toutesVentes={totalJour} precedent={precedent} titre={present ? 'CA du jour' : 'CA de la journée'} seule={!present} />
             {present && (
               <Suspense fallback={<CarteAttente classe="carte-mois" />}>
                 {leMois()}

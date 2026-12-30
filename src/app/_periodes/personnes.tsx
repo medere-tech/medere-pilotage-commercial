@@ -6,6 +6,7 @@ import { Ecart, EcartPct, Jauge, Selon } from '@/app/_composants/chiffres';
 import { Etiquette } from '@/app/_composants/icones';
 import { NomPersonne } from '@/app/_composants/nom';
 import type { Comparaison } from '@/lib/ca/lecteur';
+import { CA_TOTAL } from '@/lib/constats/phrases';
 import { formaterEuros, formaterEurosRonds, formaterJour, formaterPct } from '@/lib/format/affichage';
 import type { LignePeriode, Periode } from '@/lib/periodes/lecteur';
 
@@ -60,7 +61,7 @@ type Props = { lignes: LignePeriode[]; periode: Periode; debut: string; finie: b
 export function Personnes({ lignes, periode, debut, finie, titre, explication, comparaisons, joursEcoules, notes, calcul }: Props) {
   const equipe = lignes.filter((l) => l.bloc === 'equipe');
   const personnes = equipe.filter((l) => l.ligne === 'commercial');
-  const rangees = [...personnes, ...equipe.filter((l) => l.ligne === 'total')];
+  const rangees = [...personnes, ...equipe.filter((l) => l.ligne === 'total'), ...lignes.filter((l) => l.bloc === 'total')];
   const mois = periode === 'mois';
   const sansAucun = personnes.every((l) => l.objectif === null);
   return (
@@ -95,9 +96,11 @@ export function Personnes({ lignes, periode, debut, finie, titre, explication, c
           <tbody>
             {rangees.map((l, i) => {
               const absente = absenteToutDuLong(l, joursEcoules);
+              // Ligne de toutes les ventes : son CA et ses écarts seulement, le reste se juge sur l'équipe.
+              const toutesVentes = l.bloc === 'total';
               return (
-                <tr key={l.commercialRecordId ?? 'total'} className={l.ligne === 'total' ? 'ligne-total' : undefined}>
-                  <th scope="row">{l.ligne === 'total' ? 'Équipe' : <NomPersonne id={l.commercialRecordId} nom={l.nom} />}</th>
+                <tr key={l.commercialRecordId ?? l.bloc} className={l.ligne === 'total' ? 'ligne-total' : undefined}>
+                  <th scope="row">{toutesVentes ? CA_TOTAL : l.ligne === 'total' ? 'Équipe' : <NomPersonne id={l.commercialRecordId} nom={l.nom} />}</th>
                   <td className="avancement">
                     <Conge l={l} />
                     {!absente && <Avancement l={l} finie={finie} />}
@@ -109,8 +112,8 @@ export function Personnes({ lignes, periode, debut, finie, titre, explication, c
                   {mois && (
                     <>
                       <td className="nombre">{absente ? null : euros(l.projection)}</td>
-                      <td className="nombre">{absente && l.nbVentes === 0 ? null : l.nbVentes}</td>
-                      <td className="nombre">{absente && l.nbVentes === 0 ? null : euros(l.panierMoyen)}</td>
+                      <td className="nombre">{toutesVentes ? VIDE : absente && l.nbVentes === 0 ? null : l.nbVentes}</td>
+                      <td className="nombre">{toutesVentes ? VIDE : absente && l.nbVentes === 0 ? null : euros(l.panierMoyen)}</td>
                     </>
                   )}
                   {comparaisons.map((c) =>

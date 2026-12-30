@@ -67,7 +67,8 @@ export type ReferenceComparaison = 'semaine_precedente' | 'semaine_n1' | 'mois_p
 export type MotifSansComparaison = 'aucun_jour_ecoule' | 'semaine_absente_n1' | 'reference_non_couverte';
 
 export type LigneComparaison = {
-  bloc: 'equipe' | 'freelances' | 'non_attribue';
+  /** « total » : toutes les ventes (lot 9.8). */
+  bloc: 'equipe' | 'freelances' | 'non_attribue' | 'total';
   ligne: 'commercial' | 'total';
   commercialRecordId: string | null;
   nom: string | null;
@@ -78,7 +79,7 @@ export type LigneComparaison = {
   ecartPct: string | null;
 };
 
-/** Comparaison à périmètre égal (fonction comparaison_ca, règle C15). */
+/** Comparaison à périmètre égal (règle C15) : lignes de comparaison_ca et ligne de total, par comparaison_ca_avec_total. */
 export type Comparaison = {
   reference: ReferenceComparaison;
   debut: string;
@@ -306,12 +307,12 @@ export function creerLecteurTableauDeBord(rpc: AppelRpc) {
       };
     },
 
-    /** Comparaison à périmètre égal (comparaison_ca) ; null : aujourd'hui. */
+    /** Comparaison à périmètre égal (comparaison_ca_avec_total) ; null : aujourd'hui. */
     async comparaison(reference: ReferenceComparaison, jourChoisi: string | null, aujourdhui: string | null = null): Promise<Comparaison> {
-      const lignes = await appeler('comparaison_ca', { p_reference: reference, ...argsPeriode(jourChoisi, aujourdhui) });
+      const f = 'comparaison_ca_avec_total';
+      const lignes = await appeler(f, { p_reference: reference, ...argsPeriode(jourChoisi, aujourdhui) });
       const e = lignes[0];
-      if (!e) throw new Error('comparaison_ca : aucune ligne');
-      const f = 'comparaison_ca';
+      if (!e) throw new Error(`${f} : aucune ligne`);
       return {
         reference: e.reference as ReferenceComparaison,
         debut: jour(e.debut, f),

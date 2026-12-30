@@ -27,6 +27,8 @@ export type Avancement = {
   feries: { jour: string; libelle: string }[];
 };
 
+/** Jour ouvré précédent : CA de l'équipe et de toutes les ventes. */
+export type JourPrecedent = { jour: string; caEquipe: string; caTotal: string };
 export type LigneOrdre = { commercialRecordId: string; nom: string | null; perimetre: string; bloc: 'equipe' | 'freelances' };
 export type PlusLongTrou = { bloc: 'equipe' | 'freelances'; nom: string | null; dureeSecondes: number };
 export type SoirWeekEnd = {
@@ -94,11 +96,11 @@ export function creerLecteurAujourdhui(rpc: AppelRpc) {
       };
     },
 
-    async jourPrecedent(jourChoisi: string | null): Promise<{ jour: string; caEquipe: string }> {
-      const f = 'ca_jour_ouvre_precedent';
+    async jourPrecedent(jourChoisi: string | null): Promise<JourPrecedent> {
+      const f = 'ca_jour_precedent_avec_total';
       const [l] = await appeler(f, { p_jour: jourChoisi });
       if (!l) throw new Error(`${f} : aucune ligne`);
-      return { jour: jour(l.jour, f), caEquipe: montant(l.ca_equipe, f) };
+      return { jour: jour(l.jour, f), caEquipe: montant(l.ca_equipe, f), caTotal: montant(l.ca_total, f) };
     },
 
     async aTraiter(): Promise<(LigneATraiter & { commercialRecordId: string | null })[]> {

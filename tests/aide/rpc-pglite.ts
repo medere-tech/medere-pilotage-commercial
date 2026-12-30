@@ -100,6 +100,10 @@ export const FONCTIONS_ECRANS = [
   // Conformité à la maquette (src/lib/kpi/lecteur-kpi.ts)
   'parts_type_client',
   'appels_periode',
+  // Lot 9.8 : CA total à côté du CA de l'équipe
+  'comparaison_ca_avec_total',
+  'ca_jour_precedent_avec_total',
+  'historique_total',
 ] as const;
 
 const NOM_PARAMETRE = /^p_[a-z_]+$/;

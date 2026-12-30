@@ -1,6 +1,6 @@
 import { montant } from '../ca/lecteur.ts';
 import { accorder } from '../format/accords.ts';
-import type { Fraicheur } from '../aujourdhui/lecteur.ts';
+import type { Fraicheur, JourPrecedent } from '../aujourdhui/lecteur.ts';
 import { anneeCourante, formaterDecimale, formaterEuros, formaterEurosRonds, formaterHeure, formaterInstant, formaterJour, formaterPct } from '../format/affichage.ts';
 import { enumerer } from '../format/noms.ts';
 import { heureParis, jourParis } from '../temps/paris.ts';
@@ -45,6 +45,16 @@ function texte(v: Valeurs, cle: string): string {
   if (typeof t !== 'string') throw new Error(`phrase : valeur « ${cle} » absente`);
   return t;
 }
+
+/** Nom du CA de toutes les ventes, partout où il accompagne celui de l'équipe (lot 9.8). */
+export const CA_TOTAL = 'CA total (toutes les ventes)';
+/** La phrase qui suit un CA de l'équipe : celui de toutes les ventes. Vide s'il n'a pas été lu. */
+export const phraseTotal = (total: string | null): string => (total === null ? '' : `${CA_TOTAL} : ${formaterEuros(total)}.`);
+/** Réunit des phrases, sans les vides. */
+export const joindre = (...phrases: (string | null)[]): string | null => phrases.filter(Boolean).join(' ') || null;
+
+/** CA de toutes les ventes, déjà lus par l'écran : cités après celui de l'équipe. */
+export type Totaux = { jour: string | null; semaine: string | null };
 
 /** Personnes nommées dans le constat : celles que la base dit « Décroche » ou « Atteint » pour la semaine (C37). */
 export type Situations = { decrochent: string[]; atteints: string[] };
@@ -98,18 +108,18 @@ export function phraseRetard(fraicheur: readonly Fraicheur[], jour: string, anne
 }
 
 /** Matin, avant le premier appel (maquette) : ce qui reste à faire. Null : le constat de la base reste seul. */
-export function phraseMatin({ code, valeurs: v }: LigneConstat, veille: { jour: string; caEquipe: string } | null, annee: string = anneeCourante()): Phrase | null {
+export function phraseMatin({ code, valeurs: v }: LigneConstat, veille: JourPrecedent | null, annee: string = anneeCourante()): Phrase | null {
   const a = v.avancement as Valeurs;
   if (code === 'donnees_en_retard' || a.objectif === null || !(Number(a.reste_a_faire) > 0) || !(Number(a.jours_ouvres_restants) > 0)) return null;
   return {
     titre: `Il reste ${euros(a, 'reste_a_faire')} à faire cette semaine, sur ${accorder(entier(a, 'jours_ouvres_restants'), 'jour ouvré', 'jours ouvrés')}.`,
     accent: euros(a, 'reste_a_faire'),
-    suite: `Aucun appel pour l’instant.${veille === null ? '' : ` La journée du ${formaterJour(veille.jour, annee)} s’est terminée à ${formaterEuros(veille.caEquipe)}.`}`,
+    suite: `Aucun appel pour l’instant.${veille === null ? '' : ` La journée du ${formaterJour(veille.jour, annee)} s’est terminée à ${formaterEuros(veille.caEquipe)}. ${phraseTotal(veille.caTotal)}`}`,
   };
 }
 
 /** Constat du jour (C32), choisi par la base. */
-export function phraseConstat({ code, valeurs: v }: LigneConstat, annee: string = anneeCourante(), personnes: Situations = { decrochent: [], atteints: [] }): Phrase {
+export function phraseConstat({ code, valeurs: v }: LigneConstat, annee: string = anneeCourante(), personnes: Situations = { decrochent: [], atteints: [] }, totaux: Totaux = { jour: null, semaine: null }): Phrase {
   const a = v.avancement as Valeurs;
   const depuis = (cle: string) => formaterInstant(new Date(texte(v, cle)), annee);
   switch (code) {
@@ -129,7 +139,7 @@ export function phraseConstat({ code, valeurs: v }: LigneConstat, annee: string 
       return {
         titre: Number(a.depassement) > 0 ? `L’objectif de la semaine est atteint, avec ${eurosTitre(a, 'depassement')} de plus.` : 'L’objectif de la semaine est atteint.',
         accent: Number(a.depassement) > 0 ? `${eurosTitre(a, 'depassement')} de plus` : 'atteint',
-        suite: `CA de la semaine : ${euros(a, 'ca_equipe')}, pour un objectif de ${eurosTitre(a, 'objectif')}.`,
+        suite: joindre(`CA de la semaine : ${euros(a, 'ca_equipe')}, pour un objectif de ${eurosTitre(a, 'objectif')}.`, phraseTotal(totaux.semaine)),
       };
     case 'projection_suffisante': {
       const avance = Number(a.avance) > 0 ? `${eurosTitre(a, 'avance')} d’avance` : null;
@@ -158,7 +168,7 @@ export function phraseConstat({ code, valeurs: v }: LigneConstat, annee: string 
       return {
         titre: `CA du jour : ${euros(v, 'ca_jour')}.`,
         accent: euros(v, 'ca_jour'),
-        suite: a.objectif === null ? null : `Il reste ${euros(a, 'reste_a_faire')} à faire cette semaine, sur ${accorder(entier(a, 'jours_ouvres_restants'), 'jour ouvré', 'jours ouvrés')}.`,
+        suite: joindre(phraseTotal(totaux.jour), a.objectif === null ? null : `Il reste ${euros(a, 'reste_a_faire')} à faire cette semaine, sur ${accorder(entier(a, 'jours_ouvres_restants'), 'jour ouvré', 'jours ouvrés')}.`),
       };
     default:
       throw new Error(`phrase : constat « ${code} » inconnu`);

@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { quand } from '@/app/_aujourdhui/fraicheur';
 import { CarteAttente, TableauAttente } from '@/app/_composants/attentes';
 import { CarteErreur } from '@/app/_composants/carte-erreur';
-import { Chiffre, Ecart, totalEquipe } from '@/app/_composants/chiffres';
+import { caToutesVentes, Chiffre, Ecart, EcartTotal, totalCompare, totalEquipe } from '@/app/_composants/chiffres';
 import { TableauComparaison } from '@/app/_composants/comparaisons';
 import { ConstatAttente, ConstatEcran } from '@/app/_composants/constat';
 import { AnomaliesCommerciaux } from '@/app/_composants/etat';
@@ -47,10 +47,23 @@ async function lireSeuils() {
   return { ecart: de('seuil_ecart_net_pct').valeur, limite: valeurFormulaire(de('heure_limite_premier_appel')) };
 }
 
-const montantAlors = (c: Comparaison | null) => {
-  const reference = c?.disponible ? (totalEquipe(c)?.caReference ?? null) : null;
+const montantAlors = (reference: string | null) => {
   return reference === null ? null : <small className="hors-telephone">{formaterEuros(reference)} au même stade</small>;
 };
+
+const alorsEquipe = (c: Comparaison | null) => (c?.disponible ? (totalEquipe(c)?.caReference ?? null) : null);
+
+/** Le même écart pour toutes les ventes, dès qu'il existe pour l'équipe. */
+function FaceTotal({ comparaison, nom, court }: { comparaison: Comparaison | null; nom: string; court: string }) {
+  const t = totalCompare(comparaison);
+  return (
+    t && (
+      <Chiffre nom={`${nom}, CA total`} court={`${court}, CA total`}>
+        <EcartTotal pct={t.ecartPct} /> {montantAlors(t.caReference)}
+      </Chiffre>
+    )
+  );
+}
 
 /**
  * Semaine en cours (lot 9.2b, maquette) : le constat, l'équipe face à son objectif, jour par jour, puis
@@ -89,6 +102,7 @@ export default async function Semaine({ searchParams }: { searchParams: Promise<
   const dates = `du ${formaterJour(a.debut)} au ${formaterJour(a.fin)}`;
   const duree = accorder(a.joursOuvres, 'jour ouvré', 'jours ouvrés');
   const equipe = lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'total') ?? null;
+  const total = caToutesVentes(lignes);
   const appels = enCours ? (fraicheur?.find((f) => f.donnee === 'appels' && f.enRetard) ?? null) : null;
   const navigation = (
     <NavigationPeriode
@@ -129,7 +143,7 @@ export default async function Semaine({ searchParams }: { searchParams: Promise<
   async function leConstat(a: Avancement) {
     const [c, lus] = await Promise.all([constat, jours]);
     const restants = (lus ?? []).filter((j) => j.ouvre && j.etat === 'a_venir').map((j) => j.jour);
-    const phrase = c === null ? null : phrasePeriode(c, undefined, { joursRestants: restants, feries: a.feries.map((f) => f.jour) });
+    const phrase = c === null ? null : phrasePeriode(c, undefined, { joursRestants: restants, feries: a.feries.map((f) => f.jour), total });
     const retard = fraicheur !== null && (enCours || c?.code === 'donnees_en_retard') ? phraseRetard(fraicheur, aujourdhui) : null;
     return <ConstatEcran code={c?.code} phrase={phrase} retard={retard} action="/semaine" jour={demande} />;
   }
@@ -137,15 +151,17 @@ export default async function Semaine({ searchParams }: { searchParams: Promise<
   async function carteEquipe(a: Avancement) {
     const [avant, n1, dispo] = await Promise.all([precedente, anDernier, disponibilite]);
     return (
-      <CarteEquipe a={a} periode="semaine" titreTelephone="CA de la semaine" statut={equipe?.statut ?? null} finie={finie}>
+      <CarteEquipe a={a} total={total} periode="semaine" titreTelephone="CA de la semaine" statut={equipe?.statut ?? null} finie={finie}>
         <Chiffre nom="Face à la semaine précédente" court="Semaine précédente">
           <Ecart comparaison={avant} />{' '}
-          {montantAlors(avant)}
+          {montantAlors(alorsEquipe(avant))}
         </Chiffre>
+        <FaceTotal comparaison={avant} nom="Face à la semaine précédente" court="Semaine précédente" />
         <Chiffre nom="Face à l’an dernier" court="An dernier">
           <Ecart comparaison={n1} aPartirDu={dispo?.semaines_a_partir_du} />{' '}
-          {montantAlors(n1)}
+          {montantAlors(alorsEquipe(n1))}
         </Chiffre>
+        <FaceTotal comparaison={n1} nom="Face à l’an dernier" court="An dernier" />
       </CarteEquipe>
     );
   }

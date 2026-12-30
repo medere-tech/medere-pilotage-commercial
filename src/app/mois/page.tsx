@@ -1,10 +1,10 @@
-import { Suspense } from 'react';
+import { Fragment, Suspense } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
 import { titreMois } from '@/app/_aujourdhui/cartes';
 import { CarteAttente, TableauAttente } from '@/app/_composants/attentes';
 import { CarteErreur } from '@/app/_composants/carte-erreur';
-import { Chiffre, Ecart, Selon, totalEquipe } from '@/app/_composants/chiffres';
+import { caToutesVentes, Chiffre, Ecart, EcartTotal, Selon, totalCompare, totalEquipe } from '@/app/_composants/chiffres';
 import { TableauComparaison } from '@/app/_composants/comparaisons';
 import { ConstatAttente, ConstatEcran } from '@/app/_composants/constat';
 import { Courbe } from '@/app/_composants/courbe';
@@ -44,22 +44,36 @@ const de = (mois: string) => `${/^[ao]/.test(mois) ? 'd’' : 'de '}${mois}`;
 /** Une comparaison à date équivalente (C15) : écart, montant d'alors, ou pourquoi elle manque. */
 function Face({ comparaison: c, sinon, aPartirDu, raison = null, precision = '', grand = false }: { comparaison: Comparaison | null; sinon: string; aPartirDu?: string | null; raison?: string | null; precision?: string; grand?: boolean }) {
   const reference = c?.disponible ? (totalEquipe(c)?.caReference ?? null) : null;
+  const total = totalCompare(c);
+  const alors = (montant: string, kReference: number) => (
+    <small>
+      {formaterEuros(montant)} après {accorder(kReference, 'jour ouvré', 'jours ouvrés')}
+    </small>
+  );
+  const titre = `Face à ${c?.refDebut ? nomMois(c.refDebut) : sinon}`;
+  const classe = grand ? 'face face-grande' : 'face';
   return (
-    <div className={grand ? 'face face-grande' : 'face'}>
-      <dt>
-        Face à {c?.refDebut ? nomMois(c.refDebut) : sinon}
-        {precision}
-      </dt>
-      <dd>
-        <Ecart comparaison={c} aPartirDu={aPartirDu} />{' '}
-        {c !== null && reference !== null && (
-          <small>
-            {formaterEuros(reference)} après {accorder(c.kReference, 'jour ouvré', 'jours ouvrés')}
-          </small>
-        )}
-        {raison !== null && <small className="raison-fausse">{raison}</small>}
-      </dd>
-    </div>
+    <>
+      <div className={classe}>
+        <dt>
+          {titre}
+          {precision}
+        </dt>
+        <dd>
+          <Ecart comparaison={c} aPartirDu={aPartirDu} />{' '}
+          {c !== null && reference !== null && alors(reference, c.kReference)}
+          {raison !== null && <small className="raison-fausse">{raison}</small>}
+        </dd>
+      </div>
+      {c !== null && total !== null && (
+        <div className={classe}>
+          <dt>{titre}, CA total</dt>
+          <dd>
+            <EcartTotal pct={total.ecartPct} /> {total.caReference !== null && alors(total.caReference, c.kReference)}
+          </dd>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -167,6 +181,7 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
   const finie = a.fin < aujourdhui;
   const mois = nomMois(a.debut);
   const equipe = lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'total') ?? null;
+  const total = caToutesVentes(lignes);
   const repere = lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'commercial' && l.reperePct !== null)?.reperePct ?? null;
   const navigation = (
     <NavigationPeriode
@@ -213,7 +228,7 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
   async function leConstat() {
     const [c, precedent] = await Promise.all([constat, precedentLu]);
     const ecartPrecedent = precedent?.disponible ? (totalEquipe(precedent)?.ecartPct ?? null) : null;
-    const phrase = c === null ? null : phrasePeriode(c, undefined, { precedent: precedent?.refDebut && ecartPrecedent !== null ? { debut: precedent.refDebut, ecartPct: ecartPrecedent } : null });
+    const phrase = c === null ? null : phrasePeriode(c, undefined, { precedent: precedent?.refDebut && ecartPrecedent !== null ? { debut: precedent.refDebut, ecartPct: ecartPrecedent, ecartTotalPct: totalCompare(precedent)?.ecartPct } : null, total });
     const retard = fraicheur !== null && (enCours || c?.code === 'donnees_en_retard') ? phraseRetard(fraicheur, aujourdhui) : null;
     return <ConstatEcran code={c?.code} phrase={phrase} retard={retard} action="/mois" jour={demande} />;
   }
@@ -222,15 +237,25 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
     const [precedent, anDernier] = await Promise.all([precedentLu, anDernierLu]);
     const n1 = anDernier?.disponible ?? false;
     return (
-      <CarteEquipe a={a} periode="mois" titreTelephone={`CA ${de(MOIS.format(new Date(`${a.debut}T12:00:00Z`)))}`} statut={equipe?.statut ?? null} finie={finie}>
+      <CarteEquipe a={a} total={total} periode="mois" titreTelephone={`CA ${de(MOIS.format(new Date(`${a.debut}T12:00:00Z`)))}`} statut={equipe?.statut ?? null} finie={finie}>
         <Chiffre nom="Nombre de ventes">{equipe?.nbVentes ?? 'non lu'}</Chiffre>
         <Chiffre nom="Panier moyen">{equipe?.panierMoyen ? <Selon ordinateur={formaterEuros(equipe.panierMoyen)} telephone={formaterEurosRonds(equipe.panierMoyen)} /> : <span className="attente">Pas de vente</span>}</Chiffre>
         {n1 &&
-          [anDernier, precedent].map((c) => (
-            <Chiffre key={c?.refDebut ?? 'absente'} nom={c?.refDebut ? majuscule(nomMois(c.refDebut)) : 'Mois précédent'} classe="hors-ordinateur">
-              <Ecart comparaison={c} />
-            </Chiffre>
-          ))}
+          [anDernier, precedent].map((c) => {
+            const [nom, t] = [c?.refDebut ? majuscule(nomMois(c.refDebut)) : 'Mois précédent', totalCompare(c)];
+            return (
+              <Fragment key={c?.refDebut ?? 'absente'}>
+                <Chiffre nom={nom} classe="hors-ordinateur">
+                  <Ecart comparaison={c} />
+                </Chiffre>
+                {t && (
+                  <Chiffre nom={`${nom}, CA total`} classe="hors-ordinateur">
+                    <EcartTotal pct={t.ecartPct} />
+                  </Chiffre>
+                )}
+              </Fragment>
+            );
+          })}
       </CarteEquipe>
     );
   }

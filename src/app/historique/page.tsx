@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { Calcul } from '@/app/_aujourdhui/calcul';
 import { TableauAttente } from '@/app/_composants/attentes';
 import { CarteErreur } from '@/app/_composants/carte-erreur';
-import { Chiffre, EcartPct, PasEncore, Selon } from '@/app/_composants/chiffres';
+import { CalculTotal, Chiffre, EcartPct, PasEncore, Selon } from '@/app/_composants/chiffres';
 import { ConstatAttente, ConstatEcran } from '@/app/_composants/constat';
 import { Courbe, echelleCommune, PetiteCourbe, pointsDesSemaines, semaineDu } from '@/app/_composants/courbe';
 import { titreEcran } from '@/app/_composants/menu';
@@ -15,7 +15,7 @@ import { exigerAcces } from '@/lib/acces/garde';
 import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
 import type { SemaineHistorique } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
-import { phraseRetard } from '@/lib/constats/phrases';
+import { CA_TOTAL, phraseRetard } from '@/lib/constats/phrases';
 import { noteSaisonnalite, phraseHistorique, raisonN1 } from '@/lib/constats/phrases-periodes';
 import { formaterEuros, formaterEurosRonds, formaterJour } from '@/lib/format/affichage';
 import { creerLire } from '@/lib/lecture';
@@ -76,17 +76,18 @@ export default async function Historique() {
   // Ordre des lectures : le haut de la page d'abord (src/lib/lectures-gardees.ts).
   const constat = lire('constat', () => periodes.constatHistorique());
   const semainesLues = lire('semaines', () => ca.historique());
+  const totalLu = lire('CA total', () => periodes.historiqueTotal());
   const disponibiliteLue = lire('disponibilité de l’an dernier', () => periodes.disponibiliteN1());
   // Regroupement pour l'affichage seulement : chaque valeur vient telle quelle de la base.
   const de = (semaines: SemaineHistorique[] | null, s: Pick<Statistiques, 'bloc' | 'ligne' | 'commercialRecordId'>) => (semaines ?? []).filter((x) => x.bloc === s.bloc && x.ligne === s.ligne && x.commercialRecordId === s.commercialRecordId);
 
   async function leConstat() {
-    const c = await constat;
-    return <ConstatEcran code={c?.code} phrase={c === null ? null : phraseHistorique(c)} retard={fraicheur === null ? null : phraseRetard(fraicheur, jourParis(new Date()))} action="/historique" />;
+    const [c, total] = await Promise.all([constat, totalLu]);
+    return <ConstatEcran code={c?.code} phrase={c === null ? null : phraseHistorique(c, undefined, total?.derniereCa ?? null)} retard={fraicheur === null ? null : phraseRetard(fraicheur, jourParis(new Date()))} action="/historique" />;
   }
 
   async function carteEquipe() {
-    const [semaines, disponibilite] = await Promise.all([semainesLues, disponibiliteLue]);
+    const [semaines, disponibilite, toutes] = await Promise.all([semainesLues, disponibiliteLue, totalLu]);
     const total = de(semaines, { bloc: 'equipe', ligne: 'total', commercialRecordId: null });
     const saison = noteSaisonnalite(null, n1);
     const plusTard = disponibilite?.semaines_a_partir_du ? `Disponible à partir de ${MOIS_ANNEE.format(new Date(`${disponibilite.semaines_a_partir_du}T12:00:00Z`))}` : 'Pas encore disponible';
@@ -113,17 +114,35 @@ export default async function Historique() {
             <Chiffre nom={`Dernière semaine complète, ${semaineDu(equipe.derniereLundi)}`} court={`Semaine ${semaineDu(equipe.derniereLundi)}`}>
               <Selon ordinateur={formaterEuros(equipe.derniereCa!)} telephone={formaterEurosRonds(equipe.derniereCa!)} />
             </Chiffre>
+            <Chiffre nom={`Dernière semaine complète, ${CA_TOTAL}`} court={CA_TOTAL}>
+              {toutes === null || toutes.derniereCa === null ? 'non lu' : <Selon ordinateur={formaterEuros(toutes.derniereCa)} telephone={formaterEurosRonds(toutes.derniereCa)} />}
+            </Chiffre>
             <Chiffre nom="Même semaine l’an dernier" classe={equipe.derniereEcartPct === null ? undefined : 'hors-telephone'} court="Face à l’an dernier">
               {equipe.derniereCaN1 === null ? <PasEncore>{plusTard}</PasEncore> : formaterEuros(equipe.derniereCaN1)}
             </Chiffre>
+            {toutes !== null && toutes.derniereCaN1 !== null && (
+              <Chiffre nom="Même semaine l’an dernier, CA total" classe="hors-telephone">
+                {formaterEuros(toutes.derniereCaN1)}
+              </Chiffre>
+            )}
             {equipe.derniereEcartPct !== null && (
               <Chiffre nom="Écart" court="Face à l’an dernier">
                 <EcartPct pct={equipe.derniereEcartPct} />
               </Chiffre>
             )}
+            {toutes !== null && toutes.derniereEcartPct !== null && (
+              <Chiffre nom="Écart, CA total" court="Face à l’an dernier, CA total">
+                <EcartPct pct={toutes.derniereEcartPct} />
+              </Chiffre>
+            )}
             {equipe.meilleureLundi !== null && (
               <Chiffre nom="Meilleure semaine" classe="hors-telephone">
                 {formaterEuros(equipe.meilleureCa!)}
+              </Chiffre>
+            )}
+            {toutes !== null && toutes.meilleureCa !== null && (
+              <Chiffre nom="Meilleure semaine, CA total" classe="hors-telephone">
+                {formaterEuros(toutes.meilleureCa)}
               </Chiffre>
             )}
           </dl>
@@ -132,6 +151,7 @@ export default async function Historique() {
           {saison !== null && <p className="saison">{saison}</p>}
         </div>
         <Calcul>
+          <CalculTotal />
           {!n1 && disponibilite !== null && <p>{raisonN1(disponibilite, 'semaine')}</p>}
           <p>CA net de l’équipe du lundi au dimanche, freelances non compris. La dernière semaine de la courbe est en cours. Une semaine sans ventes complètes n’a pas de point.</p>
           <p>L’objectif tracé est celui d’aujourd’hui, sur toute la période : les anciens objectifs ne sont pas connus de l’outil.</p>

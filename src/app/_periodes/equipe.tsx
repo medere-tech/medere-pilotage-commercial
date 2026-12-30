@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
-import { Chiffre, Jauge, PasEncore, projection, Selon } from '@/app/_composants/chiffres';
+import { CalculTotal, Chiffre, DeuxCa, Jauge, PasEncore, projection, Selon } from '@/app/_composants/chiffres';
 import { Etiquette } from '@/app/_composants/icones';
 import type { Avancement } from '@/lib/aujourdhui/lecteur';
 import { accorder } from '@/lib/format/accords';
@@ -26,7 +26,7 @@ export function EtiquetteStatut({ statut }: { statut: Statut }) {
 export const lienObjectifs = (jour: string) => ({ pathname: '/reglages', query: { mois: jour.slice(0, 7) }, hash: 'objectifs' });
 
 /** CA de l'équipe face à son objectif : même carte pour la semaine et le mois. `children` : chiffres propres à l'écran. */
-export function CarteEquipe({ a, periode, titreTelephone, statut, finie, children }: { a: Avancement; periode: Periode; titreTelephone: string; statut: Statut | null; finie: boolean; children: ReactNode }) {
+export function CarteEquipe({ a, total, periode, titreTelephone, statut, finie, children }: { a: Avancement; total: string | null; periode: Periode; titreTelephone: string; statut: Statut | null; finie: boolean; children: ReactNode }) {
   const mois = periode === 'mois';
   const depasse = a.depassement !== null && Number(a.depassement) > 0;
   const principaux = (
@@ -52,13 +52,12 @@ export function CarteEquipe({ a, periode, titreTelephone, statut, finie, childre
         </h2>
         {statut !== null && <EtiquetteStatut statut={statut} />}
       </div>
-      <p className="grand">
-        <strong>{formaterEuros(a.caEquipe)}</strong>{' '}
+      <DeuxCa equipe={formaterEuros(a.caEquipe)} total={total === null ? null : formaterEuros(total)}>
         <span>
           {a.objectif === null ? 'Objectif pas encore disponible' : `sur ${formaterEurosRonds(a.objectif)}`}
           {mois && a.objectif !== null && a.atteintPct !== null && <span className="hors-telephone">, soit {formaterPct(a.atteintPct)}</span>}
         </span>
-      </p>
+      </DeuxCa>
       <Jauge a={finie ? { ...a, reperePct: null } : a} statut={statut} />
       {!mois && !finie && a.atteintPct !== null && a.reperePct !== null && (
         <p className="legende-jauge hors-ordinateur">
@@ -83,6 +82,7 @@ export function CarteEquipe({ a, periode, titreTelephone, statut, finie, childre
       )}
       <Calcul>
         <p>CA net de l’équipe {mois ? 'depuis le premier du mois' : 'depuis lundi, week-end compris'} : inscriptions moins désinscriptions, à leur date de comptabilisation. Les freelances n’y sont pas.</p>
+        <CalculTotal />
         <p>Trait noir : part des jours ouvrés passés, aujourd’hui compris. Les jours ouvrés vont du lundi au vendredi, hors jours fériés.</p>
         <p>Projection : ce qui est fait les jours terminés, plus la moyenne d’un jour ouvré terminé pour chaque jour ouvré qui reste.</p>
         {mois && <p>Objectif du mois : somme des objectifs de l’équipe. Une vente : une inscription ou un devis de plus de 0 €. Panier moyen : CA net divisé par le nombre de ventes.</p>}
