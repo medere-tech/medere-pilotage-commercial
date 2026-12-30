@@ -246,6 +246,10 @@ pre.message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; mar
 .carte-tete a { font-size: 0.875rem; display: inline-flex; align-items: center; min-height: var(--cible); margin: -0.75rem 0; }
 .grand { margin: 0; color: var(--texte-discret); }
 .grand strong { color: var(--texte); font-size: 2.5rem; line-height: 2.75rem; letter-spacing: -0.8px; margin-right: 0.5rem; white-space: nowrap; }
+.deux-ca { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; }
+/* L'objectif passe sous le CA de l'équipe : les deux montants tiennent côte à côte. */
+.deux-ca .grand > span { display: block; }
+.nom-ca { margin: 0; font-size: 0.75rem; line-height: 1rem; color: var(--texte-discret); }
 .grand.moyen strong { font-size: 1.875rem; line-height: 2.75rem; letter-spacing: -0.5px; }
 .jauge { position: relative; height: 12px; border-radius: 999px; background: var(--trait-doux); }
 .jauge-fine { height: 8px; }

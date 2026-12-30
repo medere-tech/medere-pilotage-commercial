@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { phraseATraiter, phraseConstat, phraseMatin, phraseQuiVaBien, phraseRetard } from '@/lib/constats/phrases';
+import { phraseHistorique, phrasePeriode } from '@/lib/constats/phrases-periodes';
 import { nomsCourts } from '@/lib/format/noms';
 
 import { defauts } from '../aide/textes';
@@ -72,10 +73,10 @@ describe('constat du jour', () => {
   });
 
   it('matin, avant le premier appel : ce qui reste à faire et la fin de la veille ; rien si l’objectif manque ou est atteint', () => {
-    const p = phraseMatin({ code: 'projection_suffisante', valeurs }, { jour: '2026-12-21', caEquipe: '3610.10' }, '2026')!;
+    const p = phraseMatin({ code: 'projection_suffisante', valeurs }, { jour: '2026-12-21', caEquipe: '3610.10', caTotal: '4120.35' }, '2026')!;
     controler(p.titre, p.suite);
     expect(lisible(p.titre)).toBe('Il reste 6 157,50 € à faire cette semaine, sur 3 jours ouvrés.');
-    expect(lisible(p.suite!)).toBe('Aucun appel pour l’instant. La journée du lundi 21/12 s’est terminée à 3 610,10 €.');
+    expect(lisible(p.suite!)).toBe('Aucun appel pour l’instant. La journée du lundi 21/12 s’est terminée à 3 610,10 €. CA total (toutes les ventes) : 4 120,35 €.');
     for (const a of [{ reste_a_faire: 0 }, { objectif: null, reste_a_faire: null }, { jours_ouvres_restants: 0 }]) expect(phraseMatin({ code: 'x', valeurs: { ...valeurs, avancement: { ...avancement, ...a } } }, null, '2026')).toBeNull();
     expect(phraseMatin({ code: 'donnees_en_retard', valeurs }, null, '2026')).toBeNull();
   });
@@ -196,5 +197,39 @@ describe('noms dans les phrases', () => {
   it('prénom seul, nom entier si deux personnes le partagent', () => {
     const court = nomsCourts(['Prénom1 Nomun', 'Prénom2 Nomdeux', 'Prénom2 Nomtrois', null]);
     expect(['Prénom1 Nomun', 'Prénom2 Nomdeux', 'Inconnu Ici'].map(court)).toEqual(['Prénom1', 'Prénom2 Nomdeux', 'Inconnu Ici']);
+  });
+});
+
+describe('CA de toutes les ventes, cité après celui de l’équipe (lot 9.8)', () => {
+  const T = 'CA total (toutes les ventes) : 4 120,35 €.';
+  const avancee = { ...avancement, periode: 'semaine', debut: '2026-12-21', fin: '2026-12-27', aujourdhui: '2026-12-22', ca_equipe: 3610.1, projection: 13685 };
+  const periode = (code: string, a: object = {}, contexte: object = {}) => {
+    const p = phrasePeriode({ code, valeurs: { ...valeurs, nb_objectifs_saisis: 3, nb_personnes: 8, avancement: { ...avancee, ...a } } }, '2026', { total: '4120.35', ...contexte });
+    return lisible(p.suite ?? '');
+  };
+
+  it('KPI du jour : semaine quand la phrase parle de la semaine, jour quand elle parle du jour', () => {
+    const suite = (code: string) => lisible(phraseConstat({ code, valeurs: { ...valeurs, ca_jour: 100 } }, '2026', undefined, { jour: '107.00', semaine: '4120.35' }).suite!);
+    expect(suite('objectif_atteint')).toMatch(/^CA de la semaine : .* CA total \(toutes les ventes\) : 4 120,35 €\.$/);
+    expect(suite('ca_du_jour')).toMatch(/^CA total \(toutes les ventes\) : 107,00 €\. Il reste /);
+    expect(suite('projection_insuffisante')).not.toContain('CA total'); // la phrase ne cite pas le CA de l'équipe
+  });
+
+  it('Semaine et Mois', () => {
+    for (const code of ['objectif_atteint', 'objectif_manque']) expect(periode(code), code).toMatch(new RegExp(`^CA : .*${T.replace(/[().]/g, '\\$&')}$`));
+    expect(periode('sans_projection').startsWith(T)).toBe(true);
+    expect(periode('sans_objectif', { objectif: null, fin: '2026-12-21' }).startsWith(T)).toBe(true);
+    expect(periode('sans_objectif', { objectif: null })).not.toContain('CA total'); // la phrase parle de la projection
+    const mois = (ecartPct: string, ecartTotalPct: string | null) => periode('projection_suffisante', { periode: 'mois', debut: '2026-12-01' }, { precedent: { debut: '2026-11-01', ecartPct, ecartTotalPct } });
+    expect(mois('3.0', '-1.2')).toBe('Le mois progresse de 3,0 % face à novembre, à date équivalente. CA total (toutes les ventes) : −1,2 %.');
+    expect(mois('3.0', null)).toBe('Le mois progresse de 3,0 % face à novembre, à date équivalente.');
+  });
+
+  it('Historique', () => {
+    const dire = (code: string, total: string | null) => lisible(phraseHistorique({ code, valeurs: { lundi: '2026-12-14', dimanche: '2026-12-20', ca: 3610.1, objectif: 3000, manque: 0 } }, '2026', total).suite!);
+    for (const code of ['objectif_atteint', 'objectif_manque']) {
+      expect(dire(code, '4120.35')).toMatch(/ CA total \(toutes les ventes\) : 4 120,35 €\.$/);
+      expect(dire(code, null)).not.toContain('CA total');
+    }
   });
 });

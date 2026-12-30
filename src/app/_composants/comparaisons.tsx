@@ -1,4 +1,5 @@
 import type { Comparaison, LigneComparaison, MoyenneActivite } from '@/lib/ca/lecteur';
+import { CA_TOTAL } from '@/lib/constats/phrases';
 import { accorder } from '@/lib/format/accords';
 import { formaterDecimale, formaterDuree, formaterEcartEuros, formaterEcartPct, formaterEuros, formaterJour } from '@/lib/format/affichage';
 
@@ -7,7 +8,7 @@ import { NomPersonne } from './nom';
 /*
  * Comparaisons à périmètre égal (règle C15) et moyennes d'activité (lot 4). Aucun
  * calcul : k, référence, écarts, pourcentages et moyennes viennent des fonctions
- * SQL comparaison_ca et moyennes_activite_semaine ; ce fichier ne fait que les
+ * SQL comparaison_ca_avec_total et moyennes_activite_semaine ; ce fichier ne fait que les
  * mettre en forme.
  */
 
@@ -70,6 +71,7 @@ export function TableauComparaison({ id, comparaison }: { id: string; comparaiso
     { bloc: 'freelances', total: 'Total freelances (hors équipe)' },
   ];
   const nonAttribue = c.lignes.find((l) => l.bloc === 'non_attribue' && l.ligne === 'total');
+  const toutes = c.lignes.find((l) => l.bloc === 'total');
   return (
     <section aria-labelledby={id}>
       <h3 id={id}>{LIBELLES[c.reference].titre}</h3>
@@ -114,6 +116,12 @@ export function TableauComparaison({ id, comparaison }: { id: string; comparaiso
                   <th scope="row">Non attribué (hors équipe)</th>
                   <Cellules l={nonAttribue} />
                 </tr>
+                {toutes && (
+                  <tr>
+                    <th scope="row">{CA_TOTAL}</th>
+                    <Cellules l={toutes} />
+                  </tr>
+                )}
               </tfoot>
             )}
           </table>

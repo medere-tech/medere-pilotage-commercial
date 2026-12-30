@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
-import { Chiffre, Ecart, Jauge, projection } from '@/app/_composants/chiffres';
-import type { Avancement } from '@/lib/aujourdhui/lecteur';
+import { CalculTotal, Chiffre, DeuxCa, Ecart, EcartTotal, Jauge, projection, totalCompare } from '@/app/_composants/chiffres';
+import type { Avancement, JourPrecedent } from '@/lib/aujourdhui/lecteur';
 import type { LignePersonne } from '@/lib/aujourdhui/journee';
 import type { Comparaison, LigneCa } from '@/lib/ca/lecteur';
 import { accorder } from '@/lib/format/accords';
@@ -19,7 +19,8 @@ export function titreMois(debut: string): string {
   return `CA ${/^[ao]/.test(mois) ? 'd’' : 'de '}${mois}`;
 }
 
-export function CarteSemaine({ a, precedente, anDernier }: { a: Avancement; precedente: Comparaison | null; anDernier: Comparaison | null }) {
+export function CarteSemaine({ a, total, precedente, anDernier }: { a: Avancement; total: string | null; precedente: Comparaison | null; anDernier: Comparaison | null }) {
+  const [avantTotal, n1Total] = [totalCompare(precedente), totalCompare(anDernier)];
   const feries = a.feries.map((f) => `${formaterJour(f.jour)} férié`).join(', ');
   return (
     <section className="carte carte-semaine" aria-labelledby="t-semaine">
@@ -27,13 +28,12 @@ export function CarteSemaine({ a, precedente, anDernier }: { a: Avancement; prec
         <h2 id="t-semaine">CA de la semaine</h2>
         <Link href="/semaine">Voir la semaine</Link>
       </div>
-      <p className="grand">
-        <strong>{formaterEuros(a.caEquipe)}</strong>{' '}
+      <DeuxCa equipe={formaterEuros(a.caEquipe)} total={total === null ? null : formaterEuros(total)}>
         <span>
           {a.objectif === null ? 'Objectif pas encore saisi' : `sur ${formaterEurosRonds(a.objectif)}`}
           {a.objectif !== null && a.atteintPct !== null && <span className="hors-telephone">, soit {formaterPct(a.atteintPct)}</span>}
         </span>
-      </p>
+      </DeuxCa>
       <Jauge a={a} />
       {a.atteintPct !== null && a.reperePct !== null && (
         <p className="legende-jauge">
@@ -52,12 +52,23 @@ export function CarteSemaine({ a, precedente, anDernier }: { a: Avancement; prec
         <Chiffre nom="Semaine précédente">
           <Ecart comparaison={precedente} />
         </Chiffre>
+        {avantTotal && (
+          <Chiffre nom="Semaine précédente, CA total">
+            <EcartTotal pct={avantTotal.ecartPct} />
+          </Chiffre>
+        )}
         <Chiffre nom="An dernier">
           <Ecart comparaison={anDernier} />
         </Chiffre>
+        {n1Total && (
+          <Chiffre nom="An dernier, CA total">
+            <EcartTotal pct={n1Total.ecartPct} />
+          </Chiffre>
+        )}
       </dl>
       <Calcul>
         <p>CA net de l’équipe depuis lundi : inscriptions moins désinscriptions, à leur date de comptabilisation. Les freelances n’y sont pas.</p>
+        <CalculTotal />
         <p>Trait noir : part des jours ouvrés passés, aujourd’hui compris. Les jours ouvrés vont du lundi au vendredi, hors jours fériés.</p>
         <p>Projection : ce qui est fait les jours terminés, plus la moyenne d’un jour ouvré terminé pour chaque jour ouvré qui reste.</p>
         <p>Semaine précédente et an dernier : mêmes jours ouvrés terminés des deux côtés, sans la journée en cours.</p>
@@ -68,13 +79,11 @@ export function CarteSemaine({ a, precedente, anDernier }: { a: Avancement; prec
 
 const pour = (nb: number, montant: string) => (nb === 0 ? '0' : `${nb}, pour ${formaterEuros(montant)}`);
 
-export function CarteJour({ jour, total, precedent, titre, seule = false }: { jour: string; total: LignePersonne; precedent: { jour: string; caEquipe: string } | null; titre: string; seule?: boolean }) {
+export function CarteJour({ jour, total, toutesVentes, precedent, titre, seule = false }: { jour: string; total: LignePersonne; toutesVentes: string | null; precedent: JourPrecedent | null; titre: string; seule?: boolean }) {
   return (
     <section className="carte carte-jour" aria-labelledby="t-jour">
       <h2 id="t-jour">{titre}</h2>
-      <p className="grand moyen">
-        <strong>{total.ca === null ? 'non lu' : formaterEuros(total.ca.ca)}</strong>
-      </p>
+      <DeuxCa moyen equipe={total.ca === null ? 'non lu' : formaterEuros(total.ca.ca)} total={toutesVentes === null ? null : formaterEuros(toutesVentes)} />
       {!seule && <p className="note hors-ordinateur">{total.devis === null ? 'Devis signés non lus' : accorder(total.devis.devisSignes, 'devis signé', 'devis signés')}</p>}
       <dl className={seule ? 'lignes' : 'lignes hors-telephone'}>
         <div>
@@ -83,6 +92,14 @@ export function CarteJour({ jour, total, precedent, titre, seule = false }: { jo
           </dt>
           <dd>{precedent === null ? 'non lu' : formaterEuros(precedent.caEquipe)}</dd>
         </div>
+        {precedent !== null && (
+          <div>
+            <dt>
+              <span className="majuscule">{formaterJour(precedent.jour)}</span>, CA total
+            </dt>
+            <dd>{formaterEuros(precedent.caTotal)}</dd>
+          </div>
+        )}
         <div>
           <dt>Devis signés</dt>
           <dd>{total.devis === null ? 'non lu' : pour(total.devis.devisSignes, total.devis.montantSignes)}</dd>
@@ -94,25 +111,29 @@ export function CarteJour({ jour, total, precedent, titre, seule = false }: { jo
       </dl>
       <Calcul>
         <p>CA net de l’équipe daté du {formaterJour(jour)}, freelances non compris, comparé au jour ouvré précédent en entier.</p>
+        <CalculTotal />
         <p>Devis envoyés : devis créés ce jour-là. Devis signés : devis dont la signature est datée de ce jour-là, même créés avant.</p>
       </Calcul>
     </section>
   );
 }
 
-export function CarteMois({ a }: { a: Avancement }) {
+/** Sur téléphone, le mois est arrondi à l'euro. */
+const Montant = ({ m }: { m: string }) => (
+  <>
+    <span className="hors-telephone">{formaterEuros(m)}</span>
+    <span className="hors-ordinateur">{formaterEurosRonds(m)}</span>
+  </>
+);
+
+export function CarteMois({ a, total }: { a: Avancement; total: string | null }) {
   return (
     <section className="carte carte-mois" aria-labelledby="t-mois">
       <div className="carte-tete">
         <h2 id="t-mois">{titreMois(a.debut)}</h2>
         <Link href="/mois">Voir le mois</Link>
       </div>
-      <p className="grand moyen">
-        <strong>
-          <span className="hors-telephone">{formaterEuros(a.caEquipe)}</span>
-          <span className="hors-ordinateur">{formaterEurosRonds(a.caEquipe)}</span>
-        </strong>
-      </p>
+      <DeuxCa moyen equipe={<Montant m={a.caEquipe} />} total={total === null ? null : <Montant m={total} />} />
       <p className="note hors-ordinateur">{a.atteintPct === null ? 'Objectif pas encore disponible' : `${formaterPct(a.atteintPct)} de l’objectif`}</p>
       <div className="hors-telephone">
         <Jauge a={a} fine />
@@ -138,6 +159,7 @@ export function CarteMois({ a }: { a: Avancement }) {
       </dl>
       <Calcul>
         <p>CA net de l’équipe depuis le premier du mois, freelances non compris.</p>
+        <CalculTotal />
         <p>Projection : ce qui est fait les jours terminés, plus la moyenne d’un jour ouvré terminé pour chaque jour ouvré qui reste.</p>
         {a.objectif === null && <p>Les objectifs du mois ne sont pas encore saisis dans l’outil.</p>}
       </Calcul>

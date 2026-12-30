@@ -72,6 +72,9 @@ export type Statistiques = {
   ecartPct: string | null;
 };
 
+/** Chiffres clés de l'Historique pour toutes les ventes (historique_total). */
+export type HistoriqueTotal = Pick<Statistiques, 'derniereCa' | 'derniereCaN1' | 'derniereEcartPct' | 'meilleureCa'>;
+
 export const STATUTS: readonly string[] = ['atteint', 'non_atteint', 'dans_le_rythme', 'un_peu_en_retard', 'decroche'];
 
 const texteOuNull = (v: unknown) => (v as string | null) ?? null;
@@ -184,6 +187,18 @@ export function creerLecteurPeriodes(rpc: AppelRpc) {
         nbSemainesComparees: Number(l.nb_semaines_comparees),
         ecartPct: uneDecimale(l.ecart_pct, f),
       }));
+    },
+
+    /** Aucune semaine terminée et complète : aucun montant. */
+    async historiqueTotal(): Promise<HistoriqueTotal> {
+      const f = 'historique_total';
+      const [l] = await appeler(f);
+      return {
+        derniereCa: montantOuNull(l?.derniere_ca, f),
+        derniereCaN1: montantOuNull(l?.derniere_ca_n1, f),
+        derniereEcartPct: uneDecimale(l?.derniere_ecart_pct, f),
+        meilleureCa: montantOuNull(l?.meilleure_ca, f),
+      };
     },
 
     async disponibiliteN1(): Promise<DisponibiliteN1> {

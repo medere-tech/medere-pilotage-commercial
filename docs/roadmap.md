@@ -340,6 +340,7 @@ en deux PR : **a** (base et règles, sans effet visible), puis **b** (écrans).
 | 9.5 | Contrôle du brief à 10 h 30 : Déthié est prévenu sur Slack quand le brief du jour n'est pas parti (C56). Décision de Déthié du 28/12/2026, option A. |
 | 9.6 | Affichage allégé (C60) : traits soulignés retirés, 10 lignes par page, menu à la hauteur de l'écran sur ordinateur. Demande de Déthié du 29/12/2026. |
 | 9.7 | Performance, mêmes chiffres, aucun écran modifié. **a** : la fiche d'un commercial ne lit que ce qu'elle affiche, une seule lecture lourde à la fois. **b**, après le feu vert de Déthié : toutes les vues (lectures ciblées, squelette puis cartes, résultats gardés côté serveur jusqu'à la collecte suivante, préchargement depuis le menu). |
+| 9.8 | CA total (toutes les ventes) à côté du CA de l'équipe, avec ses pourcentages (C61). Aucun calcul existant modifié. Demande de la directrice commerciale, décision de Déthié du 30/12/2026. |
 
 **Reporté** : activation alerte par alerte ; comparaison d'activité à la même heure. **Attend la directrice commerciale** :
 CA par heure, Direct DPC, type de client 2027 (« pas encore disponible »).
@@ -393,6 +394,10 @@ demande de renouvellement de session à la fois ; l'accès est vérifié avant t
 une collecte réussie ; du lundi au vendredi, de 9 h 00 à 9 h 20, le menu ne prépare aucune autre vue, pour laisser la base au brief ;
 vue gardée affichée en moins d'une seconde, première ouverture en moins de 3 secondes. La Vue détaillée sur 90 jours
 dépasse ce second objectif tant que « Où ça décroche » n'est pas préparé d'avance.
+
+**9.8 terminée quand** : chaque CA de l'équipe affiché a le CA total à côté, et chaque pourcentage qui l'accompagne aussi ; chaque total
+et chaque pourcentage ajouté est égal à Airtable sur une semaine passée, un mois passé et le mois en cours ; les chiffres déjà affichés
+sont identiques ; aucune fonction lue par le brief ou les alertes ne change.
 
 **9.3.1b terminée quand** : la page s'affiche sans attendre « Où ça décroche » ; les lectures lourdes passent
 deux par deux (la base coupe une lecture à 8 secondes) ; chaque chiffre affiché est égal aux sources sur novembre

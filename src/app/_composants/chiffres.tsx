@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import type { Avancement } from '@/lib/aujourdhui/lecteur';
 import type { Comparaison } from '@/lib/ca/lecteur';
+import { CA_TOTAL } from '@/lib/constats/phrases';
 import { formaterEcartPct, formaterEuros, formaterJour, formaterPct } from '@/lib/format/affichage';
 import type { Statut } from '@/lib/periodes/lecteur';
 
@@ -35,8 +36,44 @@ export function EcartPct({ pct }: { pct: string }) {
   );
 }
 
+/**
+ * CA de l'équipe et, juste à côté, CA de toutes les ventes : même taille, même relief (lot 9.8). Le total vient de
+ * la base ; null, il n'a pas été lu. `children` : ce qui accompagne le CA de l'équipe (objectif).
+ */
+export function DeuxCa({ equipe, total, moyen = false, children }: { equipe: ReactNode; total: ReactNode | null; moyen?: boolean; children?: ReactNode }) {
+  const classe = moyen ? 'grand moyen' : 'grand';
+  return (
+    <div className="deux-ca">
+      <div>
+        <p className="nom-ca">CA équipe</p>
+        <p className={classe}>
+          <strong>{equipe}</strong>
+          {children !== undefined && <> {children}</>}
+        </p>
+      </div>
+      <div>
+        <p className="nom-ca">{CA_TOTAL}</p>
+        <p className={classe}>
+          <strong>{total ?? 'non lu'}</strong>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Ce que compte le total, pour « Comment c'est calculé ». */
+export const CalculTotal = () => <p>CA total : toutes les ventes, équipe, freelances, Direct DPC, anciens commerciaux et ventes pas encore attribuées. L’objectif et la projection restent ceux de l’équipe.</p>;
+
+/** CA de toutes les ventes d'une période, dans des lignes rendues par la base. */
+export const caToutesVentes = (lignes: readonly { bloc: string; ligne: string; ca: string }[] | null): string | null => lignes?.find((l) => l.bloc === 'total' && l.ligne === 'total')?.ca ?? null;
+
 /** Ligne de l'équipe dans une comparaison. */
 export const totalEquipe = (c: Comparaison | null) => c?.lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'total') ?? null;
+/** Ligne de toutes les ventes, seulement si la comparaison existe : sinon celle de l'équipe dit déjà pourquoi. */
+export const totalCompare = (c: Comparaison | null) => (c?.disponible ? (c.lignes.find((l) => l.bloc === 'total' && l.ligne === 'total') ?? null) : null);
+
+/** Écart de toutes les ventes ; sans pourcentage, la référence est nulle ou négative. */
+export const EcartTotal = ({ pct }: { pct: string | null }) => (pct === null ? <b className="attente">Pas de période comparable</b> : <EcartPct pct={pct} />);
 
 /**
  * Écart de l'équipe avec une période passée, ou la raison de son absence : jamais un pourcentage sur

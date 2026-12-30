@@ -153,7 +153,7 @@ describe('Semaine en cours', () => {
     expect(c).not.toContain('Décroche');
     expect(c).toMatch(/0,00 € 400 €\s*$/); // comparaison sans objet : case vide, jamais un écart de 100 %
     const noms = [...section(html, 't-personnes').matchAll(/<th scope="row">(?:<a [^>]*>)?([^<]+)/g)].map((m) => m[1]);
-    expect(noms).toEqual(['Commercial A', 'Commercial B', 'Commercial C', 'Équipe']);
+    expect(noms).toEqual(['Commercial A', 'Commercial B', 'Commercial C', 'Équipe', 'CA total (toutes les ventes)']);
     expect(rangee(html, 't-personnes', 'Équipe')).toMatch(/550,00\s€/);
     const cartes = mot(section(html, 't-personnes').split('cartes-telephone')[1]!);
     expect(cartes).toContain('25,0 % de 400 €');
@@ -337,8 +337,8 @@ describe('états communs aux trois pages', () => {
   });
 
   it.each([
-    ['semaine', ['rythme_appels_semaine', 'ca_semaine_par_jour', 'comparaison_ca', 'constat_periode'], /non lu/g, 5],
-    ['mois', ['courbe_mois', 'comparaison_ca', 'constat_periode'], /non lu/g, 4],
+    ['semaine', ['rythme_appels_semaine', 'ca_semaine_par_jour', 'comparaison_ca_avec_total', 'constat_periode'], /non lu/g, 5],
+    ['mois', ['courbe_mois', 'comparaison_ca_avec_total', 'constat_periode'], /non lu/g, 4],
     ['historique', ['historique_hebdo', 'constat_historique'], /non lu/g, 2],
   ] as const)('%s, une partie en panne : dite à sa place, le reste s’affiche', async (page, fonctions, motif, minimum) => {
     await vente('2026-12-14', '300.00');

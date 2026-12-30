@@ -2,10 +2,11 @@ import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
-import { PasEncore } from '@/app/_composants/chiffres';
+import { caToutesVentes, PasEncore } from '@/app/_composants/chiffres';
 import { Etiquette } from '@/app/_composants/icones';
 import type { LigneDevisEnAttente, LigneSignature, SyntheseClients } from '@/lib/alertes/lecteur-pilotage';
 import { AIRTABLE } from '@/lib/airtable/ids';
+import { CA_TOTAL } from '@/lib/constats/phrases';
 import { accorder } from '@/lib/format/accords';
 import { formaterEuros, formaterEurosRonds, formaterJour, formaterNombre, formaterPct, formaterPctRond } from '@/lib/format/affichage';
 import { motifLisible } from '@/lib/format/motifs';
@@ -358,23 +359,27 @@ const SUR_PERIODE: Record<ClePeriode, string> = { semaine: 'cette semaine', sema
 export async function OrigineCa(p: { ca: Promise<LigneCa[] | null>; specialites: Promise<LignePart[] | null>; formats: Promise<LignePart[] | null>; cle: ClePeriode }) {
   const [ca, specialites, formats] = await Promise.all([p.ca, p.specialites, p.formats]);
   const e = ca === null ? undefined : equipe(ca)[0];
+  const total = caToutesVentes(ca);
   const vide = ca === null ? <NonLu quoi="CA non lu" /> : !e || e.nbTransactions === 0 ? <p className="vide">Aucune vente sur cette période.</p> : null;
   return (
     <>
       <Question id="t-ca" titre={TITRES['t-ca']}>
         {vide ?? <Grand chiffre={formaterEurosRonds(e!.ca)}>{SUR_PERIODE[p.cle]}. Part du Direct DPC : pas encore disponible.</Grand>}
+        {total !== null && <Grand chiffre={formaterEurosRonds(total)}>{CA_TOTAL}</Grand>}
         <div className="deux-parts">
           <Parts parts={specialites} dimension="specialite" titre="Par spécialité" />
           <Parts parts={formats} dimension="format" titre="Par format" />
         </div>
         <Calcul>
           <p>CA des ventes et des désinscriptions datées dans la période. Les cinq plus gros montants, puis toutes les autres valeurs ensemble. Le CA sans spécialité ou sans format est montré à part.</p>
+          <p>CA total : toutes les ventes, équipe, freelances, Direct DPC, anciens commerciaux et ventes pas encore attribuées. Les parts sont celles de l’équipe.</p>
           <p>Les parts sont arrondies : leur somme peut différer un peu de 100.</p>
         </Calcul>
       </Question>
       <Volet titre={TITRES['t-ca']} chiffre={vide === null ? formaterEurosRonds(e!.ca) : SANS_CHIFFRE} ouvert>
         {vide}
         <dl className="lignes">
+          {total !== null && <Ligne nom={CA_TOTAL}>{formaterEurosRonds(total)}</Ligne>}
           <Ligne nom="Venant du Direct DPC">
             <PasEncore>{PLUS_TARD}</PasEncore>
           </Ligne>

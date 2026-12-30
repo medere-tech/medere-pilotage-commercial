@@ -61,9 +61,9 @@ const VUES = {
 
 describe('affichage immédiat, puis chaque carte à son tour', () => {
   it.each<[keyof typeof VUES, string[], string, string]>([
-    ['jour', ['a_traiter', 'avancement_equipe', 'comparaison_ca'], 'CA du jour', 'CA de la semaine'],
-    ['semaine', ['comparaison_ca', 'constat_periode'], 'Semaine en cours', 'Face à la semaine précédente'],
-    ['mois', ['comparaison_ca', 'constat_periode'], 'Mois en cours', 'Comparaisons à date équivalente'],
+    ['jour', ['a_traiter', 'avancement_equipe', 'comparaison_ca_avec_total'], 'CA du jour', 'CA de la semaine'],
+    ['semaine', ['comparaison_ca_avec_total', 'constat_periode'], 'Semaine en cours', 'Face à la semaine précédente'],
+    ['mois', ['comparaison_ca_avec_total', 'constat_periode'], 'Mois en cours', 'Comparaisons à date équivalente'],
     ['historique', ['historique_hebdo'], 'Historique', 'L’objectif tracé est celui'],
     ['devis', ['clients_a_reinscrire'], 'Taux de signature et délai moyen', 'Liste en attente'],
   ])('%s : la page part sans attendre %s', async (vue, lentes, toutDeSuite, ensuite) => {

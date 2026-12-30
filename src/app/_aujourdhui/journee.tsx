@@ -5,6 +5,7 @@ import { NomPersonne, TexteAvecNoms } from '@/app/_composants/nom';
 import { placerBarre, type Groupe, type LignePersonne } from '@/lib/aujourdhui/journee';
 import type { PlusLongTrou } from '@/lib/aujourdhui/lecteur';
 import { formaterDureeHeures, formaterEuros, formaterEurosRonds, formaterHeure, formaterJour, formaterPct, formaterPctRond } from '@/lib/format/affichage';
+import { CA_TOTAL } from '@/lib/constats/phrases';
 import { accorder } from '@/lib/format/accords';
 import type { Annuaire } from '@/lib/format/noms';
 
@@ -139,7 +140,7 @@ function raisonSansAppels(p: LignePersonne, aujourdhui: boolean): ReactNode | nu
 
 type Props = { groupe: Groupe; bornes: Bornes | null; aujourdhui: boolean };
 
-export function TableauJournee({ groupe, bornes, aujourdhui, nom, total, trouEquipe, annuaire }: Props & { nom: string; total: string | null; trouEquipe: PlusLongTrou | null; annuaire?: Annuaire }) {
+export function TableauJournee({ groupe, bornes, aujourdhui, nom, total, toutesVentes = null, trouEquipe, annuaire }: Props & { nom: string; total: string | null; toutesVentes?: string | null; trouEquipe: PlusLongTrou | null; annuaire?: Annuaire }) {
   const plage = bornes === null ? 'Journée' : `Journée, de ${formaterHeure(bornes.debut)} à ${formaterHeure(bornes.fin)}`;
   return (
     <div className="defilement tableau-large" role="region" aria-label={nom} tabIndex={0}>
@@ -211,6 +212,12 @@ export function TableauJournee({ groupe, bornes, aujourdhui, nom, total, trouEqu
               )}
               <CellulesVentes p={groupe.total} />
             </tr>
+            <tr>
+              <th scope="row">{CA_TOTAL}</th>
+              <td colSpan={7} />
+              <td className="fort">{toutesVentes === null ? NON_LU : formaterEuros(toutesVentes)}</td>
+              <td colSpan={2} />
+            </tr>
           </tfoot>
         )}
       </table>
@@ -240,11 +247,14 @@ const Chiffres = ({ p }: { p: LignePersonne }) => (
 );
 
 /** L'équipe : six chiffres, tous visibles. */
-function CarteTotal({ p, nom }: { p: LignePersonne; nom: string }) {
+function CarteTotal({ p, nom, toutesVentes }: { p: LignePersonne; nom: string; toutesVentes: string | null }) {
   return (
     <article className="carte carte-personne carte-total">
       <h3>
         <span>{nom}</span> <span>{p.ca === null ? NON_LU : formaterEuros(p.ca.ca)}</span>
+      </h3>
+      <h3>
+        <span>{CA_TOTAL}</span> <span>{toutesVentes === null ? NON_LU : formaterEuros(toutesVentes)}</span>
       </h3>
       {p.activite === null && <p className="raison">Appels non lus</p>}
       <dl className="chiffres trois">
@@ -308,10 +318,10 @@ function Carte({ p, bornes, aujourdhui }: { p: LignePersonne; bornes: Bornes | n
   );
 }
 
-export function CartesJournee({ groupe, bornes, aujourdhui, total }: Props & { total: string | null }) {
+export function CartesJournee({ groupe, bornes, aujourdhui, total, toutesVentes = null }: Props & { total: string | null; toutesVentes?: string | null }) {
   return (
     <div className="cartes-telephone">
-      {total !== null && <CarteTotal p={groupe.total} nom={total} />}
+      {total !== null && <CarteTotal p={groupe.total} nom={total} toutesVentes={toutesVentes} />}
       {groupe.personnes.map((p) => (
         <Carte key={p.cle} p={p} bornes={bornes} aujourdhui={aujourdhui} />
       ))}
