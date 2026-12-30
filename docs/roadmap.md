@@ -388,6 +388,12 @@ fonction lue par le brief modifiée ; en production, une ligne par jour dans `co
 les alertes ne change ; jamais deux lectures lourdes à la fois ; recette limitée aux fiches à 0 écart ; page complète sous 3 secondes sur
 90 jours avec deux fiches ouvertes ensemble, mesurée en production.
 
+**9.7b terminée quand** : chaque vue rend les mêmes chiffres et les mêmes textes qu'avant ; rien n'est lu pour un bloc replié ; une seule
+demande de renouvellement de session à la fois ; l'accès est vérifié avant toute lecture, même gardée ; ce qui est gardé est effacé après
+une collecte réussie ; du lundi au vendredi, de 9 h 00 à 9 h 20, le menu ne prépare aucune autre vue, pour laisser la base au brief ;
+vue gardée affichée en moins d'une seconde, première ouverture en moins de 3 secondes. La Vue détaillée sur 90 jours
+dépasse ce second objectif tant que « Où ça décroche » n'est pas préparé d'avance.
+
 **9.3.1b terminée quand** : la page s'affiche sans attendre « Où ça décroche » ; les lectures lourdes passent
 deux par deux (la base coupe une lecture à 8 secondes) ; chaque chiffre affiché est égal aux sources sur novembre
 2026 et sur 90 jours ; adresses et paramètres inchangés ; aucun nom de client à l'écran.

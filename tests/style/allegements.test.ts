@@ -18,7 +18,7 @@ describe('sans trait souligné', () => {
   });
 
   it('chaque lien « Ouvrir » porte une de ces classes', () => {
-    const fichiers = execFileSync('git', ['ls-files', 'src/app/**/*.tsx'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+    const fichiers = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src/app/**/*.tsx'], { encoding: 'utf8' }).split('\n').filter(Boolean);
     const liens = fichiers.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/<(a|Link)\b(?:(?!<\/\1>)[\s\S])*?>\s*(?:\{[^}]*)?[Oo]uvrir\b/g)].map((m) => ({ f, lien: m[0] })));
     expect(liens.length).toBeGreaterThanOrEqual(4);
     // Écran Alertes : la classe est calculée, contrôlée sur la page rendue (tests/alertes/ecran.test.ts).

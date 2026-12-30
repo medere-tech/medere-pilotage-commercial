@@ -20,6 +20,7 @@ const PUBLICS = new Set(['/connexion', '/auth/confirm']);
 function rediriger(request: NextRequest, chemin: string, depuis: NextResponse): NextResponse {
   const reponse = NextResponse.redirect(new URL(chemin, request.url));
   for (const cookie of depuis.cookies.getAll()) reponse.cookies.set(cookie);
+  reponse.headers.set('Cache-Control', 'private, no-store');
   return reponse;
 }
 
@@ -38,10 +39,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const client = creerClientAuth(env, {
     getAll: () => request.cookies.getAll(),
-    setAll: (liste) => {
+    setAll: (liste, entetes = {}) => {
       for (const c of liste) request.cookies.set(c.name, c.value);
       reponse = NextResponse.next({ request });
       for (const c of liste) reponse.cookies.set(c.name, c.value, c.options);
+      for (const [nom, valeur] of Object.entries(entetes)) reponse.headers.set(nom, valeur);
     },
   });
 

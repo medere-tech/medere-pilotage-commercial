@@ -6,6 +6,8 @@ import { cookies } from 'next/headers';
 
 import type { EnvironnementAuth } from '@/lib/env/serveur';
 
+import { fetchRenouvellementUnique, fetchSansRenouvellement } from './renouvellement';
+
 /**
  * Cookies de la session Supabase (lot 7).
  * - httpOnly : aucun script de la page ne les lit (le navigateur n'utilise jamais Supabase ;
@@ -28,28 +30,27 @@ export const OPTIONS_COOKIES_SESSION = {
 export type CookieAEcrire = { name: string; value: string; options?: Record<string, unknown> };
 export type AccesCookies = {
   getAll(): { name: string; value: string }[];
-  setAll(cookies: CookieAEcrire[]): void;
+  /** `entetes` : à poser sur la réponse qui écrit la session, pour qu'aucun cache partagé ne la garde. */
+  setAll(cookies: CookieAEcrire[], entetes?: Record<string, string>): void;
 };
 
 /** Client Supabase Auth du serveur, un par requête (doc de createServerClient). */
-export function creerClientAuth(env: EnvironnementAuth, acces: AccesCookies): SupabaseClient {
+export function creerClientAuth(env: EnvironnementAuth, acces: AccesCookies, reseau: typeof fetch = fetchRenouvellementUnique): SupabaseClient {
   return createServerClient(env.supabaseUrl, env.supabasePublishableKey, {
     cookies: acces,
     cookieOptions: OPTIONS_COOKIES_SESSION,
+    global: { fetch: reseau },
   });
 }
 
 /**
  * Pour les pages (Server Components) : elles ne peuvent pas écrire de cookie. Le jeton
  * rafraîchi est écrit par le proxy (src/proxy.ts), qui passe avant chaque page ; ici,
- * aucune écriture n'est tentée, donc aucune erreur n'est avalée.
+ * aucune écriture ni aucun renouvellement n'est tenté, donc aucune erreur n'est avalée.
  */
 export async function creerClientAuthLecture(env: EnvironnementAuth): Promise<SupabaseClient> {
   const magasin = await cookies();
-  return creerClientAuth(env, {
-    getAll: () => magasin.getAll(),
-    setAll: () => undefined,
-  });
+  return creerClientAuth(env, { getAll: () => magasin.getAll(), setAll: () => undefined }, fetchSansRenouvellement);
 }
 
 /** Pour les actions serveur et les routes : les cookies de session sont écrits sur la réponse. */

@@ -1,3 +1,5 @@
+import { revalidateTag } from 'next/cache';
+
 import { executerCollecteAirtable, hacheurClientsDepuisEnv } from '@/lib/collecte/airtable/collecte-airtable';
 import { creerDepotAirtableSupabase } from '@/lib/collecte/airtable/depot-airtable-supabase';
 import { executerCollecteAircall, executerCollecteFlunter } from '@/lib/collecte/appels/collecte-appels';
@@ -5,6 +7,7 @@ import { creerDepotAppelsSupabase } from '@/lib/collecte/appels/depot-appels-sup
 import { creerDepotSupabase } from '@/lib/collecte/depot-supabase';
 import { traiterRequeteCollecte } from '@/lib/collecte/traiter-requete';
 import { lireEnvironnementServeur, lireJetonAirtable } from '@/lib/env/serveur';
+import { ETIQUETTE_LECTURES } from '@/lib/lectures-gardees';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,5 +54,14 @@ export async function POST(request: Request, context: { params: Promise<{ source
       aircall: (depotCollectes) => executerCollecteAircall({ depotCollectes, creerDepot: creerDepotAppelsSupabase, env: process.env }),
     },
   });
+  // Nouvelles données : ce que les écrans gardaient est effacé, tout de suite (`expire: 0`).
+  if (reponse.body.statut === 'succes') {
+    try {
+      revalidateTag(ETIQUETTE_LECTURES, { expire: 0 });
+    } catch (erreur) {
+      // La collecte est faite et ses données sont en base : la clé des lectures, qui porte leur heure, suffit.
+      console.error(`collecte ${source}, effacement des lectures gardées : ${(erreur as Error).message}`);
+    }
+  }
   return Response.json(reponse.body, { status: reponse.status });
 }

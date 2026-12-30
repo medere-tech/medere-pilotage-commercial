@@ -22,6 +22,9 @@ vi.mock('@/lib/collecte/airtable/collecte-airtable', () => ({ executerCollecteAi
 const creerDepotAppels = vi.fn(() => ({ factice: 'depot-appels' }));
 vi.mock('@/lib/collecte/appels/depot-appels-supabase', () => ({ creerDepotAppelsSupabase: creerDepotAppels }));
 
+const revalidateTag = vi.fn();
+vi.mock('next/cache', () => ({ revalidateTag, unstable_cache: (f: unknown) => f }));
+
 const SECRET = CRON_SECRET_FACTICE;
 
 function requete(entetes: Record<string, string> = {}) {
@@ -37,6 +40,7 @@ describe('POST /api/collecte/[source]', () => {
     depot.ouvertures.length = 0;
     depot.terminaisons.length = 0;
     collecteAirtable.mockReset();
+    revalidateTag.mockReset();
     vi.stubEnv('SUPABASE_URL', URL_SUPABASE_FACTICE);
     vi.stubEnv('SUPABASE_SECRET_KEY', CLE_SECRETE_SUPABASE_FACTICE);
     vi.stubEnv('CRON_SECRET', SECRET);
@@ -92,6 +96,27 @@ describe('POST /api/collecte/[source]', () => {
     expect(arguments_.lireJeton()).toBe('jeton-airtable-factice');
     expect(hacheurDepuisEnv).toHaveBeenCalledWith(process.env);
     expect(arguments_.hacherNumero).toBe(hacheurFactice);
+  });
+
+  it('collecte réussie : les lectures gardées pour les écrans sont effacées aussitôt', async () => {
+    collecteAirtable.mockResolvedValue({ statut: 'succes', executionId: 5, mode: 'complete', lignes: 1, avertissement: null });
+    const { POST } = await import('@/app/api/collecte/[source]/route');
+    await POST(requete({ authorization: `Bearer ${SECRET}` }), contexte('airtable'));
+    expect(revalidateTag.mock.calls).toEqual([['lectures-ecrans', { expire: 0 }]]);
+  });
+
+  it('effacement en panne : la collecte réussie le reste', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => undefined);
+    revalidateTag.mockImplementation(() => { throw new Error('panne'); });
+    collecteAirtable.mockResolvedValue({ statut: 'succes', executionId: 5, mode: 'complete', lignes: 1, avertissement: null });
+    const { POST } = await import('@/app/api/collecte/[source]/route');
+    expect((await POST(requete({ authorization: `Bearer ${SECRET}` }), contexte('airtable'))).status).toBe(200);
+  });
+
+  it.each(['non configurée', 'refusée'])('collecte %s : rien n’est effacé', async (cas) => {
+    const { POST } = await import('@/app/api/collecte/[source]/route');
+    await POST(requete(cas === 'refusée' ? {} : { authorization: `Bearer ${SECRET}` }), contexte('aircall'));
+    expect(revalidateTag).not.toHaveBeenCalled();
   });
 
   it('déclare une durée maximale de 300 s, plafond de Vercel Hobby', async () => {

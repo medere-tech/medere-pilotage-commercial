@@ -152,7 +152,7 @@ describe('briefs du matin', () => {
     } finally {
       await base.exec('rollback');
     }
-    expect([...new Set(appels)].sort()).toEqual(['controles_brief_recents', 'executions_alertes', 'fraicheur_ecran', 'journal_alertes', 'jours_ouvres', 'nb_alertes_du_jour', 'reglages_alertes']);
+    expect([...new Set(appels)].sort()).toEqual(['fraicheur_ecran', 'journal_alertes', 'jours_ouvres', 'nb_alertes_du_jour', 'reglages_alertes']);
   });
 
   it('chaque chiffre du message Slack est dans le brief affiché', async () => {
@@ -263,11 +263,14 @@ describe('états', () => {
     expect(texte.split('\n').flatMap((l) => defauts(l))).toEqual([]);
   });
 
-  it('détail replié : le contrôle de 10 h 30 reste en place, fermé', async () => {
+  it('détail replié : fermé, rien n’est lu pour lui ; à l’ouverture, le contrôle de 10 h 30', async () => {
     await deuxBriefs();
+    appels.length = 0;
     const html = await page('2026-12-22T10:00:00Z');
+    expect(appels.filter((f) => ['executions_alertes', 'controles_brief_recents'].includes(f))).toEqual([]);
     expect(html).toMatch(/<details[^>]*><summary>Détail des évaluations<\/summary>/);
     expect(html).not.toMatch(/<details[^>]* open/);
-    expect(net(html.slice(html.indexOf('Détail des évaluations')))).toContain('Contrôle du brief à 10 h 30');
+    const { lireEvaluations } = await import('@/app/_replis/actions');
+    expect(net(await rendreComplet((await lireEvaluations()) as ReactElement))).toContain('Contrôle du brief à 10 h 30');
   });
 });

@@ -9,7 +9,9 @@ import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import { TexteAvecNoms } from '@/app/_composants/nom';
 import { Pagination } from '@/app/_composants/pagination';
+import { Repli } from '@/app/_composants/repli';
 import { TetePage } from '@/app/_composants/tete';
+import { lireEvaluations } from '@/app/_replis/actions';
 import { exigerAcces } from '@/lib/acces/garde';
 import { listerJours, regrouperJournal, type AlerteMontree, type BriefMontre, type JourDeBrief } from '@/lib/alertes/journal';
 import type { LigneJournal } from '@/lib/alertes/lecteur-pilotage';
@@ -18,7 +20,7 @@ import { formaterMessage } from '@/lib/alertes/message';
 import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
 import { phraseRetard } from '@/lib/constats/phrases';
 import { caDuBrief, detailBrief, majuscule, phraseAlerte, phraseConstatAlertes, texteEnvoi } from '@/lib/constats/phrases-alertes';
-import { lireConfigControleBrief, lireConfigSlack } from '@/lib/env/serveur';
+import { lireConfigSlack } from '@/lib/env/serveur';
 import { accorder } from '@/lib/format/accords';
 import { formaterHeure, formaterInstant, formaterJour } from '@/lib/format/affichage';
 import { creerAnnuaire, nomsCourts, type Annuaire } from '@/lib/format/noms';
@@ -27,12 +29,10 @@ import { creerLire } from '@/lib/lecture';
 import { valeurFormulaire } from '@/lib/reglages/validation';
 import { decalerJour, heureParis, jourParis } from '@/lib/temps/paris';
 
-import { ControlesBrief, Details } from './details';
+import { JOURS_JOURNAL } from './details';
 
 export const dynamic = 'force-dynamic';
 
-const JOURS_JOURNAL = 30;
-const NB_EXECUTIONS = 24;
 /** Jours montrés d'emblée, comme dans la maquette ; les autres se déplient. */
 const JOURS_MONTRES = 7;
 const lire = creerLire('page alertes');
@@ -384,13 +384,11 @@ export default async function Alertes({ searchParams }: { searchParams: Promise<
   const maintenant = new Date();
   const jour = jourParis(maintenant);
 
-  const [lignes, fraicheur, ouvres, reglages, executions, controles] = await Promise.all([
+  const [lignes, fraicheur, ouvres, reglages] = await Promise.all([
     lire('journal', () => lecteur.journal(JOURS_JOURNAL)),
     lire('mises à jour', () => creerLecteurAujourdhuiSupabase().fraicheur()),
     lire('jours ouvrés', () => lecteur.joursOuvres(decalerJour(jour, -JOURS_JOURNAL), jour)),
     lire('réglages', () => lecteur.reglages()),
-    lire('passages', () => lecteur.executions(NB_EXECUTIONS)),
-    lire('contrôles du brief', () => lecteur.controlesBrief()),
   ]);
   const tete = <TetePage titre={titreEcran('alertes')} precision={formaterJour(jour)} fraicheur={fraicheur} retour="/plus" fraicheurTelephone={false} horsLigne={lignes === null} />;
 
@@ -443,11 +441,7 @@ export default async function Alertes({ searchParams }: { searchParams: Promise<
           {brief !== null && <Brief brief={brief} court={court} annuaire={annuaire} />}
         </div>
         <AlertesPassees alertes={journal.passees} page={lireNumeroPage(parametres.page)} brief={demande?.jour ?? null} court={court} annuaire={annuaire} />
-        <Details
-          journal={journal}
-          executions={executions}
-          controles={<ControlesBrief controles={controles} configure={!('absentes' in lireConfigControleBrief(process.env))} />}
-        />
+        <Repli titre="Détail des évaluations" lire={lireEvaluations} />
       </main>
     </>
   );

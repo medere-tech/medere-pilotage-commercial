@@ -37,6 +37,10 @@ données sensibles.
   rafraîchissement du jeton ; il ferme la session d'un email refusé.
 - **Session** lue par `getClaims()` (jeton vérifié), jamais `getSession()` côté serveur (doc Supabase
   « Setting up Server-Side Auth for Next.js »).
+- **Renouvellement de la session** (lot 9.7b) : le proxy seul le fait, une demande à la fois par session et par serveur
+  (`src/lib/acces/renouvellement.ts`) ; un refus 409, venu d'un autre serveur, est redemandé un peu plus tard.
+- **Lectures gardées** (lot 9.7b) : seulement côté serveur, jamais une page entière ; `exigerAcces()` passe avant, même quand le
+  résultat est déjà gardé (`src/lib/lectures-gardees.ts`).
 - **Cookies de session** : `httpOnly`, `secure`, `sameSite=lax`, durée 7 jours glissants ; jeton
   d'accès Supabase à 1 heure (valeur par défaut recommandée par la doc « User sessions »).
 - **Routes de pg_cron** (`/api/collecte/[source]`, `/api/alertes`) : `CRON_SECRET` seul, sans session ;

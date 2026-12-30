@@ -83,6 +83,8 @@ async function rendre(charger: () => Promise<{ default: unknown }>, parametres: 
   return rendreComplet(await (page as Page)({ searchParams: Promise.resolve(parametres) }));
 }
 const kpi = (parametres: Record<string, string>) => rendre(() => import('@/app/kpi/page'), parametres);
+/** Contenu d'un bloc replié, tel que reçu à son ouverture. */
+const replis = async (action: 'lireEvaluations' | 'lireDevisArchives' | 'lireDevisEnAttente' | 'lireMisesAJour') => rendreComplet((await (await import('@/app/_replis/actions'))[action]()) as ReactElement);
 const alertes = () => rendre(() => import('@/app/alertes/page'));
 
 describe('aucun texte interdit dans ce que la directrice commerciale reçoit', () => {
@@ -141,14 +143,14 @@ describe('lot 9.5 : contrôle du brief, dans le détail replié', () => {
   it('chaque contrôle est lisible, et l’état « non configuré » s’affiche tant que le destinataire manque', async () => {
     vi.stubEnv('SLACK_BOT_TOKEN', 'xoxb-factice');
     vi.stubEnv('SLACK_SUPERVISION_ID', '');
-    const html = await alertes();
-    const replie = texteVisible(html.slice(html.indexOf('<details><summary>Détail des évaluations'), html.lastIndexOf('</details>')));
+    const replie = texteVisible(await replis('lireEvaluations'));
+    expect(replie.split('\n').flatMap((l) => defauts(l))).toEqual([]);
     expect(replie).toContain('État : non configuré');
     expect(replie).toContain('Contrôle du vendredi 18/12 : brief non parti, la tâche du matin n’a pas tourné ; message non configuré');
     expect(replie).toContain('Contrôle du samedi 19/12 : pas de contrôle, week-end');
     expect(replie).toContain('Contrôle du mardi 22/12 : brief parti');
     vi.stubEnv('SLACK_SUPERVISION_ID', 'UFACTICE02');
-    expect(texteVisible(await alertes())).toContain('État : configuré');
+    expect(texteVisible(await replis('lireEvaluations'))).toContain('État : configuré');
     vi.unstubAllEnvs();
   });
 });
@@ -232,8 +234,11 @@ describe('lot 9.1b : devis archivés et journées spéciales', () => {
     expect(bloc).toContain('Devis archivés (1)');
     expect(bloc).toContain('plus de 90 jours');
     expect(bloc).toMatch(/1\s234,50\s€/);
-    expect(bloc).toContain('créé le lundi 01/06');
-    expect(html.slice(debut).match(/https:\/\/airtable\.com\/[^"]*recDV/g)).toHaveLength(1);
+    // La liste n'est lue qu'à l'ouverture.
+    expect(html).not.toMatch(/https:\/\/airtable\.com\/[^"]*rec(DV|CLIENT)/);
+    const liste = await replis('lireDevisArchives');
+    expect(texteVisible(liste)).toContain('créé le lundi 01/06');
+    expect(liste.match(/https:\/\/airtable\.com\/[^"]*recDV/g)).toHaveLength(1);
     expect(texteVisible(html.slice(0, debut))).not.toMatch(/1\s234,50/);
   });
 
