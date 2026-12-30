@@ -8,5 +8,6 @@ import { renderToReadableStream } from 'react-dom/server';
 export async function rendreComplet(element: ReactElement): Promise<string> {
   const flux = await renderToReadableStream(element, { progressiveChunkSize: Infinity });
   await flux.allReady;
-  return new Response(flux).text();
+  // Les repères de React (commentaires) ne sont ni affichés ni lus.
+  return (await new Response(flux).text()).replace(/<!--.*?-->/gs, '');
 }

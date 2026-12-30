@@ -1,9 +1,12 @@
+import { Suspense } from 'react';
+
 import { Calcul } from '@/app/_aujourdhui/calcul';
 import { titreMois } from '@/app/_aujourdhui/cartes';
+import { CarteAttente, TableauAttente } from '@/app/_composants/attentes';
 import { CarteErreur } from '@/app/_composants/carte-erreur';
 import { Chiffre, Ecart, Selon, totalEquipe } from '@/app/_composants/chiffres';
 import { TableauComparaison } from '@/app/_composants/comparaisons';
-import { ConstatEcran } from '@/app/_composants/constat';
+import { ConstatAttente, ConstatEcran } from '@/app/_composants/constat';
 import { Courbe } from '@/app/_composants/courbe';
 import { AnomaliesCommerciaux } from '@/app/_composants/etat';
 import { titreEcran } from '@/app/_composants/menu';
@@ -13,6 +16,7 @@ import { CarteEquipe } from '@/app/_periodes/equipe';
 import { Freelances, Personnes } from '@/app/_periodes/personnes';
 import { PiedPeriode } from '@/app/_periodes/pied';
 import { exigerAcces } from '@/lib/acces/garde';
+import type { Avancement } from '@/lib/aujourdhui/lecteur';
 import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
 import { jourDemande, type Comparaison } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
@@ -21,7 +25,7 @@ import { noteSaisonnalite, phrasePeriode, raisonFausse, raisonN1 } from '@/lib/c
 import { accorder } from '@/lib/format/accords';
 import { formaterEuros, formaterEurosRonds, formaterJour, formaterPct } from '@/lib/format/affichage';
 import { creerLire } from '@/lib/lecture';
-import type { JourMois } from '@/lib/periodes/lecteur';
+import type { JourMois, LignePeriode } from '@/lib/periodes/lecteur';
 import { creerLecteurPeriodesSupabase } from '@/lib/periodes/lecteur-supabase';
 import { decalerJour, jourParis } from '@/lib/temps/paris';
 
@@ -142,14 +146,11 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
   const demande = jourDemande((await searchParams).jour);
   const jour = demande ?? aujourdhui;
 
-  const [a, lignes, fraicheur, constat, jours, precedent, anDernier] = await Promise.all([
+  const [a, lignes, fraicheur, anomalies] = await Promise.all([
     lire('équipe', () => ecran.avancement('mois', jour)),
     lire('par personne', () => periodes.parPersonne('mois', jour)),
     lire('fraîcheur', () => ecran.fraicheur()),
-    lire('constat', () => periodes.constat('mois', jour)),
-    lire('courbe', () => periodes.joursMois(jour)),
-    lire('mois précédent', () => ca.comparaison('mois_precedent', jour)),
-    lire('an dernier', () => ca.comparaison('mois_n1', jour)),
+    lire('anomalies', () => ca.anomalies()),
   ]);
   if (a === null || lignes === null) {
     return (
@@ -162,22 +163,11 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
       </>
     );
   }
-  const [disponibilite, anomalies, sources] = await Promise.all([
-    lire('disponibilité de l’an dernier', () => periodes.disponibiliteN1()),
-    lire('anomalies', () => ca.anomalies()),
-    lire('mises à jour', () => ca.etatCollectes()),
-  ]);
-
   const enCours = a.debut <= aujourdhui && aujourdhui <= a.fin;
   const finie = a.fin < aujourdhui;
   const mois = nomMois(a.debut);
   const equipe = lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'total') ?? null;
-  const ecartPrecedent = precedent?.disponible ? (totalEquipe(precedent)?.ecartPct ?? null) : null;
-  const phrase = constat === null ? null : phrasePeriode(constat, undefined, { precedent: precedent?.refDebut && ecartPrecedent !== null ? { debut: precedent.refDebut, ecartPct: ecartPrecedent } : null });
-  const retard = fraicheur !== null && (enCours || constat?.code === 'donnees_en_retard') ? phraseRetard(fraicheur, aujourdhui) : null;
-  const n1 = anDernier?.disponible ?? false;
   const repere = lignes.find((l) => l.bloc === 'equipe' && l.ligne === 'commercial' && l.reperePct !== null)?.reperePct ?? null;
-  const saison = noteSaisonnalite(a.debut, n1);
   const navigation = (
     <NavigationPeriode
       chemin="/mois"
@@ -213,66 +203,126 @@ export default async function Mois({ searchParams }: { searchParams: Promise<Rec
     );
   }
 
+  // Ordre des lectures : le haut de la page d'abord (src/lib/lectures-gardees.ts).
+  const constat = lire('constat', () => periodes.constat('mois', jour));
+  const precedentLu = lire('mois précédent', () => ca.comparaison('mois_precedent', jour));
+  const anDernierLu = lire('an dernier', () => ca.comparaison('mois_n1', jour));
+  const disponibiliteLue = lire('disponibilité de l’an dernier', () => periodes.disponibiliteN1());
+  const jours = lire('courbe', () => periodes.joursMois(jour));
+
+  async function leConstat() {
+    const [c, precedent] = await Promise.all([constat, precedentLu]);
+    const ecartPrecedent = precedent?.disponible ? (totalEquipe(precedent)?.ecartPct ?? null) : null;
+    const phrase = c === null ? null : phrasePeriode(c, undefined, { precedent: precedent?.refDebut && ecartPrecedent !== null ? { debut: precedent.refDebut, ecartPct: ecartPrecedent } : null });
+    const retard = fraicheur !== null && (enCours || c?.code === 'donnees_en_retard') ? phraseRetard(fraicheur, aujourdhui) : null;
+    return <ConstatEcran code={c?.code} phrase={phrase} retard={retard} action="/mois" jour={demande} />;
+  }
+
+  async function carteEquipe(a: Avancement) {
+    const [precedent, anDernier] = await Promise.all([precedentLu, anDernierLu]);
+    const n1 = anDernier?.disponible ?? false;
+    return (
+      <CarteEquipe a={a} periode="mois" titreTelephone={`CA ${de(MOIS.format(new Date(`${a.debut}T12:00:00Z`)))}`} statut={equipe?.statut ?? null} finie={finie}>
+        <Chiffre nom="Nombre de ventes">{equipe?.nbVentes ?? 'non lu'}</Chiffre>
+        <Chiffre nom="Panier moyen">{equipe?.panierMoyen ? <Selon ordinateur={formaterEuros(equipe.panierMoyen)} telephone={formaterEurosRonds(equipe.panierMoyen)} /> : <span className="attente">Pas de vente</span>}</Chiffre>
+        {n1 &&
+          [anDernier, precedent].map((c) => (
+            <Chiffre key={c?.refDebut ?? 'absente'} nom={c?.refDebut ? majuscule(nomMois(c.refDebut)) : 'Mois précédent'} classe="hors-ordinateur">
+              <Ecart comparaison={c} />
+            </Chiffre>
+          ))}
+      </CarteEquipe>
+    );
+  }
+
+  async function carteComparaisons(a: Avancement) {
+    const [precedent, anDernier, disponibilite] = await Promise.all([precedentLu, anDernierLu, disponibiliteLue]);
+    const n1 = anDernier?.disponible ?? false;
+    const saison = noteSaisonnalite(a.debut, n1);
+    // Téléphone, une fois l'an dernier disponible : les deux écarts sont déjà dans la carte du CA.
+    return (
+      <section className={n1 ? 'carte carte-comparaisons hors-telephone' : 'carte carte-comparaisons'} aria-labelledby="t-comparaisons">
+        <h2 id="t-comparaisons">Comparaisons à date équivalente</h2>
+        <dl>
+          {n1 && <Face comparaison={anDernier} sinon="l’an dernier" precision={saison === null ? '' : ', la plus parlante en ce moment'} grand />}
+          <Face comparaison={precedent} sinon="au mois précédent" grand={!n1} />
+          {!n1 && <Face comparaison={anDernier} sinon="l’an dernier" aPartirDu={disponibilite?.mois_a_partir_du} raison={anDernier?.motif === 'reference_non_couverte' && disponibilite !== null ? raisonFausse(disponibilite) : null} />}
+        </dl>
+        {saison !== null && <p className="note saison">{saison}</p>}
+      </section>
+    );
+  }
+
+  const laCourbe = async (annee: number) => <CourbeJours jours={await jours} mois={mois} annee={annee} caWeekEnd={equipe?.caWeekEnd ?? null} enCours={enCours} />;
+
+  async function tableauPersonnes(a: Avancement, lignes: LignePeriode[]) {
+    const [precedent, anDernier, disponibilite] = await Promise.all([precedentLu, anDernierLu, disponibiliteLue]);
+    const n1 = anDernier?.disponible ?? false;
+    return (
+      <Personnes
+        lignes={lignes}
+        periode="mois"
+        debut={a.debut}
+        finie={finie}
+        titre={`${titreMois(a.debut)}, par commercial`}
+        explication={finie || repere === null ? 'Objectif personnel du mois.' : `Trait noir : repère des jours terminés, soit ${formaterPct(repere)}.`}
+        comparaisons={[
+          { titre: n1 && anDernier?.refDebut ? majuscule(nomMois(anDernier.refDebut)) : 'An dernier', court: n1 && anDernier?.refDebut ? majuscule(MOIS_COURT.format(new Date(`${anDernier.refDebut}T12:00:00Z`))) : 'An dernier', comparaison: anDernier, aPartirDu: disponibilite?.mois_a_partir_du },
+          { titre: precedent?.refDebut ? majuscule(MOIS.format(new Date(`${precedent.refDebut}T12:00:00Z`))) : 'Mois précédent', court: 'Mois préc.', comparaison: precedent },
+        ]}
+        joursEcoules={a.joursOuvresEcoules}
+        notes={(precedent === null || anDernier === null) && <p role="alert">Comparaisons non lues : la base n’a pas répondu.</p>}
+        calcul={
+          <>
+            <p>Comparaisons sur le même nombre de jours ouvrés terminés, sans la journée en cours ni le week-end.</p>
+            {anDernier?.motif === 'reference_non_couverte' && disponibilite !== null && <p>{raisonN1(disponibilite, 'mois')}</p>}
+          </>
+        }
+      />
+    );
+  }
+
+  async function detailComparaisons() {
+    const [precedent, anDernier] = await Promise.all([precedentLu, anDernierLu]);
+    if (precedent === null || anDernier === null || precedent.k === 0) return null;
+    return (
+      <details className="carte discret">
+        <summary>Détail des comparaisons, en euros</summary>
+        <TableauComparaison id="detail-an-dernier" comparaison={anDernier} />
+        <TableauComparaison id="detail-precedent" comparaison={precedent} />
+      </details>
+    );
+  }
+
   return (
     <>
       <EnTete actif="mois" />
       <main id="contenu" className="aujourdhui">
         {tete}
         {!enCours && navigation}
-        <ConstatEcran code={constat?.code} phrase={phrase} retard={retard} action="/mois" jour={demande} />
+        <Suspense fallback={<ConstatAttente />}>
+          {leConstat()}
+        </Suspense>
         {anomalies !== null && <AnomaliesCommerciaux anomalies={anomalies} />}
         <div className="cartes">
-          <CarteEquipe a={a} periode="mois" titreTelephone={`CA ${de(MOIS.format(new Date(`${a.debut}T12:00:00Z`)))}`} statut={equipe?.statut ?? null} finie={finie}>
-            <Chiffre nom="Nombre de ventes">{equipe?.nbVentes ?? 'non lu'}</Chiffre>
-            <Chiffre nom="Panier moyen">{equipe?.panierMoyen ? <Selon ordinateur={formaterEuros(equipe.panierMoyen)} telephone={formaterEurosRonds(equipe.panierMoyen)} /> : <span className="attente">Pas de vente</span>}</Chiffre>
-            {n1 &&
-              [anDernier, precedent].map((c) => (
-                <Chiffre key={c?.refDebut ?? 'absente'} nom={c?.refDebut ? majuscule(nomMois(c.refDebut)) : 'Mois précédent'} classe="hors-ordinateur">
-                  <Ecart comparaison={c} />
-                </Chiffre>
-              ))}
-          </CarteEquipe>
-          {/* Téléphone, une fois l'an dernier disponible : les deux écarts sont déjà dans la carte du CA. */}
-          <section className={n1 ? 'carte carte-comparaisons hors-telephone' : 'carte carte-comparaisons'} aria-labelledby="t-comparaisons">
-            <h2 id="t-comparaisons">Comparaisons à date équivalente</h2>
-            <dl>
-              {n1 && <Face comparaison={anDernier} sinon="l’an dernier" precision={saison === null ? '' : ', la plus parlante en ce moment'} grand />}
-              <Face comparaison={precedent} sinon="au mois précédent" grand={!n1} />
-              {!n1 && <Face comparaison={anDernier} sinon="l’an dernier" aPartirDu={disponibilite?.mois_a_partir_du} raison={anDernier?.motif === 'reference_non_couverte' && disponibilite !== null ? raisonFausse(disponibilite) : null} />}
-            </dl>
-            {saison !== null && <p className="note saison">{saison}</p>}
-          </section>
+          <Suspense fallback={<CarteAttente classe="carte-equipe" />}>
+            {carteEquipe(a)}
+          </Suspense>
+          <Suspense fallback={<CarteAttente classe="carte-comparaisons" />}>
+            {carteComparaisons(a)}
+          </Suspense>
         </div>
-        <CourbeJours jours={jours} mois={mois} annee={Number(a.debut.slice(0, 4))} caWeekEnd={equipe?.caWeekEnd ?? null} enCours={enCours} />
-        <Personnes
-          lignes={lignes}
-          periode="mois"
-          debut={a.debut}
-          finie={finie}
-          titre={`${titreMois(a.debut)}, par commercial`}
-          explication={finie || repere === null ? 'Objectif personnel du mois.' : `Trait noir : repère des jours terminés, soit ${formaterPct(repere)}.`}
-          comparaisons={[
-            { titre: n1 && anDernier?.refDebut ? majuscule(nomMois(anDernier.refDebut)) : 'An dernier', court: n1 && anDernier?.refDebut ? majuscule(MOIS_COURT.format(new Date(`${anDernier.refDebut}T12:00:00Z`))) : 'An dernier', comparaison: anDernier, aPartirDu: disponibilite?.mois_a_partir_du },
-            { titre: precedent?.refDebut ? majuscule(MOIS.format(new Date(`${precedent.refDebut}T12:00:00Z`))) : 'Mois précédent', court: 'Mois préc.', comparaison: precedent },
-          ]}
-          joursEcoules={a.joursOuvresEcoules}
-          notes={(precedent === null || anDernier === null) && <p role="alert">Comparaisons non lues : la base n’a pas répondu.</p>}
-          calcul={
-            <>
-              <p>Comparaisons sur le même nombre de jours ouvrés terminés, sans la journée en cours ni le week-end.</p>
-              {anDernier?.motif === 'reference_non_couverte' && disponibilite !== null && <p>{raisonN1(disponibilite, 'mois')}</p>}
-            </>
-          }
-        />
+        <Suspense fallback={<TableauAttente titre="CA par jour ouvré" />}>
+          {laCourbe(Number(a.debut.slice(0, 4)))}
+        </Suspense>
+        <Suspense fallback={<TableauAttente titre={`${titreMois(a.debut)}, par commercial`} />}>
+          {tableauPersonnes(a, lignes)}
+        </Suspense>
         <Freelances lignes={lignes} />
-        {precedent !== null && anDernier !== null && precedent.k > 0 && (
-          <details className="carte discret">
-            <summary>Détail des comparaisons, en euros</summary>
-            <TableauComparaison id="detail-an-dernier" comparaison={anDernier} />
-            <TableauComparaison id="detail-precedent" comparaison={precedent} />
-          </details>
-        )}
-        <PiedPeriode lignes={lignes} total="Total du mois" sources={sources} />
+        <Suspense fallback={null}>
+          {detailComparaisons()}
+        </Suspense>
+        <PiedPeriode lignes={lignes} total="Total du mois" />
         {enCours && (
           <details className="carte discret">
             <summary>Voir un autre mois</summary>

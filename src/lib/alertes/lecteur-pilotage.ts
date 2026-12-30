@@ -25,7 +25,7 @@ export type DevisEnAttente = { devisRecordId: string; commercialRecordId: string
   ancienneteJours: number };
 
 /** Devis envoyés trop anciens pour être relancés (C33) : hors des devis en attente et des relances. */
-export type DevisArchives = { nb: number; montant: string; seuilJours: number; liste: (DevisEnAttente & { creeLe: string })[] };
+export type DevisArchives = { nb: number; montant: string; seuilJours: number };
 
 export type PeriodeSignature = 'semaine' | 'mois' | '90_jours' | 'personnalisee';
 
@@ -96,6 +96,17 @@ function entierOuNull(v: unknown): number | null {
   return v === null || v === undefined ? null : Number(v);
 }
 
+/** Un devis d'une liste, en attente ou archivé. */
+const devisListe = (l: LigneSql, fonction: string): DevisEnAttente => ({
+  devisRecordId: String(l.devis_record_id),
+  commercialRecordId: (l.commercial_record_id as string | null) ?? null,
+  nom: (l.nom as string | null) ?? null,
+  bloc: String(l.bloc),
+  montant: montant(l.montant ?? 0, fonction),
+  creeLe: jourParis(new Date(String(l.cree_le))),
+  ancienneteJours: entier(l.anciennete_jours),
+});
+
 export function creerLecteurPilotage(rpc: AppelRpc) {
   async function appeler(fonction: string, args: Record<string, unknown> = {}): Promise<LigneSql[]> {
     try {
@@ -121,35 +132,18 @@ export function creerLecteurPilotage(rpc: AppelRpc) {
     },
 
     async listeDevisEnAttente(maintenant: Date | null = null): Promise<DevisEnAttente[]> {
-      return (await appeler('devis_en_attente_liste', instant(maintenant))).map((l) => ({
-        devisRecordId: String(l.devis_record_id),
-        commercialRecordId: (l.commercial_record_id as string | null) ?? null,
-        nom: (l.nom as string | null) ?? null,
-        bloc: String(l.bloc),
-        montant: montant(l.montant ?? 0, 'devis_en_attente_liste'),
-        creeLe: jourParis(new Date(String(l.cree_le))),
-        ancienneteJours: entier(l.anciennete_jours),
-      }));
+      return (await appeler('devis_en_attente_liste', instant(maintenant))).map((l) => devisListe(l, 'devis_en_attente_liste'));
     },
 
+    /** Total des devis archivés (C33) ; leur liste se lit à part. */
     async devisArchives(maintenant: Date | null = null): Promise<DevisArchives> {
-      const [synthese, liste] = await Promise.all([appeler('devis_archives', instant(maintenant)), appeler('devis_archives_liste', instant(maintenant))]);
-      const total = synthese.find((l) => l.bloc === 'total');
+      const total = (await appeler('devis_archives', instant(maintenant))).find((l) => l.bloc === 'total');
       if (!total) throw new Error('devis_archives : ligne total absente');
-      return {
-        nb: entier(total.nb_devis),
-        montant: montant(total.montant, 'devis_archives'),
-        seuilJours: entier(total.seuil_jours),
-        liste: liste.map((l) => ({
-          devisRecordId: String(l.devis_record_id),
-          commercialRecordId: (l.commercial_record_id as string | null) ?? null,
-          nom: (l.nom as string | null) ?? null,
-          bloc: String(l.bloc),
-          montant: montant(l.montant ?? 0, 'devis_archives_liste'),
-          creeLe: jourParis(new Date(String(l.cree_le))),
-          ancienneteJours: entier(l.anciennete_jours),
-        })),
-      };
+      return { nb: entier(total.nb_devis), montant: montant(total.montant, 'devis_archives'), seuilJours: entier(total.seuil_jours) };
+    },
+
+    async listeDevisArchives(maintenant: Date | null = null): Promise<DevisEnAttente[]> {
+      return (await appeler('devis_archives_liste', instant(maintenant))).map((l) => devisListe(l, 'devis_archives_liste'));
     },
 
     async anomaliesDevis(): Promise<{ motif: string; nb: number }[]> {

@@ -1,13 +1,16 @@
-import { DetailOutils } from '@/app/_aujourdhui/fraicheur';
+import { Suspense } from 'react';
+
 import { Calcul } from '@/app/_aujourdhui/calcul';
+import { TableauAttente } from '@/app/_composants/attentes';
 import { CarteErreur } from '@/app/_composants/carte-erreur';
 import { Chiffre, EcartPct, PasEncore, Selon } from '@/app/_composants/chiffres';
-import { ConstatEcran } from '@/app/_composants/constat';
+import { ConstatAttente, ConstatEcran } from '@/app/_composants/constat';
 import { Courbe, echelleCommune, PetiteCourbe, pointsDesSemaines, semaineDu } from '@/app/_composants/courbe';
 import { titreEcran } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import { NomPersonne } from '@/app/_composants/nom';
 import { TetePage } from '@/app/_composants/tete';
+import { MisesAJour } from '@/app/_replis/mises-a-jour';
 import { exigerAcces } from '@/lib/acces/garde';
 import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
 import type { SemaineHistorique } from '@/lib/ca/lecteur';
@@ -53,14 +56,7 @@ export default async function Historique() {
   const ca = creerLecteurSupabase();
   const ecran = creerLecteurAujourdhuiSupabase();
   const periodes = creerLecteurPeriodesSupabase();
-  const [semaines, statistiques, constat, fraicheur, disponibilite, sources] = await Promise.all([
-    lire('semaines', () => ca.historique()),
-    lire('chiffres clés', () => periodes.statistiques()),
-    lire('constat', () => periodes.constatHistorique()),
-    lire('fraîcheur', () => ecran.fraicheur()),
-    lire('disponibilité de l’an dernier', () => periodes.disponibiliteN1()),
-    lire('mises à jour', () => ca.etatCollectes()),
-  ]);
+  const [statistiques, fraicheur] = await Promise.all([lire('chiffres clés', () => periodes.statistiques()), lire('fraîcheur', () => ecran.fraicheur())]);
 
   const tete = <TetePage titre={titreEcran('historique')} precision="CA par semaine, 12 derniers mois" precisionTelephone="CA par semaine sur 12 mois" fraicheur={fraicheur} retour="/plus" fraicheurTelephone={false} horsLigne={statistiques === null} />;
   if (statistiques === null) {
@@ -75,69 +71,82 @@ export default async function Historique() {
     );
   }
 
-  // Regroupement pour l'affichage seulement : chaque valeur vient telle quelle de la base.
-  const de = (s: Pick<Statistiques, 'bloc' | 'ligne' | 'commercialRecordId'>) => (semaines ?? []).filter((x) => x.bloc === s.bloc && x.ligne === s.ligne && x.commercialRecordId === s.commercialRecordId);
   const equipe = statistiques.find((s) => s.bloc === 'equipe' && s.ligne === 'total') ?? null;
-  const personnes = (bloc: Statistiques['bloc']) => statistiques.filter((s) => s.bloc === bloc && s.ligne === 'commercial').map((s) => ({ s, semaines: de(s) }));
-  const groupes = { equipe: personnes('equipe'), freelances: personnes('freelances') };
-  const echelle = echelleCommune([...groupes.equipe, ...groupes.freelances].flatMap((g) => [{ nom: 'CA', valeurs: g.semaines.map((x) => x.ca) }, { nom: 'un an plus tôt', valeurs: g.semaines.map((x) => x.caN1) }]));
-  const total = de({ bloc: 'equipe', ligne: 'total', commercialRecordId: null });
   const n1 = (equipe?.nbSemainesComparees ?? 0) > 0;
-  const saison = noteSaisonnalite(null, n1);
-  const plusTard = disponibilite?.semaines_a_partir_du ? `Disponible à partir de ${MOIS_ANNEE.format(new Date(`${disponibilite.semaines_a_partir_du}T12:00:00Z`))}` : 'Pas encore disponible';
+  // Ordre des lectures : le haut de la page d'abord (src/lib/lectures-gardees.ts).
+  const constat = lire('constat', () => periodes.constatHistorique());
+  const semainesLues = lire('semaines', () => ca.historique());
+  const disponibiliteLue = lire('disponibilité de l’an dernier', () => periodes.disponibiliteN1());
+  // Regroupement pour l'affichage seulement : chaque valeur vient telle quelle de la base.
+  const de = (semaines: SemaineHistorique[] | null, s: Pick<Statistiques, 'bloc' | 'ligne' | 'commercialRecordId'>) => (semaines ?? []).filter((x) => x.bloc === s.bloc && x.ligne === s.ligne && x.commercialRecordId === s.commercialRecordId);
 
-  return (
-    <>
-      <EnTete actif="historique" />
-      <main id="contenu" className="aujourdhui">
-        {tete}
-        <ConstatEcran code={constat?.code} phrase={constat === null ? null : phraseHistorique(constat)} retard={fraicheur === null ? null : phraseRetard(fraicheur, jourParis(new Date()))} action="/historique" />
-        <section className="carte" aria-labelledby="t-equipe">
-          {semaines === null ? (
-            <>
-              <h2 id="t-equipe">Équipe</h2>
-              <p role="alert">Courbes non lues : la base n’a pas répondu.</p>
-            </>
-          ) : (
-            <Courbe
-              titre={{ id: 't-equipe', texte: 'Équipe' }}
-              echelle="semaines"
-              nom="CA de l’équipe par semaine"
-              points={pointsDesSemaines(total)}
-              serie={{ nom: '12 derniers mois', valeurs: total.map((s) => s.ca) }}
-              reference={{ nom: 'Un an plus tôt', valeurs: total.map((s) => s.caN1) }}
-              repere={equipe?.derniereObjectif ? { nom: `Objectif de ${formaterEurosRonds(equipe.derniereObjectif)}`, valeurs: total.map(() => equipe.derniereObjectif) } : null}
-            />
-          )}
-          {equipe !== null && equipe.derniereLundi !== null && (
-            <dl className="chiffres quatre">
-              <Chiffre nom={`Dernière semaine complète, ${semaineDu(equipe.derniereLundi)}`} court={`Semaine ${semaineDu(equipe.derniereLundi)}`}>
-                <Selon ordinateur={formaterEuros(equipe.derniereCa!)} telephone={formaterEurosRonds(equipe.derniereCa!)} />
+  async function leConstat() {
+    const c = await constat;
+    return <ConstatEcran code={c?.code} phrase={c === null ? null : phraseHistorique(c)} retard={fraicheur === null ? null : phraseRetard(fraicheur, jourParis(new Date()))} action="/historique" />;
+  }
+
+  async function carteEquipe() {
+    const [semaines, disponibilite] = await Promise.all([semainesLues, disponibiliteLue]);
+    const total = de(semaines, { bloc: 'equipe', ligne: 'total', commercialRecordId: null });
+    const saison = noteSaisonnalite(null, n1);
+    const plusTard = disponibilite?.semaines_a_partir_du ? `Disponible à partir de ${MOIS_ANNEE.format(new Date(`${disponibilite.semaines_a_partir_du}T12:00:00Z`))}` : 'Pas encore disponible';
+    return (
+      <section className="carte" aria-labelledby="t-equipe">
+        {semaines === null ? (
+          <>
+            <h2 id="t-equipe">Équipe</h2>
+            <p role="alert">Courbes non lues : la base n’a pas répondu.</p>
+          </>
+        ) : (
+          <Courbe
+            titre={{ id: 't-equipe', texte: 'Équipe' }}
+            echelle="semaines"
+            nom="CA de l’équipe par semaine"
+            points={pointsDesSemaines(total)}
+            serie={{ nom: '12 derniers mois', valeurs: total.map((s) => s.ca) }}
+            reference={{ nom: 'Un an plus tôt', valeurs: total.map((s) => s.caN1) }}
+            repere={equipe?.derniereObjectif ? { nom: `Objectif de ${formaterEurosRonds(equipe.derniereObjectif)}`, valeurs: total.map(() => equipe.derniereObjectif) } : null}
+          />
+        )}
+        {equipe !== null && equipe.derniereLundi !== null && (
+          <dl className="chiffres quatre">
+            <Chiffre nom={`Dernière semaine complète, ${semaineDu(equipe.derniereLundi)}`} court={`Semaine ${semaineDu(equipe.derniereLundi)}`}>
+              <Selon ordinateur={formaterEuros(equipe.derniereCa!)} telephone={formaterEurosRonds(equipe.derniereCa!)} />
+            </Chiffre>
+            <Chiffre nom="Même semaine l’an dernier" classe={equipe.derniereEcartPct === null ? undefined : 'hors-telephone'} court="Face à l’an dernier">
+              {equipe.derniereCaN1 === null ? <PasEncore>{plusTard}</PasEncore> : formaterEuros(equipe.derniereCaN1)}
+            </Chiffre>
+            {equipe.derniereEcartPct !== null && (
+              <Chiffre nom="Écart" court="Face à l’an dernier">
+                <EcartPct pct={equipe.derniereEcartPct} />
               </Chiffre>
-              <Chiffre nom="Même semaine l’an dernier" classe={equipe.derniereEcartPct === null ? undefined : 'hors-telephone'} court="Face à l’an dernier">
-                {equipe.derniereCaN1 === null ? <PasEncore>{plusTard}</PasEncore> : formaterEuros(equipe.derniereCaN1)}
+            )}
+            {equipe.meilleureLundi !== null && (
+              <Chiffre nom="Meilleure semaine" classe="hors-telephone">
+                {formaterEuros(equipe.meilleureCa!)}
               </Chiffre>
-              {equipe.derniereEcartPct !== null && (
-                <Chiffre nom="Écart" court="Face à l’an dernier">
-                  <EcartPct pct={equipe.derniereEcartPct} />
-                </Chiffre>
-              )}
-              {equipe.meilleureLundi !== null && (
-                <Chiffre nom="Meilleure semaine" classe="hors-telephone">
-                  {formaterEuros(equipe.meilleureCa!)}
-                </Chiffre>
-              )}
-            </dl>
-          )}
-          <div className="sous-courbe">
-            {saison !== null && <p className="saison">{saison}</p>}
-          </div>
-          <Calcul>
-            {!n1 && disponibilite !== null && <p>{raisonN1(disponibilite, 'semaine')}</p>}
-            <p>CA net de l’équipe du lundi au dimanche, freelances non compris. La dernière semaine de la courbe est en cours. Une semaine sans ventes complètes n’a pas de point.</p>
-            <p>L’objectif tracé est celui d’aujourd’hui, sur toute la période : les anciens objectifs ne sont pas connus de l’outil.</p>
-          </Calcul>
-        </section>
+            )}
+          </dl>
+        )}
+        <div className="sous-courbe">
+          {saison !== null && <p className="saison">{saison}</p>}
+        </div>
+        <Calcul>
+          {!n1 && disponibilite !== null && <p>{raisonN1(disponibilite, 'semaine')}</p>}
+          <p>CA net de l’équipe du lundi au dimanche, freelances non compris. La dernière semaine de la courbe est en cours. Une semaine sans ventes complètes n’a pas de point.</p>
+          <p>L’objectif tracé est celui d’aujourd’hui, sur toute la période : les anciens objectifs ne sont pas connus de l’outil.</p>
+        </Calcul>
+      </section>
+    );
+  }
+
+  async function cartesPersonnes(statistiques: Statistiques[]) {
+    const semaines = await semainesLues;
+    const personnes = (bloc: Statistiques['bloc']) => statistiques.filter((s) => s.bloc === bloc && s.ligne === 'commercial').map((s) => ({ s, semaines: de(semaines, s) }));
+    const groupes = { equipe: personnes('equipe'), freelances: personnes('freelances') };
+    const echelle = echelleCommune([...groupes.equipe, ...groupes.freelances].flatMap((g) => [{ nom: 'CA', valeurs: g.semaines.map((x) => x.ca) }, { nom: 'un an plus tôt', valeurs: g.semaines.map((x) => x.caN1) }]));
+    return (
+      <>
         <section className="groupe-historique" aria-labelledby="t-personnes">
           <div className="carte-tete">
             <h2 id="t-personnes">Par commercial</h2>
@@ -162,10 +171,25 @@ export default async function Historique() {
             </div>
           </section>
         )}
-        <details className="carte discret">
-          <summary>Détail des mises à jour, outil par outil</summary>
-          <DetailOutils sources={sources} />
-        </details>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <EnTete actif="historique" />
+      <main id="contenu" className="aujourdhui">
+        {tete}
+        <Suspense fallback={<ConstatAttente />}>
+          {leConstat()}
+        </Suspense>
+        <Suspense fallback={<TableauAttente titre="Équipe" />}>
+          {carteEquipe()}
+        </Suspense>
+        <Suspense fallback={<TableauAttente titre="Par commercial" classe="groupe-historique" />}>
+          {cartesPersonnes(statistiques)}
+        </Suspense>
+        <MisesAJour />
       </main>
     </>
   );

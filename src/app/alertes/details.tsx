@@ -7,6 +7,10 @@ import { accorder } from '@/lib/format/accords';
 import { formaterHeure, formaterInstant, formaterJour } from '@/lib/format/affichage';
 import { motifLisible } from '@/lib/format/motifs';
 
+/** Ce que la page et le détail replié lisent du journal. */
+export const JOURS_JOURNAL = 30;
+export const NB_EXECUTIONS = 24;
+
 function texteExecution(e: ExecutionAlertes): string {
   const debut = `Passage du ${formaterInstant(new Date(e.debut))}`;
   if (e.statut === 'en_cours') return `${debut} : en cours`;
@@ -63,11 +67,10 @@ export function ControlesBrief({ controles, configure }: { controles: ControleBr
   );
 }
 
-/** Détail replié : évaluations sans alerte, stock de devis du départ, passages du moteur, contrôles du brief. */
+/** Contenu du bloc « Détail des évaluations » : évaluations sans alerte, stock de devis du départ, passages du moteur, contrôles du brief. */
 export function Details({ journal, executions, controles }: { journal: JournalRegroupe; executions: ExecutionAlertes[] | null; controles: ReactNode }) {
   return (
-    <details>
-      <summary>Détail des évaluations</summary>
+    <>
       <p className="note">
         Évaluées chaque heure, heure de Paris. Aucune alerte ni brief si les ventes et les devis sont en retard ; aucune alerte d’appels (premier appel tardif, activité en baisse) si les
         appels sont en retard.
@@ -103,6 +106,6 @@ export function Details({ journal, executions, controles }: { journal: JournalRe
         </ul>
       )}
       {controles}
-    </details>
+    </>
   );
 }

@@ -315,8 +315,8 @@ describe('lectures lancées (lot 9.7a)', () => {
   it('plus aucun calcul pour toute l’équipe, et chaque fonction lue une seule fois', async () => {
     await rendre({ commercial: A });
     for (const f of ['ou_ca_decroche', 'parts_type_client', 'taux_desinscription', 'clients_a_reinscrire', 'clients_non_appeles', 'jours_sans_vente']) expect(noms(), f).not.toContain(f);
-    // La pastille du menu n'est lue qu'une fois par page grâce à `cache` de React, sans effet dans ce rendu de test.
-    const lus = appels.filter((a) => a.f !== 'nb_alertes_du_jour').map((a) => `${a.f} ${JSON.stringify(a.args)}`);
+    // La pastille du menu et la fraîcheur ne sont lues qu'une fois par page grâce à `cache` de React, sans effet dans ce rendu de test.
+    const lus = appels.filter((a) => !['nb_alertes_du_jour', 'fraicheur_ecran'].includes(a.f)).map((a) => `${a.f} ${JSON.stringify(a.args)}`);
     expect(lus.filter((l, i) => lus.indexOf(l) !== i)).toEqual([]);
     expect(appels.filter((a) => a.f === 'historique_hebdo').map((a) => a.args)).toEqual([{ p_commercial: A }]);
     // Le mois en cours vient de la fiche, qui le calcule déjà ; seule la semaine est lue à part.

@@ -6,6 +6,7 @@ import logo from '@/app/_marque/logo-medere.png';
 import { deconnexionAction } from '@/app/connexion/actions';
 
 import { Icone, type NomIcone } from './icones';
+import { LienPrecharge } from './lien-precharge';
 
 /**
  * Écrans du menu, dans l'ordre de la maquette ; noms des titres du brief, mot pour mot. Les titres de
@@ -41,6 +42,15 @@ export function Marque() {
   );
 }
 
+/**
+ * Ordre dans lequel les autres vues se préparent d'avance. Null : pas de préparation, ni pour la vue affichée,
+ * ni pour Réglages, dont les valeurs doivent être celles de la base au moment de les modifier.
+ */
+export function rangDePreparation(cle: (typeof ECRANS)[number]['cle'], actif: CleEcran | null): number | null {
+  if (cle === actif || cle === 'reglages') return null;
+  return ECRANS.filter((e) => e.cle !== actif && e.cle !== 'reglages').findIndex((e) => e.cle === cle);
+}
+
 /** Menu commun, sans aucune lecture de données : colonne à gauche sur ordinateur, barre en bas sur téléphone. */
 export function Menu({ actif, alertes = null }: { actif: CleEcran | null; alertes?: ReactNode }) {
   const dansPlus = actif === 'plus' || ECRANS.some((e) => e.cle === actif && !e.barre);
@@ -51,11 +61,11 @@ export function Menu({ actif, alertes = null }: { actif: CleEcran | null; alerte
         <ul>
           {ECRANS.map((e) => (
             <li key={e.cle} className={[e.barre ? '' : 'hors-telephone', e.cle === 'kpi' ? 'separe' : ''].join(' ').trim() || undefined}>
-              <Link href={e.chemin} aria-current={actif === e.cle ? 'page' : undefined}>
+              <LienPrecharge href={e.chemin} rang={rangDePreparation(e.cle, actif)} aria-current={actif === e.cle ? 'page' : undefined}>
                 <Icone nom={e.icone} />
                 <span>{e.libelle}</span>
                 {e.cle === 'alertes' && alertes}
-              </Link>
+              </LienPrecharge>
             </li>
           ))}
           <li className="hors-ordinateur">

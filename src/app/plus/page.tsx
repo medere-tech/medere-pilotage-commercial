@@ -1,8 +1,7 @@
-import Link from 'next/link';
-
 import { AlertesDuJour } from '@/app/_composants/alertes-du-jour';
 import { Icone } from '@/app/_composants/icones';
-import { Deconnexion, ECRANS } from '@/app/_composants/menu';
+import { LienPrecharge } from '@/app/_composants/lien-precharge';
+import { Deconnexion, ECRANS, rangDePreparation } from '@/app/_composants/menu';
 import { EnTete } from '@/app/_composants/navigation';
 import { TetePage } from '@/app/_composants/tete';
 import { ListeFraicheur } from '@/app/_aujourdhui/fraicheur';
@@ -41,13 +40,13 @@ export default async function Plus() {
             const e = ECRANS.find((x) => x.cle === cle)!;
             return (
               <li key={cle}>
-                <Link href={e.chemin}>
+                <LienPrecharge href={e.chemin} rang={rangDePreparation(cle, 'plus')}>
                   <Icone nom={e.icone} />
                   <span>
                     <b>{e.libelle}</b> {detail === null ? <AlertesDuJour forme="phrase" /> : <span className="note">{detail}</span>}
                   </span>
                   <Icone nom="droite" />
-                </Link>
+                </LienPrecharge>
               </li>
             );
           })}

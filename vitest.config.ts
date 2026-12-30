@@ -8,6 +8,8 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       // `next/font/local` est remplacé par le compilateur de Next ; hors de lui, le module lève à l'appel.
       'next/font/local': fileURLToPath(new URL('./tests/aide/police-factice.ts', import.meta.url)),
+      // `unstable_cache` lève hors du serveur de Next.
+      'next/cache': fileURLToPath(new URL('./tests/aide/cache-factice.ts', import.meta.url)),
       /*
        * `server-only` lève à l'import, sauf sous la condition `react-server`, où il
        * se résout vers `empty.js` : c'est ce que fait Next pour un module serveur.

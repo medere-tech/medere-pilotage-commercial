@@ -1,12 +1,12 @@
 import type { PGlite } from '@electric-sql/pglite';
 import type { ReactElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { creerBaseMigree } from '../aide/base-test';
 import { appelAircall, insererCommerciauxAppels, insererUtilisateursAircall, viderAppels } from '../aide/donnees-appels';
 import { insererTransactions, tx } from '../aide/donnees-ca';
 import { figerDate } from '../aide/horloge';
+import { rendreComplet } from '../aide/rendu';
 import { rpcPglite } from '../aide/rpc-pglite';
 import { defauts, texteVisible } from '../aide/textes';
 
@@ -66,7 +66,7 @@ type Page = (p: { searchParams: Promise<Record<string, string>> }) => Promise<Re
 const PAGES = { semaine: () => import('@/app/semaine/page'), mois: () => import('@/app/mois/page'), historique: () => import('@/app/historique/page'), reglages: () => import('@/app/reglages/page'), 'devis-clients': () => import('@/app/devis-clients/page') };
 async function rendre(page: keyof typeof PAGES, parametres: Record<string, string> = {}): Promise<string> {
   const { default: P } = (await PAGES[page]()) as { default: unknown };
-  const html = renderToStaticMarkup(await (P as Page)({ searchParams: Promise.resolve(parametres) }));
+  const html = await rendreComplet(await (P as Page)({ searchParams: Promise.resolve(parametres) }));
   // Quel que soit l'état : aucun texte interdit, un seul titre principal, aucun identifiant en double.
   expect(texteVisible(html).split('\n').flatMap((l) => defauts(l))).toEqual([]);
   expect(html.match(/<h1/g)).toHaveLength(1);

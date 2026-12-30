@@ -1,6 +1,5 @@
 import { Suspense } from 'react';
 
-import { DetailOutils } from '@/app/_aujourdhui/fraicheur';
 import { CarteErreur, type Champs } from '@/app/_composants/carte-erreur';
 import { ConstatAttente, ConstatEcran } from '@/app/_composants/constat';
 import { Courbe, pointsDesSemaines } from '@/app/_composants/courbe';
@@ -10,6 +9,7 @@ import { TetePage } from '@/app/_composants/tete';
 import { CarteDuMois, Detail, DetailAttente, MoisAttente } from '@/app/_fiche/chiffres';
 import { ChoixFiche } from '@/app/_fiche/choix';
 import { Entretien, EntretienAttente, Etapes, EtapesAttente } from '@/app/_fiche/etapes';
+import { MisesAJour } from '@/app/_replis/mises-a-jour';
 import { ClientsAReinscrire, ClientsAttente, DevisARelancer, DevisAttente } from '@/app/_fiche/listes';
 import { NonLu, PeriodeVide } from '@/app/_vue-detaillee/commun';
 import { DatesLibres } from '@/app/_vue-detaillee/periode';
@@ -288,14 +288,10 @@ export default async function Commerciaux({ searchParams }: { searchParams: Prom
         {listeDevis()}
       </>
     );
-  const sources = await lire('mises à jour', () => caLecteur.etatCollectes());
   return page(
     <>
       {contenu}
-      <details className="carte discret">
-        <summary>Détail des mises à jour, outil par outil</summary>
-        <DetailOutils sources={sources} />
-      </details>
+      <MisesAJour />
     </>,
   );
 }

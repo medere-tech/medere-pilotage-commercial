@@ -1,6 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
 import type { ReactElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { creerBaseMigree } from '../aide/base-test';
@@ -8,6 +7,7 @@ import { appelAircall, insererCommerciauxAppels, insererUtilisateursAircall, vid
 import { insererTransactions, tx } from '../aide/donnees-ca';
 import { devis, insererDevis } from '../aide/donnees-devis-clients';
 import { figerDate } from '../aide/horloge';
+import { rendreComplet } from '../aide/rendu';
 import { rpcPglite } from '../aide/rpc-pglite';
 import { defauts, texteVisible } from '../aide/textes';
 
@@ -61,7 +61,7 @@ const absence = (id: string, du: string, au: string) => rpcPglite(base, 'ajouter
 
 async function rendre(parametres: Record<string, string> = {}): Promise<string> {
   const { default: Page } = await import('@/app/page');
-  return renderToStaticMarkup((await Page({ searchParams: Promise.resolve(parametres) })) as ReactElement);
+  return rendreComplet((await Page({ searchParams: Promise.resolve(parametres) })) as ReactElement);
 }
 /** Partie du tableau (ordinateur) d'une personne. */
 const rangee = (html: string, nom: string) => {

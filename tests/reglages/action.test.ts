@@ -25,7 +25,8 @@ const creerDepot = vi.fn(() => ({
   enregistrer,
 }));
 const revalidatePath = vi.fn();
-vi.mock('next/cache', () => ({ revalidatePath }));
+const updateTag = vi.fn();
+vi.mock('next/cache', () => ({ revalidatePath, updateTag, unstable_cache: (f: unknown) => f }));
 vi.mock('@/lib/reglages/depot-reglages-supabase', () => ({ creerDepotReglagesSupabase: creerDepot }));
 vi.mock('@/lib/objectifs/depot-objectifs-supabase', () => ({ creerDepotObjectifsSupabase: () => ({}) }));
 vi.mock('@/lib/absences/depot-absences-supabase', () => ({ creerDepotAbsencesSupabase: () => ({}) }));
@@ -39,6 +40,7 @@ describe('action « enregistrer »', () => {
     enregistrer.mockClear();
     creerDepot.mockClear();
     revalidatePath.mockClear();
+    updateTag.mockClear();
     vi.stubEnv('SUPABASE_URL', URL_SUPABASE_FACTICE);
     vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', CLE_PUBLIABLE_SUPABASE_FACTICE);
     vi.stubEnv('DASHBOARD_EMAILS', A);
@@ -62,5 +64,14 @@ describe('action « enregistrer »', () => {
     expect((await enregistrerAction(OPERATIONS)).statut).toBe('enregistre');
     expect(enregistrer).toHaveBeenCalledWith(A, { reglages: { objectif_equipe_hebdo: 14000 }, objectifs: [], absences: [], journees: [] });
     expect(revalidatePath).toHaveBeenCalledWith('/reglages');
+    // Les chiffres gardés dépendent des objectifs, des seuils et des absences.
+    expect(updateTag).toHaveBeenCalledWith('lectures-ecrans');
+  });
+
+  it('saisie refusée : rien n’est effacé', async () => {
+    claims = { email: A };
+    const { enregistrerAction } = await import('@/app/reglages/actions');
+    expect((await enregistrerAction({ a: { type: 'reglage', cle: 'objectif_equipe_hebdo', valeur: 'abc' } })).statut).toBe('refuse');
+    expect(updateTag).not.toHaveBeenCalled();
   });
 });

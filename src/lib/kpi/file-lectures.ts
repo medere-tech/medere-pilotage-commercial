@@ -7,7 +7,7 @@ export type FileLectures = <T>(lecture: () => Promise<T>) => Promise<T>;
 
 const COUPEE = /statement timeout/;
 
-export function creerFileLectures(simultanees: number): FileLectures {
+export function creerFileLectures(simultanees: number, { reprendre = true }: { reprendre?: boolean } = {}): FileLectures {
   const attente: (() => void)[] = [];
   let enCours = 0;
   return async function lire<T>(lecture: () => Promise<T>): Promise<T> {
@@ -18,7 +18,7 @@ export function creerFileLectures(simultanees: number): FileLectures {
         return await lecture();
       } catch (erreur) {
         // Coupée par la base (données pas encore en mémoire) : une seule reprise, elle est alors plus rapide.
-        if (!(erreur instanceof Error) || !COUPEE.test(erreur.message)) throw erreur;
+        if (!reprendre || !(erreur instanceof Error) || !COUPEE.test(erreur.message)) throw erreur;
         return await lecture();
       }
     } finally {

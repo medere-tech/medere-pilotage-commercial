@@ -1,9 +1,10 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 
 import { creerDepotAbsencesSupabase } from '@/lib/absences/depot-absences-supabase';
 import { exigerAcces } from '@/lib/acces/garde';
+import { ETIQUETTE_LECTURES } from '@/lib/lectures-gardees';
 import { creerDepotJourneesSupabase } from '@/lib/journees/depot-journees-supabase';
 import { creerDepotObjectifsSupabase } from '@/lib/objectifs/depot-objectifs-supabase';
 import { creerDepotReglagesSupabase } from '@/lib/reglages/depot-reglages-supabase';
@@ -17,7 +18,10 @@ export async function enregistrerAction(operations: Record<string, Operation>): 
   const auteur = await exigerAcces();
   const depots = { reglages: creerDepotReglagesSupabase(), objectifs: creerDepotObjectifsSupabase(), absences: creerDepotAbsencesSupabase(), journees: creerDepotJourneesSupabase() };
   const etat = await enregistrerModifications({ auteur, operations, depots });
-  // Valeurs et historique relus par la page après un enregistrement.
-  if (etat.statut === 'enregistre') revalidatePath('/reglages');
+  // Valeurs et historique relus par la page ; les chiffres gardés dépendent des réglages : effacés aussi.
+  if (etat.statut === 'enregistre') {
+    updateTag(ETIQUETTE_LECTURES);
+    revalidatePath('/reglages');
+  }
   return etat;
 }

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 
 import { lireEnvironnementAuth, type EnvironnementAuth } from '@/lib/env/serveur';
 
@@ -15,9 +16,10 @@ import { evaluerSession } from './session';
  * - pas de session : page de connexion ;
  * - session d'un email hors liste ou hors domaine : refus (le proxy ferme la session) ;
  * - configuration absente : refus, jamais d'accès (fail-closed).
- * Rend l'email de la personne autorisée (auteur du journal des réglages).
+ * Rend l'email de la personne autorisée (auteur du journal des réglages). `cache` : une seule vérification
+ * par requête, jamais partagée entre deux requêtes.
  */
-export async function exigerAcces(): Promise<string> {
+export const exigerAcces = cache(async (): Promise<string> => {
   let env: EnvironnementAuth;
   try {
     env = lireEnvironnementAuth(process.env);
@@ -30,4 +32,4 @@ export async function exigerAcces(): Promise<string> {
   if (etat.statut === 'sans_session') redirect('/connexion');
   if (etat.statut === 'refuse') redirect('/connexion?motif=refuse');
   return etat.email;
-}
+});

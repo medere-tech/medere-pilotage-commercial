@@ -1,10 +1,9 @@
 import { HorsEquipe } from '@/app/_aujourdhui/cartes';
-import { DetailOutils } from '@/app/_aujourdhui/fraicheur';
-import type { EtatSource } from '@/lib/ca/lecteur';
+import { MisesAJour } from '@/app/_replis/mises-a-jour';
 import type { LignePeriode } from '@/lib/periodes/lecteur';
 
 /** Bas d'écran : le reste du CA, pour retrouver le total d'Airtable, puis le détail des mises à jour. */
-export function PiedPeriode({ lignes, total, sources }: { lignes: LignePeriode[] | null; total: string; sources: EtatSource[] | null }) {
+export function PiedPeriode({ lignes, total }: { lignes: LignePeriode[] | null; total: string }) {
   return (
     <>
       {lignes !== null && (
@@ -13,10 +12,7 @@ export function PiedPeriode({ lignes, total, sources }: { lignes: LignePeriode[]
           <HorsEquipe lignes={lignes} total={total} />
         </details>
       )}
-      <details className="carte discret">
-        <summary>Détail des mises à jour, outil par outil</summary>
-        <DetailOutils sources={sources} />
-      </details>
+      <MisesAJour />
     </>
   );
 }
