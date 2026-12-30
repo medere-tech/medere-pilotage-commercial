@@ -62,7 +62,7 @@ describe('action « enregistrer »', () => {
     claims = { email: A };
     const { enregistrerAction } = await import('@/app/reglages/actions');
     expect((await enregistrerAction(OPERATIONS)).statut).toBe('enregistre');
-    expect(enregistrer).toHaveBeenCalledWith(A, { reglages: { objectif_equipe_hebdo: 14000 }, objectifs: [], absences: [], journees: [] });
+    expect(enregistrer).toHaveBeenCalledWith(A, { reglages: { objectif_equipe_hebdo: 14000 }, objectifs: [], objectifs_totaux: [], absences: [], journees: [] });
     expect(revalidatePath).toHaveBeenCalledWith('/reglages');
     // Les chiffres gardés dépendent des objectifs, des seuils et des absences.
     expect(updateTag).toHaveBeenCalledWith('lectures-ecrans');

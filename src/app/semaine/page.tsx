@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { quand } from '@/app/_aujourdhui/fraicheur';
 import { CarteAttente, TableauAttente } from '@/app/_composants/attentes';
 import { CarteErreur } from '@/app/_composants/carte-erreur';
-import { caToutesVentes, Chiffre, Ecart, EcartTotal, totalCompare, totalEquipe } from '@/app/_composants/chiffres';
+import { CarteNonLue, caToutesVentes, Chiffre, Ecart, ligneDe, type Pour } from '@/app/_composants/chiffres';
 import { TableauComparaison } from '@/app/_composants/comparaisons';
 import { ConstatAttente, ConstatEcran } from '@/app/_composants/constat';
 import { AnomaliesCommerciaux } from '@/app/_composants/etat';
@@ -12,7 +12,7 @@ import { EnTete, NavigationPeriode } from '@/app/_composants/navigation';
 import { Repli } from '@/app/_composants/repli';
 import { TetePage } from '@/app/_composants/tete';
 import { lireAppelsHorsJoursOuvres } from '@/app/_replis/actions';
-import { CarteEquipe } from '@/app/_periodes/equipe';
+import { CarteCa } from '@/app/_periodes/equipe';
 import { Freelances, Personnes } from '@/app/_periodes/personnes';
 import { PiedPeriode } from '@/app/_periodes/pied';
 import { JourParJour, RythmeAppels } from '@/app/_periodes/semaine';
@@ -21,7 +21,7 @@ import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabas
 import type { Avancement } from '@/lib/aujourdhui/lecteur';
 import { jourDemande, type Comparaison } from '@/lib/ca/lecteur';
 import { creerLecteurSupabase } from '@/lib/ca/lecteur-supabase';
-import { phraseRetard } from '@/lib/constats/phrases';
+import { CA_TOTAL, phraseRetard } from '@/lib/constats/phrases';
 import { nommerJours, phrasePeriode, raisonN1 } from '@/lib/constats/phrases-periodes';
 import { accorder } from '@/lib/format/accords';
 import { formaterEuros, formaterJour } from '@/lib/format/affichage';
@@ -51,19 +51,7 @@ const montantAlors = (reference: string | null) => {
   return reference === null ? null : <small className="hors-telephone">{formaterEuros(reference)} au même stade</small>;
 };
 
-const alorsEquipe = (c: Comparaison | null) => (c?.disponible ? (totalEquipe(c)?.caReference ?? null) : null);
-
-/** Le même écart pour toutes les ventes, dès qu'il existe pour l'équipe. */
-function FaceTotal({ comparaison, nom, court }: { comparaison: Comparaison | null; nom: string; court: string }) {
-  const t = totalCompare(comparaison);
-  return (
-    t && (
-      <Chiffre nom={`${nom}, CA total`} court={`${court}, CA total`}>
-        <EcartTotal pct={t.ecartPct} /> {montantAlors(t.caReference)}
-      </Chiffre>
-    )
-  );
-}
+const alors = (c: Comparaison | null, pour: Pour) => (c?.disponible ? (ligneDe(c, pour)?.caReference ?? null) : null);
 
 /**
  * Semaine en cours (lot 9.2b, maquette) : le constat, l'équipe face à son objectif, jour par jour, puis
@@ -133,6 +121,7 @@ export default async function Semaine({ searchParams }: { searchParams: Promise<
 
   // Ordre des lectures : le haut de la page d'abord (src/lib/lectures-gardees.ts).
   const constat = lire('constat', () => periodes.constat('semaine', jour));
+  const totalLu = lire('CA total', () => ecran.avancementTotal('semaine', jour));
   const jours = lire('jour par jour', () => periodes.joursSemaine(jour));
   const precedente = lire('semaine précédente', () => ca.comparaison('semaine_precedente', jour));
   const anDernier = lire('an dernier', () => ca.comparaison('semaine_n1', jour));
@@ -148,21 +137,36 @@ export default async function Semaine({ searchParams }: { searchParams: Promise<
     return <ConstatEcran code={c?.code} phrase={phrase} retard={retard} action="/semaine" jour={demande} />;
   }
 
-  async function carteEquipe(a: Avancement) {
+  async function ecarts(pour: Pour) {
     const [avant, n1, dispo] = await Promise.all([precedente, anDernier, disponibilite]);
     return (
-      <CarteEquipe a={a} total={total} periode="semaine" titreTelephone="CA de la semaine" statut={equipe?.statut ?? null} finie={finie}>
+      <>
         <Chiffre nom="Face à la semaine précédente" court="Semaine précédente">
-          <Ecart comparaison={avant} />{' '}
-          {montantAlors(alorsEquipe(avant))}
+          <Ecart comparaison={avant} pour={pour} /> {montantAlors(alors(avant, pour))}
         </Chiffre>
-        <FaceTotal comparaison={avant} nom="Face à la semaine précédente" court="Semaine précédente" />
         <Chiffre nom="Face à l’an dernier" court="An dernier">
-          <Ecart comparaison={n1} aPartirDu={dispo?.semaines_a_partir_du} />{' '}
-          {montantAlors(alorsEquipe(n1))}
+          <Ecart comparaison={n1} aPartirDu={dispo?.semaines_a_partir_du} pour={pour} /> {montantAlors(alors(n1, pour))}
         </Chiffre>
-        <FaceTotal comparaison={n1} nom="Face à l’an dernier" court="An dernier" />
-      </CarteEquipe>
+      </>
+    );
+  }
+
+  async function carteEquipe(a: Avancement) {
+    return (
+      <CarteCa a={a} periode="semaine" titreTelephone="CA de la semaine" statut={equipe?.statut ?? null} finie={finie}>
+        {await ecarts('equipe')}
+      </CarteCa>
+    );
+  }
+
+  async function carteTotal() {
+    const t = await totalLu;
+    return t === null ? (
+      <CarteNonLue id="t-total" titre={CA_TOTAL} classe="carte-equipe" />
+    ) : (
+      <CarteCa a={t} pour="total" moisSansObjectif={t.moisSansObjectif} periode="semaine" titreTelephone={CA_TOTAL} statut={t.statut} finie={finie}>
+        {await ecarts('total')}
+      </CarteCa>
     );
   }
 
@@ -234,6 +238,11 @@ export default async function Semaine({ searchParams }: { searchParams: Promise<
           <Suspense fallback={<CarteAttente classe="carte-equipe" />}>
             {carteEquipe(a)}
           </Suspense>
+          <Suspense fallback={<CarteAttente classe="carte-equipe" />}>
+            {carteTotal()}
+          </Suspense>
+        </div>
+        <div className="cartes">
           <Suspense fallback={<CarteAttente />}>
             {carteJours()}
           </Suspense>

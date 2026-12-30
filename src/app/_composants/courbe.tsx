@@ -26,6 +26,8 @@ export type PointCourbe = {
   siVide: string;
 };
 export type SerieCourbe = { nom: string; valeurs: (string | null)[] };
+/** Un CA et ses deux repères : la même période un an plus tôt, l'objectif. */
+export type GroupeCourbe = { serie: SerieCourbe; reference?: SerieCourbe | null; repere?: SerieCourbe | null };
 
 const MOIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'short' });
 export const semaineDu = (lundi: string) => `du ${formaterJour(lundi)} au ${formaterJour(decalerJour(lundi, 6))}`;
@@ -84,16 +86,23 @@ function etendue(series: readonly SerieCourbe[]): [number, number] {
   return [Math.min(0, ...nombres), Math.max(0, ...nombres)];
 }
 
-type Donnees = { points: PointCourbe[]; serie: SerieCourbe; reference: SerieCourbe | null; repere: SerieCourbe | null; marques: ReadonlySet<string>; avecPoints: boolean; repereEcrit: string | null };
+type Donnees = { points: PointCourbe[]; serie: SerieCourbe; reference: SerieCourbe | null; repere: SerieCourbe | null; marques: ReadonlySet<string>; avecPoints: boolean; repereEcrit: string | null; total: { serie: SerieCourbe; reference: SerieCourbe | null; repere: SerieCourbe | null } | null };
 
-function Trace({ cadre: c, telephone = false, nom, classe, points, serie, reference, repere, marques, avecPoints, repereEcrit }: Donnees & { cadre: Cadre; telephone?: boolean; nom: string; classe: string }) {
-  const grille = graduations(...etendue([serie, ...(reference ? [reference] : []), ...(repere ? [repere] : [])]));
+function Trace({ cadre: c, telephone = false, nom, classe, points, serie, reference, repere, marques, avecPoints, repereEcrit, total }: Donnees & { cadre: Cadre; telephone?: boolean; nom: string; classe: string }) {
+  const grille = graduations(...etendue([...toutes({ serie, reference, repere }), ...(total ? toutes(total) : [])]));
   const [min, max] = [grille[0]!, grille.at(-1)!];
   const largeur = c.largeur - c.gauche - c.droite;
   const x = (i: number) => c.gauche + (points.length <= 1 ? largeur / 2 : (i * largeur) / (points.length - 1));
   const y = (v: number) => c.haut + (1 - (v - min) / (max - min || 1)) * (c.hauteur - c.haut - c.bas);
   const place = (s: SerieCourbe) => s.valeurs.map((v, i) => (v === null ? null : { x: x(i), y: y(Number(v)) }));
   const principale = place(serie);
+  const principaleTotal = total === null ? [] : place(total.serie);
+  // Deux points au même endroit : chaque info-bulle donne les deux montants.
+  const montantsDe = (i: number) => {
+    const [e, t] = [serie.valeurs[i], total?.serie.valeurs[i]];
+    if (total === null) return formaterEuros(e!);
+    return [e != null && `équipe ${formaterEuros(e)}`, t != null && `CA total ${formaterEuros(t)}`].filter(Boolean).join(', ');
+  };
   const finRepere = repere === null ? null : (place(repere).filter((p) => p !== null).at(-1) ?? null);
   const dernier = principale.reduce((trouve, p, i) => (p === null ? trouve : i), -1);
   // Montant sous un jour qui décroche, seulement si le précédent écrit est assez loin pour rester lisible.
@@ -122,6 +131,21 @@ function Trace({ cadre: c, telephone = false, nom, classe, points, serie, refere
           {repereEcrit}
         </text>
       )}
+      {total?.repere && chemins(marches(place(total.repere))).map((d) => <path key={d} d={d} className="trait trait-repere trait-total" />)}
+      {total?.reference && chemins(place(total.reference)).map((d) => <path key={d} d={d} className="trait trait-reference trait-total" />)}
+      {chemins(principaleTotal).map((d) => (
+        <path key={d} d={d} className="trait trait-total" />
+      ))}
+      {principaleTotal.map((p, i) =>
+        p === null ? null : (
+          <g key={points[i]!.cle}>
+            {(avecPoints || principaleTotal.slice(i + 1).every((q) => q === null)) && <circle cx={p.x} cy={p.y} r={principaleTotal.slice(i + 1).every((q) => q === null) ? 5 : 3.5} className="point point-total" />}
+            <circle cx={p.x} cy={p.y} r={10} className="cible">
+              <title>{`${points[i]!.libelle} : ${montantsDe(i)}`}</title>
+            </circle>
+          </g>
+        ),
+      )}
       {reference && chemins(place(reference)).map((d) => <path key={d} d={d} className="trait trait-reference" />)}
       {chemins(principale).map((d) => (
         <path key={d} d={d} className="trait" />
@@ -139,7 +163,7 @@ function Trace({ cadre: c, telephone = false, nom, classe, points, serie, refere
               </text>
             )}
             <circle cx={p.x} cy={p.y} r={10} className="cible">
-              <title>{`${libelle} : ${formaterEuros(serie.valeurs[i]!)}${marque ? ', jour qui décroche' : ''}`}</title>
+              <title>{`${libelle} : ${montantsDe(i)}${marque ? ', jour qui décroche' : ''}`}</title>
             </circle>
           </g>
         );
@@ -148,11 +172,11 @@ function Trace({ cadre: c, telephone = false, nom, classe, points, serie, refere
   );
 }
 
-function Valeurs({ nom, points, series }: { nom: string; points: PointCourbe[]; series: SerieCourbe[] }) {
+function Valeurs({ nom, titre = 'Voir les valeurs', points, series }: { nom: string; titre?: string; points: PointCourbe[]; series: SerieCourbe[] }) {
   return (
     <details className="calcul">
-      <summary>Voir les valeurs</summary>
-      <div className="defilement" role="region" aria-label={`Valeurs : ${nom}`} tabIndex={0}>
+      <summary>{titre}</summary>
+      <div className="defilement" role="region" aria-label={`${titre} : ${nom}`} tabIndex={0}>
         <table>
           <thead>
             <tr>
@@ -185,10 +209,16 @@ function Valeurs({ nom, points, series }: { nom: string; points: PointCourbe[]; 
 /** Une série sans aucune valeur ne prend ni place ni légende. */
 const presente = (s: SerieCourbe | null) => (s !== null && s.valeurs.some((v) => v !== null) ? s : null);
 
-/** Courbe principale d'un écran : la période, l'an dernier en tirets s'il est disponible, et l'objectif en pointillés. */
-export function Courbe({ titre, nom, points, serie, echelle, marques = new Set(), avecPoints = false, legendeMarque = null, repereEcrit = null, ...reste }: { titre: { id: string; texte: string; telephone?: string }; nom: string; points: PointCourbe[]; serie: SerieCourbe; echelle: keyof typeof CADRES; reference?: SerieCourbe | null; repere?: SerieCourbe | null; marques?: ReadonlySet<string>; avecPoints?: boolean; legendeMarque?: string | null; repereEcrit?: string | null }) {
+const toutes = (g: GroupeCourbe): SerieCourbe[] => [g.serie, ...(g.reference ? [g.reference] : []), ...(g.repere ? [g.repere] : [])];
+
+/**
+ * Courbe principale d'un écran : la période, l'an dernier en tirets s'il est disponible, et l'objectif en pointillés.
+ * `total` : les mêmes lignes pour toutes les ventes, d'une autre couleur, avec leur propre tableau de valeurs.
+ */
+export function Courbe({ titre, nom, points, serie, echelle, marques = new Set(), avecPoints = false, legendeMarque = null, repereEcrit = null, total: brutTotal = null, ...reste }: { titre: { id: string; texte: string; telephone?: string }; nom: string; points: PointCourbe[]; serie: SerieCourbe; echelle: keyof typeof CADRES; reference?: SerieCourbe | null; repere?: SerieCourbe | null; marques?: ReadonlySet<string>; avecPoints?: boolean; legendeMarque?: string | null; repereEcrit?: string | null; total?: GroupeCourbe | null }) {
   const [reference, repere] = [presente(reste.reference ?? null), presente(reste.repere ?? null)];
-  const donnees = { nom, points, serie, reference, repere, marques, avecPoints, repereEcrit };
+  const total = brutTotal === null ? null : { serie: brutTotal.serie, reference: presente(brutTotal.reference ?? null), repere: presente(brutTotal.repere ?? null) };
+  const donnees = { nom, points, serie, reference, repere, marques, avecPoints, repereEcrit, total };
   return (
     <div className="courbe">
       <div className="carte-tete">
@@ -219,11 +249,22 @@ export function Courbe({ titre, nom, points, serie, echelle, marques = new Set()
               {repere.nom}
             </li>
           )}
+          {total &&
+            ([[total.serie, ''], [total.reference, 'trait-reference'], [total.repere, 'trait-repere']] as const).map(
+              ([s, classe]) =>
+                s && (
+                  <li key={s.nom}>
+                    <Trait classe={`${classe} trait-total`.trim()} />
+                    {s.nom}
+                  </li>
+                ),
+            )}
         </ul>
       </div>
       <Trace {...donnees} cadre={CADRES[echelle].ordinateur} classe="hors-telephone" />
       <Trace {...donnees} cadre={CADRES[echelle].telephone} telephone classe="hors-ordinateur" />
-      <Valeurs nom={nom} points={points} series={[serie, ...(reference ? [reference] : []), ...(repere ? [repere] : [])]} />
+      <Valeurs nom={nom} titre={total === null ? undefined : 'Voir les valeurs, équipe'} points={points} series={toutes({ serie, reference, repere })} />
+      {total && <Valeurs nom={nom} titre="Voir les valeurs, CA total" points={points} series={toutes(total)} />}
     </div>
   );
 }

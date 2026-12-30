@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
-import { caToutesVentes, PasEncore } from '@/app/_composants/chiffres';
+import { CalculTotal, PasEncore, type Pour } from '@/app/_composants/chiffres';
 import { Etiquette } from '@/app/_composants/icones';
 import type { LigneDevisEnAttente, LigneSignature, SyntheseClients } from '@/lib/alertes/lecteur-pilotage';
 import { AIRTABLE } from '@/lib/airtable/ids';
@@ -336,9 +336,8 @@ function nomPart(l: LignePart, dimension: Dimension): string {
 /** Couleurs de la maquette, dans l'ordre des spécialités ; « Autres » et « Non renseigné » ont toujours la leur. */
 const serie = (l: LignePart, i: number) => (l.type === 'autres' ? 'teinte-7' : l.type === 'non_renseigne' ? 'teinte-8' : `teinte-${i + 1}`);
 
-function Parts({ parts, dimension, titre }: { parts: LignePart[] | null; dimension: Dimension; titre?: string }) {
-  if (parts === null) return <NonLu quoi={`${dimension === 'format' ? 'Par format' : 'Par spécialité'} : non lu`} />;
-  const lignes = equipe(parts);
+function Parts({ parts: lignes, dimension, titre }: { parts: LignePart[] | null; dimension: Dimension; titre?: string }) {
+  if (lignes === null) return <NonLu quoi={`${dimension === 'format' ? 'Par format' : 'Par spécialité'} : non lu`} />;
   if (lignes.length === 0) return null;
   return (
     <Barres
@@ -355,37 +354,45 @@ function Parts({ parts, dimension, titre }: { parts: LignePart[] | null; dimensi
 
 const SUR_PERIODE: Record<ClePeriode, string> = { semaine: 'cette semaine', semaine_precedente: 'la semaine précédente', mois: 'ce mois', mois_precedent: 'le mois précédent', '90_jours': 'sur 90 jours', personnalisee: 'sur la période' };
 
-/** CA de la période, parts par spécialité et par format (C45). */
-export async function OrigineCa(p: { ca: Promise<LigneCa[] | null>; specialites: Promise<LignePart[] | null>; formats: Promise<LignePart[] | null>; cle: ClePeriode }) {
+type Origine = { ca: Promise<LigneCa[] | null>; specialites: Promise<LignePart[] | null>; formats: Promise<LignePart[] | null>; cle: ClePeriode };
+
+/** CA de la période, parts par spécialité et par format (C45) : une carte pour l'équipe, une pour toutes les ventes. */
+export async function OrigineCa(p: Origine & { pour?: Pour }) {
+  const pour = p.pour ?? 'equipe';
   const [ca, specialites, formats] = await Promise.all([p.ca, p.specialites, p.formats]);
-  const e = ca === null ? undefined : equipe(ca)[0];
-  const total = caToutesVentes(ca);
+  const siennes = <T extends { bloc: string; ligne: string }>(lignes: T[] | null) => lignes?.filter((l) => l.bloc === pour && l.ligne === 'total') ?? null;
+  const e = siennes(ca)?.[0];
+  const [id, titre] = pour === 'equipe' ? (['t-ca', TITRES['t-ca']] as const) : (['t-ca-total', CA_TOTAL] as const);
   const vide = ca === null ? <NonLu quoi="CA non lu" /> : !e || e.nbTransactions === 0 ? <p className="vide">Aucune vente sur cette période.</p> : null;
   return (
     <>
-      <Question id="t-ca" titre={TITRES['t-ca']}>
-        {vide ?? <Grand chiffre={formaterEurosRonds(e!.ca)}>{SUR_PERIODE[p.cle]}. Part du Direct DPC : pas encore disponible.</Grand>}
-        {total !== null && <Grand chiffre={formaterEurosRonds(total)}>{CA_TOTAL}</Grand>}
+      <Question id={id} titre={titre}>
+        {vide ?? (
+          <Grand chiffre={formaterEurosRonds(e!.ca)}>
+            {SUR_PERIODE[p.cle]}.{pour === 'equipe' && ' Part du Direct DPC : pas encore disponible.'}
+          </Grand>
+        )}
         <div className="deux-parts">
-          <Parts parts={specialites} dimension="specialite" titre="Par spécialité" />
-          <Parts parts={formats} dimension="format" titre="Par format" />
+          <Parts parts={siennes(specialites)} dimension="specialite" titre="Par spécialité" />
+          <Parts parts={siennes(formats)} dimension="format" titre="Par format" />
         </div>
         <Calcul>
+          {pour === 'total' && <CalculTotal />}
           <p>CA des ventes et des désinscriptions datées dans la période. Les cinq plus gros montants, puis toutes les autres valeurs ensemble. Le CA sans spécialité ou sans format est montré à part.</p>
-          <p>CA total : toutes les ventes, équipe, freelances, Direct DPC, anciens commerciaux et ventes pas encore attribuées. Les parts sont celles de l’équipe.</p>
           <p>Les parts sont arrondies : leur somme peut différer un peu de 100.</p>
         </Calcul>
       </Question>
-      <Volet titre={TITRES['t-ca']} chiffre={vide === null ? formaterEurosRonds(e!.ca) : SANS_CHIFFRE} ouvert>
+      <Volet titre={titre} chiffre={vide === null ? formaterEurosRonds(e!.ca) : SANS_CHIFFRE} ouvert>
         {vide}
-        <dl className="lignes">
-          {total !== null && <Ligne nom={CA_TOTAL}>{formaterEurosRonds(total)}</Ligne>}
-          <Ligne nom="Venant du Direct DPC">
-            <PasEncore>{PLUS_TARD}</PasEncore>
-          </Ligne>
-        </dl>
-        <Parts parts={specialites} dimension="specialite" />
-        <Parts parts={formats} dimension="format" />
+        {pour === 'equipe' && (
+          <dl className="lignes">
+            <Ligne nom="Venant du Direct DPC">
+              <PasEncore>{PLUS_TARD}</PasEncore>
+            </Ligne>
+          </dl>
+        )}
+        <Parts parts={siennes(specialites)} dimension="specialite" />
+        <Parts parts={siennes(formats)} dimension="format" />
       </Volet>
     </>
   );

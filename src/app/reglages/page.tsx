@@ -104,7 +104,7 @@ export default async function Reglages({ searchParams }: { searchParams: Promise
   const depot = creerDepotReglagesSupabase();
   const depotAbsences = creerDepotAbsencesSupabase();
   const depotObjectifs = creerDepotObjectifsSupabase();
-  const [reglages, journal, absences, journees, objectifs] = await Promise.all([
+  const [reglages, journal, absences, journees, objectifs, objectifsTotaux] = await Promise.all([
     lire('réglages', () => depot.lire()),
     lire('historique', () => depot.journal(TAILLE_JOURNAL)),
     lire('absences', async () => {
@@ -113,6 +113,7 @@ export default async function Reglages({ searchParams }: { searchParams: Promise
     }),
     lire('journées spéciales', () => creerDepotJourneesSupabase().lister()),
     lire('objectifs', async () => Object.fromEntries(await Promise.all(lesMois.map(async (m) => [m, await depotObjectifs.lister(m)] as const)))),
+    lire('objectif mensuel total', () => depotObjectifs.totaux([...lesMois].sort()[0]!)),
   ]);
 
   return (
@@ -129,11 +130,11 @@ export default async function Reglages({ searchParams }: { searchParams: Promise
             <p>modifiables par les personnes autorisées</p>
           </div>
         </header>
-        {[reglages, journal, absences, journees, objectifs].every((x) => x === null) ? (
+        {[reglages, journal, absences, journees, objectifs, objectifsTotaux].every((x) => x === null) ? (
           <CarteErreur action="/reglages" jour={null} />
         ) : (
           <EcranReglages
-            donnees={{ reglages, objectifs, absences, journees }}
+            donnees={{ reglages, objectifs, objectifsTotaux, absences, journees }}
             moisDepart={mois}
             aujourdhui={aujourdhui}
             historique={<Historique journal={journal} noms={(objectifs?.[mois] ?? []).map((o) => o.nom)} />}

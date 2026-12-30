@@ -36,7 +36,7 @@ export type LignePeriode = {
 
 type JourCa = { jour: string; etat: 'termine' | 'en_cours' | 'a_venir'; ouvre: boolean; ferie: string | null; journeeSpeciale: string | null; weekEnd: boolean; caEquipe: string | null };
 export type JourSemaine = JourCa & { ilFaudrait: string | null };
-export type JourMois = JourCa & { rythme: string | null; decroche: boolean; caN1: string | null };
+export type JourMois = JourCa & { rythme: string | null; decroche: boolean; caN1: string | null; caTotal: string | null; rythmeTotal: string | null; caN1Total: string | null };
 
 export type LigneRythme = {
   bloc: 'equipe' | 'freelances';
@@ -74,6 +74,9 @@ export type Statistiques = {
 
 /** Chiffres clés de l'Historique pour toutes les ventes (historique_total). */
 export type HistoriqueTotal = Pick<Statistiques, 'derniereCa' | 'derniereCaN1' | 'derniereEcartPct' | 'meilleureCa'>;
+
+/** Une semaine de toutes les ventes (historique_hebdo_total). `objectif` : objectif mensuel total ramené à la semaine (C62). */
+export type SemaineTotal = { lundi: string; ca: string | null; caN1: string | null; objectif: string | null };
 
 export const STATUTS: readonly string[] = ['atteint', 'non_atteint', 'dans_le_rythme', 'un_peu_en_retard', 'decroche'];
 
@@ -145,8 +148,8 @@ export function creerLecteurPeriodes(rpc: AppelRpc) {
     },
 
     async joursMois(jourChoisi: string): Promise<JourMois[]> {
-      const f = 'courbe_mois';
-      return (await appeler(f, { p_jour: jourChoisi })).map((l) => ({ ...jourCa(l, f), rythme: montantOuNull(l.rythme, f), decroche: l.decroche === true, caN1: montantOuNull(l.ca_n1, f) }));
+      const f = 'courbe_mois_avec_total';
+      return (await appeler(f, { p_jour: jourChoisi })).map((l) => ({ ...jourCa(l, f), rythme: montantOuNull(l.rythme, f), decroche: l.decroche === true, caN1: montantOuNull(l.ca_n1, f), caTotal: montantOuNull(l.ca_total, f), rythmeTotal: montantOuNull(l.rythme_total, f), caN1Total: montantOuNull(l.ca_n1_total, f) }));
     },
 
     async rythme(jourChoisi: string): Promise<LigneRythme[]> {
@@ -199,6 +202,11 @@ export function creerLecteurPeriodes(rpc: AppelRpc) {
         derniereEcartPct: uneDecimale(l?.derniere_ecart_pct, f),
         meilleureCa: montantOuNull(l?.meilleure_ca, f),
       };
+    },
+
+    async semainesTotal(): Promise<SemaineTotal[]> {
+      const f = 'historique_hebdo_total';
+      return (await appeler(f)).map((l) => ({ lundi: jour(l.lundi, f), ca: montantOuNull(l.ca, f), caN1: montantOuNull(l.ca_n1, f), objectif: montantOuNull(l.objectif, f) }));
     },
 
     async disponibiliteN1(): Promise<DisponibiliteN1> {

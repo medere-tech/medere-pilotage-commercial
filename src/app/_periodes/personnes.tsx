@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { Calcul } from '@/app/_aujourdhui/calcul';
-import { Ecart, EcartPct, Jauge, Selon } from '@/app/_composants/chiffres';
+import { Ecart, EcartPct, Jauge, lienObjectifs, Selon } from '@/app/_composants/chiffres';
 import { Etiquette } from '@/app/_composants/icones';
 import { NomPersonne } from '@/app/_composants/nom';
 import type { Comparaison } from '@/lib/ca/lecteur';
@@ -10,7 +10,7 @@ import { CA_TOTAL } from '@/lib/constats/phrases';
 import { formaterEuros, formaterEurosRonds, formaterJour, formaterPct } from '@/lib/format/affichage';
 import type { LignePeriode, Periode } from '@/lib/periodes/lecteur';
 
-import { EtiquetteStatut, lienObjectifs } from './equipe';
+import { EtiquetteStatut } from './equipe';
 
 /*
  * Avancement par personne, semaine ou mois (C35, C37). Un tableau sur ordinateur, des cartes sur

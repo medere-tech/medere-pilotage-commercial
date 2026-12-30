@@ -12,7 +12,7 @@ import { Appels, Clients, OrigineCa, QuestionAttente, Signature, TITRES } from '
 import { exigerAcces } from '@/lib/acces/garde';
 import { creerLecteurPilotageSupabase } from '@/lib/alertes/lecteur-pilotage-supabase';
 import { creerLecteurAujourdhuiSupabase } from '@/lib/aujourdhui/lecteur-supabase';
-import { phraseRetard, type LigneConstat, type Phrase } from '@/lib/constats/phrases';
+import { CA_TOTAL, phraseRetard, type LigneConstat, type Phrase } from '@/lib/constats/phrases';
 import { phraseVueDetaillee } from '@/lib/constats/phrases-vue-detaillee';
 import { formaterJour, formaterReglage } from '@/lib/format/affichage';
 import { creerFileLectures } from '@/lib/kpi/file-lectures';
@@ -166,6 +166,9 @@ export default async function VueDetaillee({ searchParams }: { searchParams: Pro
           </Suspense>
           <Suspense fallback={<QuestionAttente id="t-ca" titre={TITRES['t-ca']} />}>
             <OrigineCa ca={ca} specialites={specialites} formats={formats} cle={p.cle} />
+          </Suspense>
+          <Suspense fallback={<QuestionAttente id="t-ca-total" titre={CA_TOTAL} />}>
+            <OrigineCa ca={ca} specialites={specialites} formats={formats} cle={p.cle} pour="total" />
           </Suspense>
         </div>
       </>
